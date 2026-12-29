@@ -121,6 +121,45 @@ describe('useProtocolFeeQuote', () => {
         }));
     });
 
+    it('asks once per settled publish edit, and names the saved run and the preview', async () => {
+        messaging.quoteProtocolFee = vi.fn().mockResolvedValue({ xchainFee: '1.5', multipartFee: true });
+        const publish = (CODE) => ({ action: 'DEPLOY', params: { VERSION: '0', CODE } });
+        const { rerender } = render({ actionString: undefined, actionData: publish('a'), resumeId: 'run-1' });
+        for (const code of ['ab', 'abc', 'abcd']) {
+            await advance(100);
+            rerender({ ...BASE, messaging, actionString: undefined, actionData: publish(code), resumeId: 'run-1' });
+        }
+        await advance(400);
+        expect(messaging.quoteProtocolFee).toHaveBeenCalledTimes(1);
+        expect(messaging.quoteProtocolFee).toHaveBeenCalledWith({
+            chainId: BASE.chainId,
+            source: BASE.source,
+            actionData: publish('abcd'),
+            resumeId: 'run-1',
+            previewId: expect.any(String),
+        });
+    });
+
+    it.each([
+        ['has a coin price', { xchainFee: '1.5' }, false],
+        ['lacks the coin price', { xchainFee: '1.5', coinPriceMissing: true }, true],
+        ['is missing', null, true],
+    ])('names the payer, and asks again for the other one only when the answer %s', async (_name, answer, again) => {
+        messaging.quoteProtocolFee = vi.fn().mockResolvedValue(answer);
+        const input = { ...BASE, messaging, actionString: undefined, actionData: { action: 'DEPLOY', params: { CODE: 'a' } } };
+        const { result, rerender } = render({ ...input, payFeeInNativeCoin: false });
+        await advance(400);
+        await waitFor(() => expect(result.current).toEqual({ quote: answer, pending: false, waiting: false }));
+        rerender({ ...input, payFeeInNativeCoin: true });
+        // The first payer's answer is never shown to the other one.
+        expect(result.current.quote).toEqual(again ? null : answer);
+        expect(result.current.pending).toBe(again);
+        await advance(400);
+        await advance(400);
+        expect(messaging.quoteProtocolFee.mock.calls.map(([request]) => request.payFeeInNativeCoin))
+            .toEqual(again ? [false, true] : [false]);
+    });
+
     it('does not requote when an equal param map is rebuilt in another key order', async () => {
         messaging.quoteProtocolFee = vi.fn().mockResolvedValue({ xchainFee: '0.5' });
         const { rerender } = render({

@@ -1,6 +1,5 @@
 // Copyright © 2025–2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { addEnglish } from '../../store.js';
 const messages = {
     'routes.contractsList.myContracts': '我的合约',
     'routes.dispensersList.myDispensers': '我的自动售卖器',
@@ -125,6 +124,6 @@ const messages = {
     'routes.listTransfer.networkHelp': '此列表所在的网络，也是转移其所有权并支付费用的网络。',
     'routes.psbtSign.fileHelp': '来自其他钱包或应用、需要由此钱包签名的部分签名交易文件。',
     'routes.psbtSign.passwordHelp': '您的钱包密码，用于解锁签署此交易的密钥。',
+    'routes.addressList.cannotSign': '无法在此签名',
 };
-addEnglish(messages);
 export default messages;

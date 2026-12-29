@@ -1,6 +1,5 @@
 // Copyright © 2025–2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { addEnglish } from '../../store.js';
 const messages = {
     'locked.saveWalletPassphrase': '保存钱包口令',
     'locked.unlockWallet': '解锁钱包',
@@ -114,5 +113,4 @@ const messages = {
     'locked.LockedPassphraseMismatch': '该口令与此钱包不匹配。请检查后重试。',
     'locked.LockedSavePassphraseError': '无法保存钱包口令。请检查后重试。',
 };
-addEnglish(messages);
 export default messages;

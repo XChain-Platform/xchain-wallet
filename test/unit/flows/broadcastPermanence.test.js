@@ -114,6 +114,15 @@ describe('isAlreadyOnNetworkRejection', () => {
         })).toBe(true);
     });
 
+    it('matches both Bitcoin Core wordings for a txid that already confirmed', () => {
+        expect(isAlreadyOnNetworkRejection(new Error('Transaction already in block chain'))).toBe(true);
+        expect(isAlreadyOnNetworkRejection(Object.assign(
+            new Error('Encoder RPC error: Transaction outputs already in utxo set'),
+            { name: 'SDKEncoderError', code: 'ENCODER_RPC_ERROR' },
+        ))).toBe(true);
+        expect(classifyBroadcastFailure(new Error('Transaction outputs already in utxo set'))).toBe('permanent');
+    });
+
     it('matches SDKEncoderError details for TX_ALREADY_IN_CHAIN', () => {
         expect(isAlreadyOnNetworkRejection(sdkEncoderError({
             rpcError: {
@@ -177,13 +186,13 @@ describe('broadcastFailureKindFromError', () => {
 });
 
 describe('the sentence for a send the node refused over spent coins', () => {
-    const SENTENCE = 'One of the coins this transaction spends was already used by another transaction. Nothing was sent.';
+    const SENTENCE = 'The network refused this transaction for good, so it was removed from the queue. Check your activity first: it may already have gone through.';
     const refused = (reason, phase = 'phase1') => ({
         name: BROADCAST_FAILED_PERMANENT_NAME,
         message: `broadcast failed (${phase}): ${reason}`,
     });
 
-    it('says the coins were used and nothing was sent, not that the network was unreachable', () => {
+    it('says to check activity first, not that nothing was sent or the network was unreachable', () => {
         expect(submitFailureMessage(refused('txn-mempool-conflict'), { verb: 'send' })).toBe(SENTENCE);
         expect(submitFailureMessage(
             refused('insufficient fee, rejecting replacement 4f2a; new feerate 2.00 sat/vB <= old feerate'),

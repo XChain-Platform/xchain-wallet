@@ -82,8 +82,9 @@ const bootJs = readFileSync(join(ext, 'src', 'popup', 'boot.js'), 'utf8')
     .replace(/^\s*\/\/.*$/gm, '');
 assert.ok(!/^import\(\s*'\.\/main\.jsx'\s*\)/m.test(bootJs),
     'boot.js must not import the wallet at module evaluation');
-assert.match(bootJs, /function loadWallet\(\)\s*\{\s*import\('\.\/main\.jsx'\);\s*\}/,
-    'boot.js imports the wallet only from loadWallet()');
+assert.match(bootJs, /function loadWallet\(\)\s*\{\s*wakeWorker\(\);\s*import\('\.\/main\.jsx'\);\s*\}/,
+    'boot.js wakes the worker and imports the wallet only from loadWallet()');
+assert.ok(!/^wakeWorker\(\)/m.test(bootJs), 'boot.js must not wake the worker at module evaluation');
 assert.match(bootJs, /document\.readyState === 'complete'/,
     'boot.js loads the wallet at once when the load event has passed');
 assert.match(bootJs, /addEventListener\('load',\s*\(\)\s*=>\s*\{\s*setTimeout\(loadWallet,\s*0\);\s*\},\s*\{\s*once:\s*true\s*\}\)/,
@@ -128,6 +129,9 @@ if (existsSync(builtHtmlPath)) {
     const loadWalletEnd = bootChunk.indexOf('\n}', loadWalletAt);
     assert.ok(loadWalletAt !== -1 && walletImport.index > loadWalletAt && walletImport.index < loadWalletEnd,
         'the built wallet import sits inside loadWallet()');
+    const wakeCall = bootChunk.indexOf('wakeWorker();', loadWalletAt);
+    assert.ok(wakeCall > loadWalletAt && wakeCall < walletImport.index,
+        'the built boot chunk wakes the worker inside loadWallet(), ahead of the wallet import');
     assert.match(bootChunk, /addEventListener\("load",/, 'the built boot chunk waits for the load event');
     builtChecked = true;
 }

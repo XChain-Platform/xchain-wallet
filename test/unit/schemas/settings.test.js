@@ -24,7 +24,6 @@ import {
     NUMBER_FORMATS,
     SMALL_BALANCE_THRESHOLDS,
     WALLET_MODES,
-    ADS_DEFAULT_PER_TRANSACTION,
     CLIPBOARD_AUTO_CLEAR_DEFAULT,
     FORM_DRAFT_TTL_OPTIONS,
     FORM_DRAFT_TTL_OFF,
@@ -87,7 +86,7 @@ describe('createDefaultSettings', () => {
         expect(s.grace.undoSendSeconds).toBe(UNDO_SEND_SECONDS_DEFAULT);
         expect(s.developerMode).toBe(false);
         expect(s.learnMode).toBe(false);
-        expect(s.ads.perTransaction).toBe(ADS_DEFAULT_PER_TRANSACTION);
+        expect(s.ads.perTransaction).toBe('0.05');
         expect(s.backupReminders).toBe('off');
         // §20: wallet mode is per wallet now; the legacy key has no default.
         expect('walletMode' in s).toBe(false);

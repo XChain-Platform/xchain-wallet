@@ -198,6 +198,36 @@
       }
     },
     {
+      "name": "return target ends in a bare fragment marker",
+      "rule": "target-fragment",
+      "envelope": {
+        "v": 1,
+        "id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "method": "login",
+        "params": {
+          "appId": "request.example",
+          "nonce": "fixture-nonce"
+        },
+        "return": "https://request.example/connect/return#",
+        "exp": 1800000300000
+      }
+    },
+    {
+      "name": "callback target ends in a bare fragment marker",
+      "rule": "target-fragment",
+      "envelope": {
+        "v": 1,
+        "id": "AAAAAAAAAAAAAAAAAAAAAA",
+        "method": "login",
+        "params": {
+          "appId": "request.example",
+          "nonce": "fixture-nonce"
+        },
+        "callback": "https://request.example/connect/callback#",
+        "exp": 1800000300000
+      }
+    },
+    {
       "name": "target exceeds 2048 characters",
       "rule": "target-too-long",
       "envelope": {

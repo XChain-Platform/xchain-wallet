@@ -59,6 +59,7 @@ const messages = {
         '{ticker} is the only way to pay a protocol fee on this network.',
     'flows.protocolFee.unverifiedNotice':
         "The amount is exact, but the network doesn't check contract actions in advance, so it can't tell you beforehand whether this one will be accepted. If it's rejected, the fee is still spent.",
+    'flows.protocolFee.unverifiedNoticeInParts': "The network doesn't check contract actions in advance, so it can't tell you beforehand whether this one will be accepted. If it's rejected, the fee is still spent.",
     'flows.protocolFee.toggleLabel': 'Pay protocol fee in {ticker}',
     'flows.protocolFee.toggleHelp': 'Picks which balance pays the protocol fee for this action: {ticker}, sent in this transaction, or your XCHAIN balance.',
     'flows.feesCard.calculating': 'Calculating',
@@ -76,7 +77,6 @@ const messages = {
     'flows.rbf.noEntry': 'No entry to replace.',
     'flows.rbf.noHash': 'No transaction hash on this entry.',
     'flows.rbf.alreadyConfirmed': 'Already confirmed.',
-    'flows.rbf.actionUnsupported': "{action} actions can't have their fee raised.",
     'flows.rbf.notAllowed': 'This transaction did not allow fee replacement.',
     'flows.rbf.nothingToUndo': 'Nothing to undo.',
     'flows.rbf.cancelConfirmed': 'The cancellation already confirmed.',
@@ -93,8 +93,6 @@ const messages = {
     'flows.pasteIntegrity.changed': 'Clipboard contents changed between paste and re-read.',
 
     'flows.submit.nothingSigned': 'Nothing was signed.',
-    'flows.submit.spendConflict':
-        'One of the coins this transaction spends was already used by another transaction. Nothing was sent.',
     'flows.coinpay.paymentInFlight':
         'A payment for this match is already on its way. Nothing was sent: paying again sends the coin a second time. Check History for the earlier payment.',
 };

@@ -247,6 +247,18 @@ describe('confirmChecks', () => {
             expect(res.ok).toBe(false);
         });
 
+        it('reads back a MULTISIGN action and its carrier lane', () => {
+            const res = checkActionByteMatch({
+                psbtHex: 'multisign', actionString: 'SEND|1|XCHAIN|1|addr', encoding: 'MULTISIGN',
+                decodeActionFromPsbt: () => ({
+                    ok: true,
+                    actionString: 'SEND|1|XCHAIN|1|addr',
+                    carrier: 'MULTISIGN',
+                }),
+            });
+            expect(res.ok).toBe(true);
+        });
+
         it('skips gracefully for non-OP_RETURN encodings (two-phase reveal)', () => {
             const res = checkActionByteMatch({
                 psbtHex: 'p2sh', actionString: 'X', encoding: 'P2SH',

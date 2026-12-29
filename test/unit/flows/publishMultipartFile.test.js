@@ -11,6 +11,7 @@ vi.mock('../../../packages/core/src/flows/buildGuards/ownSpend.js',
 vi.mock('../../../packages/core/src/flows/buildGuards/multipartPiece.js',
     async () => (await import('./buildGuards/guardStubs.js')).multipartPieceStub());
 import { publishMultipartFile } from '../../../packages/core/src/flows/publishMultipartFile.js';
+import { handleFileMultipart } from '../../../packages/core/src/flows/fileMultipartRoutes.js';
 import { createPendingFileUpload } from '../../../packages/core/src/schemas/pendingFileUpload.js';
 
 const SOURCE = {
@@ -350,6 +351,61 @@ describe('multipart publish resume safety', () => {
             .rejects.toMatchObject({ code });
         expect(h.signer.signPsbt).not.toHaveBeenCalled();
         expect(h.encoder.getTxBlock).not.toHaveBeenCalled();
+    });
+});
+
+describe('multipart publish failure as the route reports it', () => {
+    const throughRoute = (h, overrides = {}) => handleFileMultipart({
+        walletId: 'wallet-1', chainId: 'bitcoin-regtest', sourceAddress: SOURCE.address, bytes: BYTES,
+        ...(overrides.resumeId ? { resumeId: overrides.resumeId } : {}),
+    }, {
+        sdkRegistry: h.sdkRegistry, vault: h.vault, chainRegistry: {}, signer: h.signer,
+        publishMultipartFile: (opts) => publishMultipartFile(options(h, { ...overrides, onProgress: opts.onProgress })),
+    });
+    const refuseBroadcast = (h, position, reason) => {
+        let sent = 0;
+        h.encoder.broadcastTx.mockImplementation(async () => {
+            sent += 1;
+            if (sent === position) throw new Error(reason);
+        });
+    };
+    const CHECK = { code: 'CHECK_ACTIVITY_FIRST', message: 'Check your activity first: it may already have gone through.' };
+
+    it.each([['the first part', 2], ['a reveal', 3]])('says to check first when %s is refused after the funding went out', async (_name, position) => {
+        const h = harness();
+        refuseBroadcast(h, position, 'dust');
+        await expect(throughRoute(h)).rejects.toMatchObject(CHECK);
+    });
+
+    it('says to check first when the funding went out and never confirmed', async () => {
+        const h = harness();
+        h.encoder.getTxBlock.mockResolvedValue(null);
+        h.sdk.getUnconfirmed = vi.fn(async () => []);
+        await expect(throughRoute(h, { fundingDropGraceMs: 0 })).rejects.toMatchObject(CHECK);
+    });
+
+    it('keeps the reason when the funding itself was refused', async () => {
+        const h = harness();
+        refuseBroadcast(h, 1, 'dust');
+        await expect(throughRoute(h)).rejects.toThrow(/^dust$/);
+    });
+
+    it('keeps a reason that names its own next step', async () => {
+        await expect(throughRoute(harness({ multipart: 'mismatch' }))).rejects.toMatchObject({ code: 'FILE_MULTIPART_MISMATCH' });
+        const h = harness();
+        h.encoder.broadcastTx.mockImplementationOnce(async () => {}).mockImplementationOnce(async () => {
+            throw Object.assign(new Error('frozen'), { name: 'PanicModeActiveError' });
+        });
+        await expect(throughRoute(h)).rejects.toMatchObject({ name: 'PanicModeActiveError' });
+    });
+
+    it('says to check first when a continued upload fails', async () => {
+        const record = resumedRecord();
+        const h = harness();
+        h.vault = memoryVault(record, h.events);
+        h.encoder.getTxBlock.mockResolvedValue(null);
+        const waitForFunding = async () => { throw new Error('offline'); };
+        await expect(throughRoute(h, { resumeId: record.id, waitForFunding })).rejects.toMatchObject(CHECK);
     });
 });
 

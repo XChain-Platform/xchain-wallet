@@ -38,7 +38,8 @@
 //
 //   WALLET, both authoring surfaces, now reading ONE module:
 //     packages/core/src/shared/utils/tickerGrammar.js
-//   which is TICK_CHARACTERS minus `^` and the same 1..250 band. No case
+//   which is TICK_CHARACTERS minus `^` and the same 1..250 band, with the
+//   four-character floor on a new top-level name (tick namespace). No case
 //   coercion anywhere: the input keeps what was typed and the params builder
 //   passes it through. The dot stays out of the fields that COIN a name,
 //   because `issue.js` reads `A.B` as a child of `A` and answers "parent
@@ -80,23 +81,28 @@
 import { waitForShownTxid } from '../../fixtures/pendingHistory.js';
 import { createWallet, expect, openIssueSection, openPaletteCommand, submitTokenWizard, test } from '../../fixtures/wallet.js';
 import {
-    expectConfirmModal,
+    BUSY_ANSWER_TRIES,
     fundAddress,
     mintXchain,
     payProtocolFeeInCoin,
+    readBusyAnswerMs,
     REGTEST_ADDRESS_RE,
     REGTEST_CHAIN_LABEL,
     REGTEST_COIN,
     seedPrices,
     selectVenueChain,
+    submitUntilConfirm,
     switchToRegtest,
     tokenBalance,
     unlockAfterReload,
     waitForTokenBalance,
     waitForValidAction,
+    waitOutBusyAnswer,
     warmFeeQuote,
+    watchBatchBudget,
     approveConfirm,
 } from '../../fixtures/regtest.js';
+import { EXPLORER_BUSY_ANSWER } from '../../fixtures/venueHealth.js';
 import { fieldByLabel } from '../../fixtures/fields.js';
 
 const PASSWORD = 'regtestpassword123';
@@ -104,6 +110,8 @@ const PASSWORD = 'regtestpassword123';
 const FUNDING = REGTEST_COIN === 'RBTC' ? 0.01 : 4;
 const SUPPLY = 1000;
 const STAMP = Date.now().toString().slice(-6);
+/** Batch reads a wallet load, a compose and an Approve take together; a pass that signs waits for room for them. */
+const SIGNING_BATCH_READS = 20;
 
 /**
  * The native ticker of the chain this run drives, derived from the explorer
@@ -340,7 +348,7 @@ async function readIssueSource(probe) {
 
 /**
  * Types `tick` into the wizard's name field, submits, and reports what the form
- * did about it.
+ * did about it. Throws when the explorer stays too busy for the form to answer.
  *
  * A FRESH STAGE PER CASE, and that is not tidiness. `formError` is only cleared
  * by a SUCCESSFUL submit (`setFormError(null)` immediately before
@@ -353,28 +361,22 @@ async function readIssueSource(probe) {
  * change, so "what the user typed" and "what the form validated" were not the
  * same string. The grammar module removed the coercion, and `held` is what proves it.
  */
-/**
- * The shared confirm wait, with the venue's rate limit turned into a SKIP.
- *
- * When the shared explorer refuses a read mid-compose the wallet says
- * so in its own words ("The service that reads the chain is temporarily
- * unavailable (error 429). Nothing was signed or sent") and correctly never
- * opens the confirm screen. Every leg here that broadcasts goes through this,
- * because a red carrying that sentence is about the venue's rate limit and not
- * about a ticker grammar rule - the file's own messages already say so, and a
- * reader still has to re-derive it before ignoring the failure.
- */
-async function confirmOrSkipOnRateLimit(page, what = 'this action', timeoutMs = 60_000) {
-    try {
-        return await expectConfirmModal(page, what, timeoutMs);
-    } catch (err) {
-        test.skip(/error 429/i.test(String(err?.message || '')),
-            `the shared explorer rate-limited the wallet mid-compose - ${err?.message || err}`);
-        throw err;
+async function submitWizardName(page, tick) {
+    // This file reloads faster than the explorer's per-minute limit allows, and
+    // a wallet refused a read says how long to wait instead of composing. That
+    // answer says nothing about the ticker, so the case is asked again.
+    for (let tries = 1; ; tries += 1) {
+        const verdict = await tryWizardName(page, tick);
+        if (verdict.busyMs === null) return verdict;
+        if (tries >= BUSY_ANSWER_TRIES) {
+            throw new Error(`the explorer was still over its request limit after ${tries} tries, so nothing `
+                + `was learned about ${tick.slice(0, 20)}. The wallet says: ${verdict.alertText}`);
+        }
+        await waitOutBusyAnswer(page, verdict.busyMs, `the ticker ${tick.slice(0, 20)}`);
     }
 }
 
-async function submitWizardName(page, tick) {
+async function tryWizardName(page, tick) {
     const main = await openWizardDetails(page);
     const field = fieldByLabel(main, 'Ticker');
     await field.fill(tick);
@@ -390,16 +392,18 @@ async function submitWizardName(page, tick) {
     // legitimately fail for a reason that is not the grammar rule - that is
     // still a form that got PAST the rule, which is all this measures.
     let settled = true;
-    await grammar.or(confirm).first().waitFor({ state: 'visible', timeout: 150_000 })
+    const busy = page.getByRole('alert').filter({ hasText: EXPLORER_BUSY_ANSWER });
+    await grammar.or(confirm).or(busy).first().waitFor({ state: 'visible', timeout: 150_000 })
         .catch(() => { settled = false; });
 
     const refusedOnGrammar = await grammar.count() > 0;
     const reachedConfirm = await confirm.count() > 0;
+    const busyMs = refusedOnGrammar || reachedConfirm ? null : await readBusyAnswerMs(page);
     const alerts = page.getByRole('alert');
     const alertText = await alerts.count() > 0
         ? String(await alerts.first().innerText()).trim()
         : '';
-    return { held, refusedOnGrammar, reachedConfirm, settled, alertText };
+    return { held, refusedOnGrammar, reachedConfirm, settled, alertText, busyMs };
 }
 
 test.describe(`ticker grammar on ${REGTEST_CHAIN_LABEL}`, () => {
@@ -440,6 +444,7 @@ test.describe(`ticker grammar on ${REGTEST_CHAIN_LABEL}`, () => {
     test('the Create token form authors every ticker shape the chain accepts', async ({ page }) => {
         /** The wallet's only address on this chain, and the source every quote is taken from. */
         let source;
+        const batchBudget = watchBatchBudget(page);
 
         await test.step('onboard, and fund the one address so a compose is possible at all', async () => {
             await createWallet(page, { password: PASSWORD, name: 'Ticker Grammar Wallet' });
@@ -468,16 +473,6 @@ test.describe(`ticker grammar on ${REGTEST_CHAIN_LABEL}`, () => {
                 .toBe('valid');
 
             const verdict = await submitWizardName(page, CONTROL_TICK);
-            // A skip rather than a red: when the shared explorer
-            // rate-limits a read mid-compose the wallet says so in its own words
-            // and correctly never opens the confirm screen. The control below
-            // then reports "never reached the confirm screen", which is true and
-            // is about the venue - this spec's own message already says as much,
-            // and a red that says "venue state, not a grammar rule" is one the
-            // next reader has to re-derive before ignoring.
-            test.skip(/error 429/i.test(String(verdict.alertText || '')),
-                'the shared explorer rate-limited the wallet mid-compose, so the control '
-                + `ISSUE never reached a confirm screen - ${verdict.alertText}`);
             expect(verdict.refusedOnGrammar,
                 'the wizard refused a plainly alphanumeric ticker, so every acceptance below '
                 + 'would be measuring a form that is broken in some other way')
@@ -528,6 +523,8 @@ test.describe(`ticker grammar on ${REGTEST_CHAIN_LABEL}`, () => {
             expect(await chainVerdict(ISSUED_TICK, source),
                 'the venue will not price the tick this step issues').toBe('valid');
 
+            // Approve reads balances again, so the whole leg gets its room first.
+            await batchBudget.ready(SIGNING_BATCH_READS);
             const main = await openWizardDetails(page);
             await fieldByLabel(main, 'Ticker').fill(ISSUED_TICK);
             await fieldByLabel(main, 'Max supply').fill(String(SUPPLY));
@@ -537,9 +534,7 @@ test.describe(`ticker grammar on ${REGTEST_CHAIN_LABEL}`, () => {
             // The fee switch sits in the Fees section, closed until opened.
             await openIssueSection(main, 'Speed and Fees');
             await payProtocolFeeInCoin(main);
-            await submitTokenWizard(page);
-
-            await confirmOrSkipOnRateLimit(page, 'this action', 90_000);
+            await submitUntilConfirm(page, () => submitTokenWizard(page), `the ISSUE of ${ISSUED_TICK}`, 90_000);
             await approveConfirm(page);
             // Success screens may draw the id truncated; waitForShownTxid reads
             // the full id from its accessible name, and from the text where it
@@ -741,12 +736,10 @@ test.describe(`ticker grammar on ${REGTEST_CHAIN_LABEL}`, () => {
 
             await field.fill(tick);
             await fieldByLabel(main, 'Max supply').fill(String(SUPPLY));
-            await main.getByRole('button', { name: 'Issue Token', exact: true }).click();
-
-            await expect(page.getByTestId('confirm-modal'),
-                'the direct Issue form refused a symbol-bearing ticker, so the two authoring '
-                + 'surfaces have drifted apart on the ticker rule')
-                .toBeVisible({ timeout: 90_000 });
+            await submitUntilConfirm(page,
+                () => main.getByRole('button', { name: 'Issue Token', exact: true }).click(),
+                'a symbol-bearing ticker on the direct Issue form, so the two authoring surfaces '
+                + 'may have drifted apart on the ticker rule', 90_000);
             await dismissConfirmIfOpen(page);
 
             // And its caret refusal, named on this surface's own noun.
@@ -862,6 +855,7 @@ test.describe(`ticker grammar on ${REGTEST_CHAIN_LABEL}`, () => {
         const XCHAIN_MINT = 25;
         const TICK = `TGX${STAMP}`;
         let source;
+        const batchBudget = watchBatchBudget(page);
 
         await test.step('onboard, fund, and mint the play-money gas this leg spends', async () => {
             await createWallet(page, { password: PASSWORD, name: 'XCHAIN Fee Wallet' });
@@ -881,6 +875,7 @@ test.describe(`ticker grammar on ${REGTEST_CHAIN_LABEL}`, () => {
             // Free MINT by any address on regtest, driven through the palette's
             // Advanced action because the friendly Mint form is balance-scoped
             // and will not offer a tick the wallet holds none of.
+            await batchBudget.ready(SIGNING_BATCH_READS);
             await mintXchain(page, XCHAIN_MINT);
             await waitForTokenBalance(source, 'XCHAIN', XCHAIN_MINT);
         });
@@ -905,6 +900,7 @@ test.describe(`ticker grammar on ${REGTEST_CHAIN_LABEL}`, () => {
             const quote = await warmFeeQuote({ action: 'ISSUE', params: `0|${TICK}`, source });
             const feeXchain = Number(quote.xchainFee);
 
+            await batchBudget.ready(SIGNING_BATCH_READS);
             const main = await openWizardDetails(page);
             // Left OFF, which is the default (`useNativeFee` seeds optIn false
             // and Bitcoin is the one chain where `mandatory` does not override
@@ -914,9 +910,7 @@ test.describe(`ticker grammar on ${REGTEST_CHAIN_LABEL}`, () => {
             await expect(main.getByRole('switch', { name: /^Pay protocol fee in \S+$/ })).not.toBeChecked();
             await fieldByLabel(main, 'Ticker').fill(TICK);
             await fieldByLabel(main, 'Max supply').fill(String(SUPPLY));
-            await submitTokenWizard(page);
-
-            await confirmOrSkipOnRateLimit(page, 'this action', 90_000);
+            await submitUntilConfirm(page, () => submitTokenWizard(page), `the ISSUE of ${TICK}`, 90_000);
             await approveConfirm(page);
             // Success screens may draw the id truncated; waitForShownTxid reads
             // the full id from its accessible name, and from the text where it

@@ -95,6 +95,7 @@ import { refuseHardwareWallet } from './hardwareWallet.js';
 import { withoutBadProfile } from './contacts.js';
 import { addressBelongsToWallet, importedAddressIdsOfWallet } from './_importedAddressIds.js';
 import { serializeSettingsWrites } from './settings.js';
+import { DuplicateWalletError, sameHdAddress } from './_persistHdWallet.js';
 import {
     RESTORE_PASSWORD_LABELS,
     restorePasswordRequiredMessage,
@@ -114,6 +115,25 @@ export class BackupConflictError extends Error {
         this.name = 'BackupConflictError';
         this.conflicts = conflicts;
     }
+}
+
+async function duplicateHdWalletName(vault, incoming) {
+    const candidates = (incoming ?? []).filter((record) => record?.source === 'hd');
+    if (candidates.length === 0) return null;
+    const [addresses, accounts, wallets] = await Promise.all([
+        vault.addresses.list(), vault.accounts.list(), vault.wallets.list(),
+    ]);
+    const match = addresses.find((existing) => (
+        candidates.some((candidate) => sameHdAddress(existing, candidate))
+    ));
+    if (!match) return null;
+    const account = accounts.find((record) => record.id === match.accountId);
+    return wallets.find((record) => record.id === account?.walletId)?.name || 'another wallet';
+}
+
+async function refuseDuplicateHdBackup(vault, decoded) {
+    const walletName = await duplicateHdWalletName(vault, decoded.addresses);
+    if (walletName !== null) throw new DuplicateWalletError(walletName);
 }
 
 /**
@@ -402,6 +422,8 @@ export async function importBackupFile({
     // not ride in a valid encrypted envelope.
     prepareDecodedPayload(decoded, { chainRegistry });
 
+    if (mode === 'add') await refuseDuplicateHdBackup(vault, decoded);
+
     // Re-seal the wallet's key material under this device's
     // password BEFORE anything is written. Doing it here rather than at
     // the shell means a seal we cannot open fails at RESTORE time, with
@@ -462,6 +484,7 @@ export async function importBackupFile({
     // wallet the vault-wide network / fee / privacy configuration the
     // user is currently running under.
     await serializeSettingsWrites(vault, async () => {
+        if (mode === 'add') await refuseDuplicateHdBackup(vault, decoded);
         if (decoded.settings) {
             const existing = await vault.settings.get();
             if (!existing || (onConflict === 'overwrite' && mode !== 'add')) {

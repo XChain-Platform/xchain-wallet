@@ -17,7 +17,7 @@
 // the line; every other row leaves it where it is.
 
 import { classifyEntryAction } from './historyFilter.js';
-import { activityRowTick, rawActivityAmount } from './activityAmount.js';
+import { activityAmountDescriptor, activityRowTick } from './activityAmount.js';
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
@@ -64,8 +64,8 @@ function sideAddress(raw, keys) {
 
 /**
  * The change one history row made to this wallet's balance of `tick`, in base
- * units, or 0n when the row does not say. A SEND row carries a whole-unit
- * amount; MINT, ISSUE and DESTROY rows carry base units.
+ * units, or 0n when the row does not say, was refused, or minted to an address
+ * that is not the wallet's.
  *
  * @param {any} entry  a normalized history entry (historyRow.js)
  * @param {{ tick: string, divisibility: number, walletAddresses?: Set<string> }} ctx
@@ -76,13 +76,16 @@ export function entryBalanceDelta(entry, { tick, divisibility, walletAddresses }
     if (!want || String(activityRowTick(entry)).toUpperCase() !== want) return 0n;
     const action = String(entry?.action || '').toUpperCase();
     const raw = entry?.raw || {};
-    const amountText = rawActivityAmount(raw);
+    const status = String(raw.status ?? '').toLowerCase();
+    if (status && !status.startsWith('valid')) return 0n;
+    const stated = activityAmountDescriptor(entry);
+    if (!stated) return 0n;
+    const atomic = stated.baseUnits ? baseToAtomic(stated.raw) : wholeToAtomic(stated.raw, divisibility);
+    if (atomic === null) return 0n;
+    const own = walletAddresses instanceof Set ? walletAddresses : new Set();
+    const destination = sideAddress(raw, ['destination', 'DESTINATION']);
     if (action === 'SEND') {
-        const atomic = wholeToAtomic(amountText, divisibility);
-        if (atomic === null) return 0n;
-        const own = walletAddresses instanceof Set ? walletAddresses : new Set();
         const source = sideAddress(raw, ['source', 'SOURCE']);
-        const destination = sideAddress(raw, ['destination', 'DESTINATION']);
         // A send between two of the wallet's own addresses leaves the total.
         if (source && destination && own.has(source) && own.has(destination)) return 0n;
         const kind = classifyEntryAction(entry, own);
@@ -90,8 +93,7 @@ export function entryBalanceDelta(entry, { tick, divisibility, walletAddresses }
         if (kind === 'receive') return atomic;
         return 0n;
     }
-    const atomic = baseToAtomic(amountText);
-    if (atomic === null) return 0n;
+    if (action === 'MINT' && destination && own.size > 0 && !own.has(destination)) return 0n;
     if (action === 'MINT' || action === 'ISSUE' || action === 'ISSUANCE') return atomic;
     if (action === 'DESTROY' || action === 'BURN') return -atomic;
     return 0n;

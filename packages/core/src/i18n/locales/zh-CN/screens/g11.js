@@ -103,6 +103,7 @@ const messages = {
     'screen.projectRosterForm.newOfficialList': '新官方列表',
 
     'screen.psbtSignForm.parseFailed': '这似乎不是此钱包可读取的交易。请检查是否粘贴了全部内容并选择了正确的网络。',
+    'screen.psbtSignForm.preflightSourceUnavailable': '无法进行预检查，因为无法为此网络推导第一个输入的地址。',
     'screen.psbtSignForm.signUnavailable': '此版本的钱包无法在此页面签署交易。',
     'screen.psbtSignForm.broadcastUnconfirmed': '钱包无法确认此交易是否已送达网络。再次广播前，请检查交易历史记录。',
     'screen.psbtSignForm.broadcastAction': '广播此交易',

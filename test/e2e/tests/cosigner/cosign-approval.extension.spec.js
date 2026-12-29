@@ -31,6 +31,7 @@
 
 import { createRequire } from 'module';
 import { createWallet } from '../../fixtures/wallet.js';
+import { fieldByLabel } from '../../fixtures/fields.js';
 // The ISOLATED fixture, not the shared one. The shared fixture launches with
 // --disable-web-security and --disable-features=IsolateOrigins,site-per-process
 // for the regtest explorer's missing CORS headers, and with site isolation off
@@ -132,9 +133,6 @@ async function serveDapp(dapp) {
 // BTC-only at launch.
 async function approveConnection(approval) {
     await approval.waitForLoadState('domcontentloaded');
-    // The per-chain control's accessible name is "Allow <displayName> <networkKind>".
-    // The input itself is visually hidden behind a styled control, so wait for it
-    // ATTACHED and check it with force rather than requiring visibility.
     // Wait for React to mount before querying: the window is created, then the
     // approval bundle renders into it.
     try {
@@ -144,14 +142,17 @@ async function approveConnection(approval) {
         const btns = await approval.getByRole('button').allInnerTexts().catch(() => []);
         throw new Error(`connect approval never rendered Approve.\n  url: ${approval.url()}\n  buttons: ${JSON.stringify(btns)}\n  text: ${JSON.stringify(text.slice(0, 500))}`);
     }
-    const bitcoin = approval.getByRole('checkbox', { name: /^Allow Bitcoin\b/i }).first();
-    if (await bitcoin.count() === 0) {
-        const labels = await approval.locator('input[type=checkbox]').evaluateAll(
-            (els) => els.map((e) => e.getAttribute('aria-label')));
-        throw new Error('no Bitcoin chain checkbox; aria-labels present: ' + JSON.stringify(labels));
-    }
+    // The networks field opens a picker with one switch per coin, named
+    // "Allow <coin>". The input is hidden behind the drawn switch, so it is
+    // checked with force; Back returns to the prompt with the choice kept.
+    const networks = approval.getByRole('button', { name: /^Networks it can see/ });
+    await networks.click();
+    const bitcoin = approval.getByRole('switch', { name: 'Allow Bitcoin', exact: true });
     await bitcoin.waitFor({ state: 'attached', timeout: 30_000 });
     if (!(await bitcoin.isChecked())) await bitcoin.check({ force: true });
+    await expect(bitcoin).toBeChecked();
+    await approval.getByRole('button', { name: 'Back to previous screen', exact: true }).click();
+    await expect(networks).toContainText('Bitcoin');
     await clickAndLetItClose(approval.getByRole('button', { name: 'Approve', exact: true }));
 }
 
@@ -185,6 +186,15 @@ async function clickAndLetItClose(locator) {
     } catch (e) {
         if (!/closed/i.test(String(e && e.message))) throw e;
     }
+}
+
+// Approve stays pressable while the checks run and signs nothing until they
+// are done, so wait for them to finish before pressing it.
+async function checkedApprove(approval) {
+    const approve = approval.getByRole('button', { name: 'Approve', exact: true });
+    await expect(approve).toBeVisible({ timeout: 30_000 });
+    await expect(approval.getByTestId('confirm-checking')).toHaveCount(0, { timeout: 60_000 });
+    return approve;
 }
 
 // The popup header opens the searchable wallet menu at every popup size.
@@ -224,8 +234,8 @@ test.describe('passive co-signer, in a browser', () => {
         await expect(walletKey).toBeVisible();
         await walletKey.click();
 
-        await page.getByLabel(/Agent public key/).fill(agentPk.toString('hex'));
-        await page.getByLabel('Account name').fill('E2E agent');
+        await page.getByRole('textbox', { name: /Agent public key/ }).fill(agentPk.toString('hex'));
+        await page.getByRole('textbox', { name: 'Account name' }).fill('E2E agent');
         // The policy needs at least one allowed action or the form refuses to
         // compose. SEND is the canonical co-signable shape.
         await page.getByRole('checkbox', { name: 'Send', exact: true }).check();
@@ -246,16 +256,16 @@ test.describe('passive co-signer, in a browser', () => {
         // ── 3. Build the PSBT offline: spend the aggregate, carry a SEND ────
         const prevHash = crypto.randomBytes(32);
         const prevTxid = Buffer.from(prevHash).reverse().toString('hex');
-        const VALUE = 100_000;
+        const VALUE = BigInt(100_000);
         const action = `SEND|0|TOK|1|${aggregateAddress}|e2e`;
 
         const psbt = new bitcoin.Psbt({ network });
         psbt.addInput({ hash: prevHash, index: 0, witnessUtxo: { script: accountScript, value: VALUE } });
-        psbt.addOutput({ script: bitcoin.payments.embed({ data: [carrier(action, prevTxid)] }).output, value: 0 });
-        psbt.addOutput({ script: accountScript, value: 90_000 });
+        psbt.addOutput({ script: bitcoin.payments.embed({ data: [carrier(action, prevTxid)] }).output, value: 0n });
+        psbt.addOutput({ script: accountScript, value: BigInt(90_000) });
         const psbtHex = psbt.toHex();
 
-        const expectedMsg = sighashFor(psbt, accountScript, VALUE).toString('hex');
+        const expectedMsg = Buffer.from(sighashFor(psbt, accountScript, VALUE)).toString('hex');
         const agentNonce = Buffer.from(
             new MuSig2().generateNonce({ publicKey: agentPk, secretKey: agentSk }),
         ).toString('hex');
@@ -297,9 +307,9 @@ test.describe('passive co-signer, in a browser', () => {
         // for an ordinary send in the one place the user actually decides.
         await expect(approval.getByText(/Co-sign transaction/i)).toBeVisible({ timeout: 30_000 });
 
-        const password = approval.getByLabel(/Password/i);
+        const password = fieldByLabel(approval, 'Password');
         if (await password.count() > 0) await password.first().fill(PASSWORD);
-        await clickAndLetItClose(approval.getByRole('button', { name: /^(Approve|Co-sign|Sign)$/ }).first());
+        await clickAndLetItClose(await checkedApprove(approval));
 
         // ── 6. What the browser actually produced ───────────────────────────
         const outcome = await requesting;
@@ -343,8 +353,8 @@ test.describe('passive co-signer, in a browser', () => {
         const walletKey = page.getByRole('button', { name: /^View address / }).first();
         await expect(walletKey).toBeVisible();
         await walletKey.click();
-        await page.getByLabel(/Agent public key/).fill(agentPk.toString('hex'));
-        await page.getByLabel('Account name').fill('E2E agent');
+        await page.getByRole('textbox', { name: /Agent public key/ }).fill(agentPk.toString('hex'));
+        await page.getByRole('textbox', { name: 'Account name' }).fill('E2E agent');
         await page.getByRole('checkbox', { name: 'Send', exact: true }).check();          // SEND only
         // The form is two steps: review the exact values, then create.
         await page.getByRole('button', { name: 'Create Agent Account', exact: true }).click();
@@ -359,10 +369,10 @@ test.describe('passive co-signer, in a browser', () => {
         const prevHash = crypto.randomBytes(32);
         const prevTxid = Buffer.from(prevHash).reverse().toString('hex');
         const psbt = new bitcoin.Psbt({ network });
-        psbt.addInput({ hash: prevHash, index: 0, witnessUtxo: { script: accountScript, value: 100_000 } });
+        psbt.addInput({ hash: prevHash, index: 0, witnessUtxo: { script: accountScript, value: BigInt(100_000) } });
         // DESTROY is not in allowedActions.
-        psbt.addOutput({ script: bitcoin.payments.embed({ data: [carrier('DESTROY|0|TOK|5|e2e', prevTxid)] }).output, value: 0 });
-        psbt.addOutput({ script: accountScript, value: 90_000 });
+        psbt.addOutput({ script: bitcoin.payments.embed({ data: [carrier('DESTROY|0|TOK|5|e2e', prevTxid)] }).output, value: 0n });
+        psbt.addOutput({ script: accountScript, value: BigInt(90_000) });
 
         const agentNonce = Buffer.from(
             new MuSig2().generateNonce({ publicKey: agentPk, secretKey: agentSk }),
@@ -387,20 +397,19 @@ test.describe('passive co-signer, in a browser', () => {
         );
 
         const approval = await waitForApprovalPage(context, { pending: requesting });
-        const password = approval.getByLabel(/Password/i);
+        const password = fieldByLabel(approval, 'Password');
         if (await password.count() > 0) await password.first().fill(PASSWORD).catch(() => {});
 
-        // The screen must not offer to approve an action the policy will refuse.
-        // The preview runs the SAME evaluator the daemon runs, so an out-of-policy
-        // action is caught before the user can authorize it rather than being
-        // presented as approvable and refused afterwards.
-        const approveBtn = approval.getByRole('button', { name: /^(Approve|Co-sign|Sign)$/ }).first();
-        let approvable = false;
-        try {
-            await approveBtn.waitFor({ state: 'visible', timeout: 15_000 });
-            approvable = await approveBtn.isEnabled();
-        } catch (e) { approvable = false; }
-        expect(approvable, 'the wallet offered to APPROVE an out-of-policy action').toBe(false);
+        // The preview runs the SAME evaluator the daemon runs, so the screen says
+        // why the action is refused before the user can authorize it. Approve
+        // stays pressable, so pressing it must refuse, and must not sign.
+        let settled = false;
+        requesting.then(() => { settled = true; });
+        await expect(approval.getByText(/this account is not allowed to make this kind of transaction/).first())
+            .toBeVisible({ timeout: 30_000 });
+        await (await checkedApprove(approval)).click();
+        await expect(approval.getByTestId('confirm-blocked')).toHaveAttribute('data-reason', 'refusal');
+        expect(settled, 'pressing Approve answered an out-of-policy request').toBe(false);
 
         // Whatever the user does next, no signature may come back.
         await clickAndLetItClose(approval.getByRole('button', { name: /^(Reject|Cancel)$/ }).first());

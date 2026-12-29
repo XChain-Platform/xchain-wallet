@@ -1,6 +1,5 @@
 // Copyright © 2025–2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { addEnglish } from '../../store.js';
 const messages = {
     'receive.thisWalletIsInSigner': '此钱包为另一部手机提供签名。它会签署在该手机上构建的交易，但没有用于接收资金的地址。钱包详情中会显示其钱包模式，该模式在设置钱包时选定。',
     'receive.chooseAReceiveAddress': '选择接收地址',
@@ -41,6 +40,6 @@ const messages = {
     'receive.copyMultisignatureReceiveAddress': '复制多重签名接收地址',
     'receive.peopleWhoCanSignCosigners': '可签名的人（共同签名人）：',
     'receive.receivePayment': '接收付款',
+    'receive.unlinkedDevice': '此地址创建于硬件设备关联功能推出之前，因此无法在此钱包中签名。请使用设备厂商的钱包转移这些资金。',
 };
-addEnglish(messages);
 export default messages;

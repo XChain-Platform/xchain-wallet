@@ -14,7 +14,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 
 import { isInvokedDirectly } from './is-invoked-directly.mjs';
-import { main as checkStaged } from './play-upload-check.mjs';
+import { inspectStagedRelease } from './play-upload-check.mjs';
 
 const PACKAGE = 'io.xchain.wallet.android';
 const API = 'https://androidpublisher.googleapis.com/androidpublisher/v3/applications';
@@ -25,7 +25,7 @@ const WEAR_TRACK = 'wear:production';
 
 const USAGE = `Usage:
   node tools/release/play-publish.mjs status
-  node tools/release/play-publish.mjs release --dir <staged dir> --name <x.y.z> --fraction <0-1> [--dry-run]
+  node tools/release/play-publish.mjs release --dir <staged dir> --name <x.y.z> --tag <vX.Y.Z> --manifest <path> --fraction <0-1> [--dry-run]
   node tools/release/play-publish.mjs raise --name <x.y.z> --fraction <0-1>
   node tools/release/play-publish.mjs complete --name <x.y.z>
 `;
@@ -54,7 +54,8 @@ export function parseArgs(argv) {
     for (let i = 0; i < rest.length; i++) {
         const arg = rest[i];
         if (arg === '--dry-run') opts.dryRun = true;
-        else if (arg === '--dir' || arg === '--name' || arg === '--fraction') {
+        else if (arg === '--dir' || arg === '--name' || arg === '--tag'
+            || arg === '--manifest' || arg === '--fraction') {
             if (i + 1 >= rest.length) throw new UsageError(`${arg} needs a value`);
             opts[arg.slice(2)] = rest[++i];
         } else throw new UsageError(`unknown argument ${arg}`);
@@ -154,18 +155,24 @@ async function status(api, out) {
     out('edit deleted (not committed)');
 }
 
-async function release(api, opts, { check, readFile: read, out }) {
+async function release(api, opts, { check, out }) {
     const name = requireName(opts);
     const fraction = parseFraction(opts.fraction);
     if (!opts.dir) throw new UsageError('--dir is required');
+    if (!opts.tag) throw new UsageError('--tag is required');
+    if (!opts.manifest) throw new UsageError('--manifest is required');
+    if (opts.tag !== `v${name}`) throw new UsageError(`--tag must be v${name}`);
     const dir = resolve(opts.dir);
+    const manifestPath = resolve(opts.manifest);
 
-    const checked = await check(dir);
+    const checked = await check(dir, { tag: opts.tag, manifestPath });
     if (checked.code !== 0) throw new PlayError(`staged dir failed play-upload-check:\n${checked.lines.join('\n')}`);
-    const files = checked.lines.map((l) => l.split(' ')[1]).filter(Boolean);
-    const phoneFile = files.find((f) => f.includes('-android-'));
-    const wearFile = files.find((f) => f.includes('-wear-'));
-    if (!phoneFile || !wearFile) throw new PlayError('staged dir did not list a phone and a wear bundle');
+    if (checked.tag !== `v${name}`) throw new PlayError(`staged dir tag ${checked.tag || '(missing)'} does not match v${name}`);
+    const phoneArtifact = checked.uploads?.find((entry) => entry.name.includes('-android-'));
+    const wearArtifact = checked.uploads?.find((entry) => entry.name.includes('-wear-'));
+    if (!phoneArtifact?.bytes || !wearArtifact?.bytes) {
+        throw new PlayError('staged dir did not return verified phone and wear bundles');
+    }
 
     await withEdit(api, async (edit, markCommitted) => {
         const tracks = await listTracks(api, edit);
@@ -180,17 +187,17 @@ async function release(api, opts, { check, readFile: read, out }) {
         if (bundles.ok) for (const b of bundles.data.bundles ?? []) known.add(String(b.versionCode));
 
         const codes = {};
-        for (const [label, file] of [['phone', phoneFile], ['wear', wearFile]]) {
-            const up = await api.call('POST', `${UPLOAD_API}/${PACKAGE}/edits/${edit.split('/').pop()}/bundles?uploadType=media`, { raw: await read(join(dir, file)) });
+        for (const [label, artifact] of [['phone', phoneArtifact], ['wear', wearArtifact]]) {
+            const up = await api.call('POST', `${UPLOAD_API}/${PACKAGE}/edits/${edit.split('/').pop()}/bundles?uploadType=media`, { raw: artifact.bytes });
             if (!up.ok) {
                 const dup = /version ?code|already/i.test(JSON.stringify(up.data));
-                throw dup ? new PlayError(`${label} bundle ${file} refused, versionCode already exists on Play: ${up.data?.error?.message ?? ''}`) : fail(`${label} bundle upload`, up);
+                throw dup ? new PlayError(`${label} bundle ${artifact.name} refused, versionCode already exists on Play: ${up.data?.error?.message ?? ''}`) : fail(`${label} bundle upload`, up);
             }
             const code = String(up.data.versionCode);
             if (known.has(code)) throw new PlayError(`${label} versionCode ${code} already exists on Play`);
             known.add(code);
             codes[label] = code;
-            out(`uploaded ${file} versionCode ${code}`);
+            out(`uploaded ${artifact.name} versionCode ${code}`);
         }
 
         const staged = (code) => [{ name, status: 'inProgress', userFraction: fraction, versionCodes: [code] }];
@@ -273,11 +280,14 @@ function complete(api, opts, deps) {
     }, (r) => r.status);
 }
 
-async function defaultCheck(dir) {
-    let buf = '';
-    const sink = { write: (s) => { buf += s; } };
-    const code = await checkStaged([dir], { stdout: sink, stderr: sink });
-    return { code, lines: buf.split('\n').filter(Boolean) };
+async function defaultCheck(dir, { tag, manifestPath }) {
+    try {
+        const checked = await inspectStagedRelease(dir, { tag, manifestPath });
+        const lines = checked.ok ? [] : checked.problems.map((problem) => `problem: ${problem}`);
+        return { ...checked, code: checked.ok ? 0 : 1, lines };
+    } catch (error) {
+        return { code: 1, lines: [`problem: ${error.message}`], uploads: [] };
+    }
 }
 
 async function defaultKey() {
@@ -289,7 +299,6 @@ export async function main(argv, {
     fetch: fetchImpl = globalThis.fetch,
     readKey = defaultKey,
     check = defaultCheck,
-    readFile: read = readFile,
     stdout = process.stdout,
     stderr = process.stderr,
 } = {}) {
@@ -305,7 +314,7 @@ export async function main(argv, {
             requireName(opts); parseFraction(opts.fraction);
         }
         const api = client({ fetch: fetchImpl, key: await readKey() });
-        const deps = { check, readFile: read, out };
+        const deps = { check, out };
         if (opts.command === 'status') await status(api, out);
         else if (opts.command === 'release') await release(api, opts, deps);
         else if (opts.command === 'raise') await raise(api, opts, deps);

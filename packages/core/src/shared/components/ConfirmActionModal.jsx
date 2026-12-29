@@ -32,13 +32,13 @@ import { xchainProtocolFeeLine } from '../../flows/protocolFeeDisclosure.js';
 import { FEE_BEARING_ACTIONS, isFeeBearingAction } from '../../flows/feeBearingActions.js';
 import { oracleUsageFeeLine } from '../../flows/oracleFeeDisclosure.js';
 import { envelopeTransactionLines } from '../../flows/envelopeFeeDisclosure.js';
-import { isSettleTimeUnverified } from '../utils/preflightCheckState.js';
+import { isSettleTimeUnverified, uncoveredUnverified } from '../utils/preflightCheckState.js';
 import { automaticDonationLine } from '../utils/adsDonationLine.js';
 import { actionWarningLines, actionWarningTitle, withoutCoveredWarnings } from '../../flows/actionWarnings.js';
 import { userFacingMessage } from '../utils/userFacingMessage.js';
 import { formatDisplayAmount, groupDecodedAmounts } from '../utils/amountFormat.js';
 import { directionForVerb, summaryFromDecoded } from './ConfirmSummary.jsx';
-import { ConfirmDecisionFooter, ConfirmStandard } from './ConfirmStandard.jsx';
+import { ConfirmDecisionFooter, ConfirmStandard, confirmStandardStyles } from './ConfirmStandard.jsx';
 import {
     confirmHeadline,
     confirmStatus,
@@ -69,6 +69,7 @@ import '../../i18n/locales/en/execute.js';
 import '../../i18n/locales/en/actionWarnings.js';
 import '../../i18n/locales/en/addressPreferences.js';
 import '../../i18n/locales/en/screens/g01a.js';
+import '../../i18n/locales/en/screens/g04.js';
 
 const OPEN_PHASES = new Set(['preflighting', 'ready', 'signing', 'rechecking', 'done', 'error', 'signed-not-broadcast']);
 const chainRegistry = defaultRegistry();
@@ -180,9 +181,11 @@ export function reportWithoutUnverifiedNativeFeeWarning(report) {
     // no unverified line, so holding warn would read as a reason the action
     // fails. preflightCheckState keeps it notChecked, never a pass.
     const unanswered = findings.some((finding) => finding?.code === 'DRYRUN_UNAVAILABLE');
+    // Read the gaps as if the stripped warning never raised warn, so a full approval covers its judged notes.
+    const open = uncoveredUnverified({ ...report, findings, verdict: hasFinding ? report.verdict : 'pass' });
     const hasVisibleConcern = hasFinding || (!unanswered && (report.restricted
         // A check settlement decides is the blue note, never a concern that holds warn.
-        || (report.unverified || []).some((u) => !isSettleTimeUnverified(u))));
+        || open.some((u) => !isSettleTimeUnverified(u))));
     return {
         ...report,
         findings,
@@ -270,6 +273,18 @@ function isPositiveDecimal(value) {
     return value !== null && value !== undefined && Number(value) > 0;
 }
 
+function feeRateAtVsize(feeSats, vsize) {
+    if (!Number.isSafeInteger(vsize) || vsize <= 0) return null;
+    const raw = typeof feeSats === 'number' && Number.isSafeInteger(feeSats) && feeSats >= 0
+        ? String(feeSats)
+        : String(feeSats ?? '').trim();
+    if (!/^\d+$/.test(raw)) return null;
+    const hundredths = (BigInt(raw) * 100n + BigInt(Math.floor(vsize / 2))) / BigInt(vsize);
+    const whole = hundredths / 100n;
+    const fraction = String(hundredths % 100n).padStart(2, '0').replace(/0+$/, '');
+    return fraction ? `${whole}.${fraction}` : String(whole);
+}
+
 /**
  * @param {object} props
  * @param {import('../hooks/useConfirmAction.js').ConfirmPhase} props.phase
@@ -289,6 +304,8 @@ function isPositiveDecimal(value) {
  * @param {'small'|'full'} [props.screenVariant]             Screen sizing, the caller's shell variant (defaults to 'small')
  * @param {boolean} [props.credentialsReady]                 whether credentials are complete (Approve enabled)
  * @param {Error|string|null} [props.error]                  §5.3.4 in-page error (e.g. a credential failure that re-prompts)
+ * @param {boolean} [props.networkRefused]  `error` is the network's own answer, so the page does not say the action was not checked
+ * @param {string|null} [props.preflightUnavailableText]      specific reason a pre-flight could not run
  * @param {import('react').ReactNode} [props.psbtPanel]      §5.5 PSBT variant: the input/output
  *   enumeration, which IS the foregrounded content on that variant (the theft in a
  *   hostile PSBT is the output set, not the action data)
@@ -302,6 +319,8 @@ function isPositiveDecimal(value) {
  *   blocking alert INSTEAD of the credentials + Approve, for requests the wallet
  *   will not sign at all. Distinct from a pre-flight error, which the user may
  *   acknowledge; a refusal has no override.
+ * @param {boolean} [props.refusalFirst]                     draw the refusal under the status notice, and bring
+ *   the page back to it when it arrives or Approve is tapped
  * @param {string|null} [props.sourceAddress] the single spending address on an
  *   action, or the signing address on a message. A caller-supplied PSBT may spend
  *   several owned addresses at once, so its input list identifies them instead.
@@ -323,7 +342,7 @@ function isPositiveDecimal(value) {
  *   (the password, a typed confirmation word, a device); a generic "finish the step" line otherwise
  * @param {import('./ConfirmSummary.jsx').ConfirmSummaryInput|null} [props.summary]   action
  *   variant: what only the form knows (ActionConfirmScreen resolves a fallback)
- * @param {{ amount: string, ticker: string, fiat?: string|null, estimate?: boolean }|null} [props.networkFee]
+ * @param {{ amount: string, ticker: string, fiat?: string|null, estimate?: boolean, wrap?: boolean }|null} [props.networkFee]
  *   the network fee as a figure (the composed fee, or the form's estimate marked as one)
  * @param {string|null} [props.paymentAmount]               native coin the action itself sends; a "You send" row when the sentence does not say it
  * @param {{ amount: string, ticker: string }|null} [props.dustChange]   no change output: a remainder under this went to the fee
@@ -334,7 +353,9 @@ export function ConfirmActionModal({
     canApprove, onApprove, onReject, decoded, chainLabel,
     credentials, credentialsReady = false, variant = 'action',
     screenVariant = 'small', error = null,
-    psbtPanel = null, messageText, requestOrigin = '', refusal = null, headline,
+    preflightUnavailableText = null,
+    networkRefused = false,
+    psbtPanel = null, messageText, requestOrigin = '', refusal = null, refusalFirst = false, headline,
     sourceAddress = null, sourceName = '', nativeTicker = '',
     signingWallet = null, hardwareSigner = false,
     formatNativeFee, formatProtocolFee,
@@ -354,7 +375,7 @@ export function ConfirmActionModal({
     //Read off the composed envelope rather than taken as a prop: a rule
     // every adapter has to remember is a rule one of them will forget, and the
     // one that forgets shows a "not checked" warning on an ordinary payment.
-    const preflightNotApplicable = !!composed?.bareNativePayment;
+    const preflightNotApplicable = !!composed?.bareNativePayment || composed?.nothingToSend === true;
     // The protocol fee in the DEFAULT (XCHAIN) payment lane, read from the
     // pre-flight report. The native lane uses the exact coin-denominated
     // output below, so the helper returns null there rather than labelling
@@ -409,6 +430,13 @@ export function ConfirmActionModal({
     const envelopeLines = variant === 'action'
         ? envelopeTransactionLines({ composed, ticker: nativeTicker })
         : null;
+    const adjustedFeeRate = variant === 'action'
+        ? feeRateAtVsize(composed?.networkFeeSats, composed?.networkFeeVsize)
+        : null;
+    const minerCountedSize = variant === 'action'
+        && Number.isSafeInteger(composed?.networkFeeVsize)
+        && Number.isSafeInteger(composed?.rawVsize)
+        && composed.networkFeeVsize * 100 > composed.rawVsize * 105;
     // §36: the wallet's queued automatic donation, when these bytes carry it.
     // It is a real coin output, so it is named on its own row before Approve.
     const adsDonation = variant === 'action'
@@ -456,13 +484,19 @@ export function ConfirmActionModal({
     // report must never turn an ordinary payment green.
     const preflightApplies = (variant === 'action' || (variant === 'psbt' && !!decoded))
         && !preflightNotApplicable;
-    const status = confirmStatus({
+    const baseStatus = confirmStatus({
         report: displayedReport,
         applies: preflightApplies,
         loading: reportLoading,
         acknowledged,
         approveGated: variant === 'action',
     });
+    const notChecked = baseStatus?.state === 'notChecked';
+    const status = notChecked && error && networkRefused
+        ? null
+        : notChecked && preflightUnavailableText
+            ? { ...baseStatus, title: preflightUnavailableText }
+            : baseStatus;
 
     // Why a tap on Approve cannot go ahead yet, or null when it can. Approve
     // never looks disabled (G130), so each of these is answered at the top of
@@ -493,6 +527,12 @@ export function ConfirmActionModal({
         ? blockedReason
         : null;
     const statusRef = useRef(null);
+    const refusalRef = useRef(null);
+    const showRefusal = useCallback(() => {
+        const scroller = pageRef.current?.querySelector('main');
+        if (scroller) scroller.scrollTop = 0;
+        refusalRef.current?.focus?.({ preventScroll: true });
+    }, []);
 
     useLayoutEffect(() => {
         if (!open) return;
@@ -508,6 +548,11 @@ export function ConfirmActionModal({
             active.blur();
         }
     }, [composed, open]);
+
+    // A review can be refused while the user is further down the page.
+    useEffect(() => {
+        if (open && refusalFirst && refusal) showRefusal();
+    }, [open, refusal, refusalFirst, showRefusal]);
 
     // A signature exists once we leave the pre-sign phases into signing and
     // the signer has produced it. We approximate "signature exists" as any
@@ -536,6 +581,11 @@ export function ConfirmActionModal({
         if (e) e.preventDefault();
         if (approveInFlightRef.current && approveInFlightRef.current.request === composed) return;
         if (approveInFlight || signaturePhase || terminal) return;
+        if (refusal && refusalFirst) {
+            showRefusal();
+            onApproveBlocked?.('refusal');
+            return;
+        }
         if (blockedReason) {
             // Nothing is sent: the reason goes to the top of the page, which
             // scrolls there and takes focus so it is read out (G129).
@@ -561,7 +611,7 @@ export function ConfirmActionModal({
         } catch {
             finish();
         }
-    }, [approveInFlight, signaturePhase, terminal, blockedReason, approveSettled, composed, onApprove, onApproveBlocked]);
+    }, [approveInFlight, signaturePhase, terminal, refusal, refusalFirst, showRefusal, blockedReason, approveSettled, composed, onApprove, onApproveBlocked]);
 
     const handleReject = useCallback((e) => {
         if (e) e.preventDefault();
@@ -656,7 +706,16 @@ export function ConfirmActionModal({
             amount: networkFee?.amount ? String(networkFee.amount) : null,
             ticker: networkFee?.ticker || nativeTicker,
             fiat: networkFee?.fiat || null,
+            wrap: networkFee?.wrap === true,
         });
+        if (adjustedFeeRate) {
+            fees.push({
+                key: 'rate',
+                label: t('screen.CoinpayForm.networkFeeRate'),
+                amount: adjustedFeeRate,
+                ticker: 'sat/vB',
+            });
+        }
         // The protocol fee as the screen knows it: the XCHAIN lane from the
         // pre-flight quote, the native lane from the composed output, else
         // the form's own positive figure. Only the confirmation data can show
@@ -664,9 +723,9 @@ export function ConfirmActionModal({
         const formProtocolFee = summary?.protocolFee?.amount ? summary.protocolFee : null;
         const protocolLabel = t('execute.protocolFee');
         if (protocolFee) {
-            fees.push({ key: 'protocol', label: protocolLabel, amount: String(protocolFee.amount), ticker: 'XCHAIN', fiat: protocolFeeFiat });
+            fees.push({ key: 'protocol', label: protocolLabel, amount: String(protocolFee.amount), ticker: 'XCHAIN', fiat: protocolFeeFiat, display: composed?.protocolFeeDisplay, wrap: Boolean(composed?.protocolFeeDisplay) });
         } else if (nativeProtocolFeeAmount) {
-            fees.push({ key: 'protocol', label: protocolLabel, amount: String(nativeProtocolFeeAmount), ticker: nativeTicker, fiat: nativeProtocolFeeFiat, notRefunded: true });
+            fees.push({ key: 'protocol', label: protocolLabel, amount: String(nativeProtocolFeeAmount), ticker: nativeTicker, fiat: nativeProtocolFeeFiat, notRefunded: true, display: composed?.protocolFeeDisplay, wrap: Boolean(composed?.protocolFeeDisplay) });
         } else if (formProtocolFee && isPositiveDecimal(formProtocolFee.amount)) {
             const tick = String(formProtocolFee.ticker || 'XCHAIN').toUpperCase();
             const isCoin = tick === String(nativeTicker).toUpperCase();
@@ -727,7 +786,7 @@ export function ConfirmActionModal({
         .filter((fact) => !decodedLabels.has(String(fact.label).toLowerCase()))
         // The name line above the sentence already says it.
         .filter((fact) => !head.name || String(fact.value).trim() !== head.name)
-        .map((fact, index) => ({ key: `form-${index}`, label: String(fact.label), value: String(fact.value), address: Boolean(fact.address), testId: fact.testId }));
+        .map((fact, index) => ({ key: `form-${index}`, label: String(fact.label), value: String(fact.value), address: Boolean(fact.address), testId: fact.testId, wrap: fact.wrap === true }));
     // What leaves the wallet, when the sentence does not already say it (a
     // dividend's whole payout, a coin buy's payment): one "You send" row in
     // place of the retired Total's large figure.
@@ -815,12 +874,21 @@ export function ConfirmActionModal({
 
     // Fail-closed refusal (§5.5): no credentials, no Approve, no override.
     // Rendered where the credentials would be so the user sees WHY there is
-    // nothing to sign with.
+    // nothing to sign with, or first on the page for a caller that asks.
     const refusalBlock = refusal ? (
         <StatusMessage variant="error" role="alert" testId="confirm-refusal" flush>
             {refusal}
         </StatusMessage>
     ) : null;
+    const topBlock = (
+        <>
+            {blockedBlock}
+            {errorBlock}
+            {refusalFirst && refusalBlock ? (
+                <div ref={refusalRef} tabIndex={-1} className={confirmStandardStyles.statusSlot}>{refusalBlock}</div>
+            ) : null}
+        </>
+    );
     const credentialsBlock = refusal ? null : (
         <div className={styles.credentials}>
             {credentials}
@@ -852,7 +920,7 @@ export function ConfirmActionModal({
                 statusRef={statusRef}
                 acknowledged={acknowledged}
                 onAcknowledge={onAcknowledge}
-                top={blockedBlock || errorBlock ? <>{blockedBlock}{errorBlock}</> : null}
+                top={topBlock}
                 mark={mark}
                 icon={head.icon}
                 name={head.name}
@@ -871,7 +939,12 @@ export function ConfirmActionModal({
                 )}
                 facts={messageFacts || facts}
                 preserveFactOrder={variant === 'message'}
-                information={variant === 'action' ? summary?.notice : ''}
+                information={variant === 'action'
+                    ? [
+                        summary?.notice,
+                        minerCountedSize ? t('confirmStandard.minerCountedSize') : '',
+                    ].filter(Boolean).join(' ')
+                    : ''}
                 messageText={variant === 'message' ? messageText : undefined}
                 warning={warning}
             >
@@ -890,7 +963,7 @@ export function ConfirmActionModal({
                     foregrounded content for a caller's transaction. */}
                 {variant === 'psbt' ? psbtPanel : null}
                 {technicalDetails}
-                {refusalBlock}
+                {refusalFirst ? null : refusalBlock}
                 {credentialsBlock}
                 {hardwareNote}
                 {phase === 'rechecking' ? (

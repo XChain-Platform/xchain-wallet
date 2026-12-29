@@ -44,6 +44,8 @@
 // Only XChain token balances are provable: the native coin comes from the
 // utxo-tracker, not the state SMT, so callers must NOT verify native rows.
 
+import { rateLimitWaitMs } from '../sdk/explorerRateLimit.js';
+
 /**
  * Normalized verdict statuses surfaced to the UI.
  *
@@ -71,6 +73,8 @@
  * @property {number | null} height     proven (checkpointed) height, else null
  * @property {string | null} reason     light-client reason code / message, else null
  * @property {TrustTier} trust          which trust root backed the quorum check
+ * @property {true} [retryable]          transient proof read may be retried
+ * @property {number} [retryAfterMs]     server-requested retry delay
  */
 
 // A `verified:false` carrying one of these reasons means the proof itself
@@ -199,18 +203,84 @@ function classify(res, trust) {
     };
 }
 
+const PROOF_NETWORK_ERROR_CODES = new Set([
+    'ECONNABORTED', 'ECONNRESET', 'ECONNREFUSED', 'EPIPE', 'ETIMEDOUT',
+    'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ERR_NETWORK',
+    'RUNTIME_DISCONNECTED', 'RUNTIME_NO_RESPONSE', 'RUNTIME_TIMEOUT', 'RUNTIME_UNAVAILABLE',
+]);
+
+const PROOF_NETWORK_ERROR_NAMES = new Set([
+    'AbortError', 'NetworkError', 'NetworkTimeoutError', 'RuntimeConnectionError', 'TimeoutError',
+]);
+
+const PROOF_NETWORK_ERROR_TEXT = /failed to fetch|fetch failed|network request failed|network error|request timed out|timed out|timeout|\b(?:ECONNABORTED|ECONNRESET|ECONNREFUSED|EPIPE|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|ERR_NETWORK)\b/i;
+
+function proofReadStatus(value, observed) {
+    for (const candidate of [value?.statusCode, value?.status, value?.response?.status, observed?.status]) {
+        const status = Number(candidate);
+        if (Number.isInteger(status) && status >= 100 && status <= 599) return status;
+    }
+    const text = value?.reason || value?.message || String(value ?? '');
+    const match = /\bHTTP\s+(\d{3})\b/i.exec(text);
+    return match ? Number(match[1]) : null;
+}
+
+function proofReadRetryAfterMs(value, observed) {
+    const milliseconds = Number(value?.retryAfterMs ?? observed?.retryAfterMs);
+    if (Number.isFinite(milliseconds) && milliseconds >= 0) return milliseconds;
+    const seconds = Number(value?.retryAfterSeconds);
+    if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1_000;
+    const headers = value?.response?.headers;
+    return headers ? rateLimitWaitMs(headers, Date.now()) : null;
+}
+
+/** Classify only proof read transport failures that are safe to retry. */
+export function proofReadRetryInfo(value, observed = null) {
+    const status = proofReadStatus(value, observed);
+    const text = value?.reason || value?.message || String(value ?? '');
+    const retryable = value?.retryable === true
+        || status === 429
+        || (status !== null && status >= 500)
+        || PROOF_NETWORK_ERROR_CODES.has(value?.code)
+        || PROOF_NETWORK_ERROR_NAMES.has(value?.name)
+        || PROOF_NETWORK_ERROR_TEXT.test(text);
+    return {
+        retryable,
+        retryAfterMs: retryable ? proofReadRetryAfterMs(value, observed) : null,
+    };
+}
+
+function proofReadFetch(observed) {
+    if (typeof globalThis.fetch !== 'function') return undefined;
+    const fetchImpl = globalThis.fetch.bind(globalThis);
+    return async (...args) => {
+        const response = await fetchImpl(...args);
+        const status = Number(response?.status);
+        if (Number.isInteger(status) && (status === 429 || status >= 500)) {
+            observed.status = status;
+            const retryAfterMs = rateLimitWaitMs(response?.headers, Date.now());
+            if (retryAfterMs !== null) observed.retryAfterMs = retryAfterMs;
+        }
+        return response;
+    };
+}
+
 /** Turn a thrown transport/shape error into an `unavailable` verdict, tagging
  *  the not-yet-checkpointed case (explorer 409) so the UI can say so. */
-function fromError(e, trust) {
+function fromError(e, trust, observed = null) {
     const msg = e && e.message ? String(e.message) : String(e);
     const reason = / 409\b/.test(msg) ? 'NOT_YET_CHECKPOINTED' : msg;
-    return {
+    const retry = proofReadRetryInfo(e, observed);
+    const result = {
         status: /** @type {VerifyStatus} */ ('unavailable'),
         amount: null,
         height: null,
         reason,
         trust: /** @type {TrustTier} */ (trust || 'explorer'),
     };
+    if (retry.retryable) result.retryable = true;
+    if (retry.retryAfterMs !== null) result.retryAfterMs = retry.retryAfterMs;
+    return result;
 }
 
 /** The verdict for an SDK that cannot do SPV at all. No call was made, so no
@@ -251,6 +321,8 @@ export async function verifyAddressBalance({ sdkRegistry, chainId, address, tick
     const spv = resolveSpv(sdk);
     if (!spv || typeof spv.light.verifyBalance !== 'function') return unsupported();
     const { tier, resolver } = resolveTrust(spv.light, spv.coin, pinnedResolver);
+    const observed = {};
+    const fetchImpl = proofReadFetch(observed);
     try {
         const res = await spv.light.verifyBalance({
             explorerUrl: spv.url,
@@ -265,10 +337,11 @@ export async function verifyAddressBalance({ sdkRegistry, chainId, address, tick
             // proof.
             expected: { address: String(address), tick: String(tick) },
             ...(resolver ? { pinnedResolver: resolver } : {}),
+            ...(fetchImpl ? { fetchImpl } : {}),
         });
         return classify(res, tier);
     } catch (e) {
-        return fromError(e, tier);
+        return fromError(e, tier, observed);
     }
 }
 
@@ -298,6 +371,8 @@ export async function verifyAddressAction({ sdkRegistry, chainId, actionIndex, p
     if (!spv) return unsupported();
     if (typeof spv.light.verifyAction !== 'function') return unsupported();
     const { tier, resolver } = resolveTrust(spv.light, spv.coin, pinnedResolver);
+    const observed = {};
+    const fetchImpl = proofReadFetch(observed);
     try {
         const res = await spv.light.verifyAction({
             explorerUrl: spv.url,
@@ -308,9 +383,10 @@ export async function verifyAddressAction({ sdkRegistry, chainId, actionIndex, p
             // a genuine proof for a different action must refuse, not verify.
             expected: { action_index: String(actionIndex) },
             ...(resolver ? { pinnedResolver: resolver } : {}),
+            ...(fetchImpl ? { fetchImpl } : {}),
         });
         return classify(res, tier);
     } catch (e) {
-        return fromError(e, tier);
+        return fromError(e, tier, observed);
     }
 }

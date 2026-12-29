@@ -61,7 +61,7 @@ const predicates = {
     'target-credentials': (envelope) => targets(envelope)
         .some((target) => Boolean(new URL(target).username || new URL(target).password)),
     'target-fragment': (envelope) => targets(envelope)
-        .some((target) => Boolean(new URL(target).hash)),
+        .some((target) => target.includes('#')),
     'target-too-long': (envelope) => targets(envelope)
         .some((target) => target.length > 2_048),
     'exp-past': (envelope) => envelope.exp <= vectors.now,

@@ -11,6 +11,7 @@
 const messages = {
     'screen.OrderDetail.autoPayOff': 'Автооплата выключена (только уведомления)',
     'screen.OrderDetail.autoPayOn': 'Автооплата включена',
+    'screen.OrderDetail.missedPayment': 'Покупатель не оплатил вовремя. Отмените этот ордер и разместите новый на оставшееся количество.',
     'screen.OrderDetail.openMarket': 'Открыть рынок {base} / {quote}',
     'screen.OrderDetail.openMarketDesc': 'Посмотреть книгу ордеров и торговать',
     'screen.OrderDetail.orderActions': 'Действия с ордером',

@@ -215,7 +215,10 @@ export function feeSummaryParts({
  * @param {(next: object) => void} [props.onChange]
  * @param {string | number | null} [props.fixedFee] the network fee in coin units, shown without a speed picker
  * @param {object | null} [props.customEstimate]
+ * @param {number | null} [props.customFeeVsize]
+ * @param {string | null} [props.minimumFeeMessage]
  * @param {string} [props.coinTicker]             BTC / LTC / DOGE
+ * @param {object | null} [props.fiat]            fee prices the form already resolved (useFeeFiat's formatters)
  * @param {string | null} [props.error]
  * @param {boolean} [props.disabled]
  * @param {boolean} [props.allowCustom]
@@ -250,15 +253,23 @@ export function FeeSection(props) {
     // Messaging never comes or goes under a mounted form, so the section
     // never remounts and keeps its open state.
     const messaging = useContext(MessagingContext);
-    const { advanced, ...feeProps } = props;
+    const { advanced, fiat = null, ...feeProps } = props;
+    const mode = props.value?.mode || 'normal';
+    const feeEstimate = mode === 'custom' ? props.customEstimate : props.tiers?.[mode];
     // Every form with Speed and Fees gets Advanced directly above it, so no
     // form places that section itself.
     return (
         <>
-            <AdvancedSlot chainId={props.chainId} advanced={advanced} disabled={props.disabled} />
-            {messaging
+            <AdvancedSlot
+                chainId={props.chainId}
+                advanced={advanced}
+                disabled={props.disabled}
+                feeEstimate={feeEstimate || null}
+                coinTicker={props.coinTicker || ''}
+            />
+            {messaging && !fiat
                 ? <FeeSectionWithFiat {...feeProps} />
-                : <FeeSectionContent {...feeProps} fiat={null} />}
+                : <FeeSectionContent {...feeProps} fiat={fiat} />}
         </>
     );
 }
@@ -285,6 +296,8 @@ function FeeSectionContent({
     value,
     onChange,
     customEstimate = null,
+    customFeeVsize,
+    minimumFeeMessage,
     coinTicker,
     error: errorProp = null,
     disabled = false,
@@ -345,6 +358,8 @@ function FeeSectionContent({
             value={value}
             onChange={onChange}
             customEstimate={value?.mode === 'custom' ? customEstimate : null}
+            customFeeVsize={customFeeVsize}
+            minimumFeeMessage={minimumFeeMessage}
             error={error}
             disabled={disabled}
             fiat={fiat}
@@ -426,14 +441,15 @@ function ProtocolFee({ protocol, fiat }) {
             />
             {showUnverifiedHint ? (
                 <p className={styles.hint} data-fees-unverified-hint="">
-                    {t('flows.protocolFee.unverifiedNotice')}
+                    {t(protocol.quote?.multipartFee === true
+                        ? 'flows.protocolFee.unverifiedNoticeInParts' : 'flows.protocolFee.unverifiedNotice')}
                 </p>
             ) : null}
             {protocol.showSwitch ? (
                 <Switch
                     className={styles.protocolSwitch}
                     label={t('flows.protocolFee.toggleLabel', { ticker })}
-                    help={t('flows.protocolFee.toggleHelp', { ticker })}
+                    help={t(protocol.mandatory ? 'flows.protocolFee.onlyWay' : 'flows.protocolFee.toggleHelp', { ticker })}
                     description={converted || undefined}
                     checked={protocol.checked}
                     disabled={protocol.mandatory || nativeFeeProps?.disabled === true}

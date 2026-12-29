@@ -167,7 +167,9 @@ try {
             derivationPath: src.derivationPath,
             addressId: src.id,
         },
-        to: src.address, // reuse self-address; encoder will reject on the stub SDK
+        // A real address: outside a development build the dev-mock ones are refused
+        // before the stub SDK is reached.
+        to: 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4',
         tick: 'BTC',
         amount: '100',
     });

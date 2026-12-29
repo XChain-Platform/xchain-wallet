@@ -60,8 +60,11 @@ import {
     resolveOrderActionIndexes,
 } from '../flows/autopayConsent.js';
 import { coinpayAction as defaultCoinpayAction } from '../flows/coinpayAction.js';
+import {
+    broadcastFailureKindFromError, isBroadcastUnanswered, isSpendConflictRejection,
+} from '../flows/broadcastPermanence.js';
 import { indexerWatermark } from '../flows/balances.js';
-import { ATTEMPTED_STATUSES, pendingTxReferencesMatch } from '../market/coinpayPending.js';
+import { hasSignedCoinpay, pendingTxReferencesMatch } from '../market/coinpayPending.js';
 import { readBlockOrderMatches } from '../market/obligationPaging.js';
 import {
     extractCoinpayRows,
@@ -73,9 +76,12 @@ import { tickerForCoin } from '../registry/coinTicker.js';
 import { randomUUID } from '../util/uuid.js';
 import { taggedLogger } from './taggedLogger.js';
 import { withAlertInbox } from './notificationInbox.js';
+import { checkActivityFirst } from '../shared/alertCopy.js';
 import { announceNotificationsChanged, getDefaultAlertInbox } from '../shared/alertInbox.js';
 import { resolveAutopaySource } from './autopaySource.js';
 import { EXPLORER_BACKGROUND_REQUEST } from '../sdk/explorerRateLimit.js';
+import { t } from '../i18n/index.js';
+import '../i18n/locales/en/shell.js';
 
 // Two polls per 10-minute BTC block. The WS trigger below still runs a
 // cycle as soon as a match is announced, and the 2-block depth gate means
@@ -177,13 +183,13 @@ export class CoinpayAutopayWatcher {
         this._timer = null;
         this._ticking = false;
         this._unsubs = [];
-        /** @type {Set<string>} matches this instance attempted (broadcast reached or unknown) */
+        /** @type {Set<string>} `${chainId}:${matchIndex}` this instance attempted (broadcast reached or unknown) */
         this._attempted = new Set();
         /** @type {Set<string>} notification dedupe keys (`${chainId}:${matchIndex}:${reason}`) */
         this._notified = new Set();
         this._notifiedLoaded = false;
         this._notifiedDirty = false;
-        /** @type {Map<string, { reservationId: string, chainId: string }>} matchIndex -> hold */
+        /** @type {Map<string, { reservationId: string, chainId: string }>} `${chainId}:${matchIndex}` -> hold */
         this._holds = new Map();
         /** @type {{ payer: boolean, armed: number, unsignable: string[] } | null} */
         this._lastStatus = null;
@@ -330,10 +336,14 @@ export class CoinpayAutopayWatcher {
         this._lastStatus = { payer: isPayer, armed: consents.length, unsignable };
 
         // Own-vault pending payments (defense in depth beside the lease).
-        let pendingTxs = [];
+        let pendingTxs;
         try {
             pendingTxs = await this._vault.pendingTxs.list();
-        } catch { /* treated as none */ }
+        } catch (e) {
+            // Pay nothing this turn: an unreadable list may hide a payment already made.
+            this._log.warn('CoinpayAutopayWatcher: saved payments could not be read; paying nothing this turn', e);
+            return;
+        }
 
         const byChain = new Map();
         for (const c of consents) {
@@ -454,14 +464,15 @@ export class CoinpayAutopayWatcher {
     async _handleObligation({ chainId, row, addrConsents, tipHeight, matchesByBlock, isPayer, pendingTxs }) {
         const matchIndex = String(row.action_index ?? row.actionIndex ?? '');
         if (!matchIndex || this._stopped) return;
+        const matchKey = `${chainId}:${matchIndex}`;
 
         // Any obligation leaving pending releases its hold in the
         // terminal sweep; skip early here for non-pending rows.
         if (!isPendingObligation(row)) {
             this._terminalMatches = this._terminalMatches || new Set();
-            this._terminalMatches.add(matchIndex);
+            this._terminalMatches.add(matchKey);
             for (const key of this._notified) {
-                if (key.includes(`:${matchIndex}:`)) {
+                if (key.startsWith(`${matchKey}:`)) {
                     this._notified.delete(key);
                     this._notifiedDirty = true;
                 }
@@ -506,9 +517,8 @@ export class CoinpayAutopayWatcher {
             return;
         }
 
-        const alreadyAttempted = this._attempted.has(matchIndex) ||
-            pendingTxs.some((tx) => ATTEMPTED_STATUSES.has(tx.status) &&
-                pendingTxReferencesMatch(tx, matchIndex));
+        const alreadyAttempted = this._attempted.has(matchKey) ||
+            hasSignedCoinpay(pendingTxs.filter((tx) => this._mayBeOnChain(tx, chainId)), matchIndex);
 
         const decision = evaluateObligation({
             obligation: row,
@@ -614,7 +624,8 @@ export class CoinpayAutopayWatcher {
 
         // Reservation hold: payee amount + estimated network fee, so a
         // user send cannot race the payment out of its funds.
-        const holdId = `autopay:${chainId}:${matchIndex}`;
+        const matchKey = `${chainId}:${matchIndex}`;
+        const holdId = `autopay:${matchKey}`;
         const coinTicker = tickerFor(this._chainRegistry, chainId);
         const feeTiers = estimateNativeSendFeeTiers({ chainId, chainRegistry: this._chainRegistry });
         const feeSats = Number(feeTiers?.fast?.sats) || 0;
@@ -630,7 +641,7 @@ export class CoinpayAutopayWatcher {
                     // force-closing this address's orders can release it.
                     address: consent.sourceAddress,
                 });
-                this._holds.set(matchIndex, { reservationId: holdId, chainId });
+                this._holds.set(matchKey, { reservationId: holdId, chainId });
             } catch (e) {
                 this._log.warn('CoinpayAutopayWatcher: reservation failed (continuing)', e);
             }
@@ -644,12 +655,12 @@ export class CoinpayAutopayWatcher {
             : undefined;
 
         if (this._stopped) {
-            await this._releaseHold(matchIndex);
+            await this._releaseHold(matchKey);
             return;
         }
         // Mark attempted BEFORE signing so a crash mid-broadcast can
         // never double-pay from this instance.
-        this._attempted.add(matchIndex);
+        this._attempted.add(matchKey);
         let phase = 'composing';
         try {
             const result = await this._coinpayAction({
@@ -698,10 +709,21 @@ export class CoinpayAutopayWatcher {
                 // Nothing left the wallet: free the attempt for a retry on a
                 // later cycle (the cutoffs bound how long we try) and drop
                 // the hold.
-                this._attempted.delete(matchIndex);
-                await this._releaseHold(matchIndex);
+                this._attempted.delete(matchKey);
+                await this._releaseHold(matchKey);
             }
             this._reportPayment({ ok: false, chainId, matchIndex, consentId: consent.id, amountBase });
+            // Never ask for another payment when this one may already have gone through.
+            if (broadcastFailureKindFromError(e) && (isSpendConflictRejection(e) || isBroadcastUnanswered(e))) {
+                await this._notifyOnce(matchIndex, 'maybe-sent', {
+                    kind: 'coinpay-autopay-manual',
+                    title: 'Auto pay failed',
+                    body: t('shell.queuedBroadcastBanner.permanentFailureRemoved'),
+                    data: { chainId, orderMatchActionIndex: matchIndex, reason: 'maybe-sent', urgency: 'high' },
+                });
+                this._log.error('CoinpayAutopayWatcher: payment failed', e);
+                return;
+            }
             const short = /insufficient|fund|utxo/i.test(String(e?.message));
             const failureReason = (String(e?.message || '').trim()
                 || 'The wallet service returned no explanation').replace(/[.!?]+$/, '');
@@ -731,15 +753,22 @@ export class CoinpayAutopayWatcher {
         }
     }
 
+    /** Rule a payment out only when its record names another known chain: match numbers repeat across chains. */
+    _mayBeOnChain(tx, chainId) {
+        const recorded = tx?.chain && tx?.network && this._chainRegistry.chainIdFor(tx.chain, tx.network);
+        return !recorded || recorded === chainId;
+    }
+
     /** Release holds whose obligation left pending or whose payment indexed. */
     async _releaseTerminalHolds(pendingTxs) {
         const terminal = this._terminalMatches || new Set();
         this._terminalMatches = new Set();
-        for (const [matchIndex] of Array.from(this._holds.entries())) {
-            const paidAndIndexed = pendingTxs.some((tx) =>
-                tx.status === 'indexed' && pendingTxReferencesMatch(tx, matchIndex));
-            if (terminal.has(matchIndex) || paidAndIndexed) {
-                await this._releaseHold(matchIndex);
+        for (const [matchKey, { chainId }] of Array.from(this._holds.entries())) {
+            const matchIndex = matchKey.slice(chainId.length + 1);
+            const paidAndIndexed = pendingTxs.some((tx) => tx.status === 'indexed' &&
+                this._mayBeOnChain(tx, chainId) && pendingTxReferencesMatch(tx, matchIndex));
+            if (terminal.has(matchKey) || paidAndIndexed) {
+                await this._releaseHold(matchKey);
             }
         }
     }
@@ -759,15 +788,15 @@ export class CoinpayAutopayWatcher {
             if (!entry.id.startsWith(prefix)) continue;
             const matchIndex = entry.id.slice(prefix.length);
             if (matchIndex) {
-                this._holds.set(matchIndex, { reservationId: entry.id, chainId: entry.chainId });
+                this._holds.set(`${entry.chainId}:${matchIndex}`, { reservationId: entry.id, chainId: entry.chainId });
             }
         }
     }
 
-    async _releaseHold(matchIndex) {
-        const hold = this._holds.get(matchIndex);
+    async _releaseHold(matchKey) {
+        const hold = this._holds.get(matchKey);
         if (!hold) return;
-        this._holds.delete(matchIndex);
+        this._holds.delete(matchKey);
         if (!this._ledger) return;
         try {
             await this._ledger.release(hold.reservationId);
@@ -786,8 +815,9 @@ export class CoinpayAutopayWatcher {
         const payment = this._paymentText(row, chainId);
         const orderRef = consent.orderActionIndex ? `order #${consent.orderActionIndex}` : 'your order';
         switch (reason) {
-            case 'past-arming-cutoff':
             case 'past-retry-cutoff':
+                return checkActivityFirst();
+            case 'past-arming-cutoff':
                 return `${payment ? `Pay ${payment}` : 'Payment is due'} for ${orderRef} before the deadline. Auto pay is off; open Payments due.`;
             case 'amounts-unavailable':
             case 'match-unavailable':

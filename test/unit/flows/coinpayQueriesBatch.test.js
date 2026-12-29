@@ -143,6 +143,69 @@ describe('getCoinpayObligationsForAddress coalesces same-tick calls into one req
     });
 });
 
+describe('request priority is part of the coalescing window', () => {
+    it.each([
+        ['background first', ['BACKGROUND', 'FOREGROUND']],
+        ['foreground first', ['FOREGROUND', 'BACKGROUND']],
+    ])('keeps foreground and background reads separate with %s', async (_label, addresses) => {
+        const sdk = makeSdk();
+        const registry = registryOf({ 'bitcoin-regtest': sdk });
+        const pending = addresses.map((address) => call(
+            registry,
+            'bitcoin-regtest',
+            address,
+            address === 'BACKGROUND' ? { priority: 'background' } : undefined,
+        ));
+
+        await closeWindow();
+        expect(await Promise.all(pending)).toEqual(addresses.map((address) => body(address)));
+
+        expect(sdk.getCoinpayObligationsBatch).toHaveBeenCalledTimes(2);
+        const callsByAddress = Object.fromEntries(sdk.getCoinpayObligationsBatch.mock.calls
+            .map(([batchAddresses, opts]) => [batchAddresses[0], opts]));
+        expect(callsByAddress.BACKGROUND).toEqual({ priority: 'background' });
+        expect(callsByAddress.FOREGROUND).toBeUndefined();
+    });
+
+    it('still coalesces two background reads', async () => {
+        const sdk = makeSdk();
+        const registry = registryOf({ 'bitcoin-regtest': sdk });
+        const background = { priority: 'background' };
+        const pending = [
+            call(registry, 'bitcoin-regtest', 'B0', background),
+            call(registry, 'bitcoin-regtest', 'B1', background),
+        ];
+
+        await closeWindow();
+        await Promise.all(pending);
+
+        expect(sdk.getCoinpayObligationsBatch).toHaveBeenCalledTimes(1);
+        expect(sdk.getCoinpayObligationsBatch).toHaveBeenCalledWith(['B0', 'B1'], background);
+    });
+
+    it('keeps a foreground fresh read out of a background window', async () => {
+        const sdk = makeSdk();
+        const registry = registryOf({ 'bitcoin-regtest': sdk });
+        const pending = [
+            call(registry, 'bitcoin-regtest', 'BACKGROUND', { priority: 'background' }),
+            getCoinpayObligationsForAddress({
+                sdkRegistry: registry,
+                chainId: 'bitcoin-regtest',
+                address: 'FRESH',
+                fresh: true,
+            }),
+        ];
+
+        await closeWindow();
+        await Promise.all(pending);
+
+        const callsByAddress = Object.fromEntries(sdk.getCoinpayObligationsBatch.mock.calls
+            .map(([batchAddresses, opts]) => [batchAddresses[0], opts]));
+        expect(callsByAddress.BACKGROUND).toEqual({ priority: 'background' });
+        expect(callsByAddress.FRESH).toEqual({ fresh: true });
+    });
+});
+
 describe('a per-entry failure belongs to its own caller', () => {
     it('rejects only the address whose slot carries an error', async () => {
         const sdk = makeSdk({

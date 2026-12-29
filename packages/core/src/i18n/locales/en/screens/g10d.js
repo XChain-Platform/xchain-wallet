@@ -13,6 +13,7 @@ import { addEnglish } from '../../../store.js';
 const messages = {
     "screen.OrderDetail.autoPayOff": "Auto-pay off (notify-only)",
     "screen.OrderDetail.autoPayOn": "Auto-pay on",
+    "screen.OrderDetail.missedPayment": "A buyer did not pay in time. Cancel this order, then place a new one for what is left.",
     "screen.OrderDetail.openMarket": "Open the {base} / {quote} market",
     "screen.OrderDetail.openMarketDesc": "See the book and trade",
     "screen.OrderDetail.orderActions": "Order actions",

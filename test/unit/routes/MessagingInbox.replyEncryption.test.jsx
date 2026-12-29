@@ -86,4 +86,14 @@ describe('MessagingInbox reply encryption', () => {
         fireEvent.submit(input.closest('form'));
         expect(onCompose.mock.calls[0][0].fixedEncryption).toBe('plaintext');
     });
+
+    it('replies from the owner address and chain used by the thread', async () => {
+        const prefill = await replyFrom([encrypted({ method: 1 })]);
+
+        expect(prefill).toMatchObject({
+            chainId: CHAIN,
+            fromAddressId: 'a1',
+            toAddress: STRANGER,
+        });
+    });
 });

@@ -41,6 +41,7 @@ const messages = {
     'receive.copyMultisignatureReceiveAddress': 'マルチシグの受取アドレスをコピー',
     'receive.peopleWhoCanSignCosigners': '署名できる人（共同署名者）：',
     'receive.receivePayment': '支払いを受け取る',
+    'receive.unlinkedDevice': 'このアドレスはハードウェアデバイスのリンク機能より前に作成されたため、このウォレットでは署名できません。資金を移動するには、デバイスのメーカーのウォレットを使用してください。',
 };
 
 export default messages;

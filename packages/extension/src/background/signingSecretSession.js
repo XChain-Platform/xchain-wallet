@@ -8,7 +8,7 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
-// Signing-secret session slot: the enabler for "password only at unlock".
+// Signing-key session slot: the enabler for "password only at unlock".
 //
 // The MV3 background is a service worker Chrome can terminate at any time.
 // The session master key survives in chrome.storage.session, but the
@@ -16,17 +16,15 @@
 // the pool, because each wallet's seed is encrypted under a password-derived
 // key (its own kdfParams), not under the vault master key.
 //
-// So to keep the wallet able to sign for the whole unlocked session
-// (including after a service-worker restart), we cache the password in a
-// dedicated chrome.storage.session slot at unlock/create/import and use it
-// to re-populate the SignerPool in `ensureHost`. It is cleared on lock.
+// So to keep the wallet able to sign for the whole unlocked session, including
+// after a service-worker restart, this slot stores versioned per-wallet derived
+// keys. It never stores the reusable password or BIP39 passphrase. Wallets
+// sealed under the vault key need no duplicate entry and reopen from that key.
 //
-// SECURITY: this is a deliberate posture change (see the wallet auth plan).
-// chrome.storage.session is in-memory, per-browser-session, and not
-// page-accessible, but it now holds a signing-capable secret. The window is
-// bounded by explicit lock, the idle auto-lock, and browser close (which
-// wipes session storage). Flagged for the external security audit, which may
-// prefer caching the per-wallet unlocked seed instead of the password.
+// SECURITY: chrome.storage.session is readable by trusted extension pages, not
+// only by the service worker. Its access-level API cannot narrow the slot below
+// that set. The cached keys remain signing-capable and are cleared on lock, but
+// they cannot satisfy password-gated export, reveal, or password-change routes.
 //
 // Extension-only: desktop's main process and the web page persist for the
 // whole session, so their pools stay populated without this slot.
@@ -34,56 +32,78 @@
 const SIGNING_SECRET_ENCODER = new TextEncoder();
 const SIGNING_SECRET_DECODER = new TextDecoder();
 
-/** chrome.storage.session key for the cached signing secret (the password). */
+/** chrome.storage.session key for the cached per-wallet signing keys. */
 export const SIGNING_SECRET_SESSION_KEY = 'xchain-wallet:session-signing-secret';
 
-// Slot format. A bare password is stored as its UTF-8 bytes. When a passphrase
-// is present the slot holds this marker followed by JSON; the marker starts
-// with a NUL byte, which no typed password begins with, so the two shapes
-// cannot be confused.
-//
-// No shipped caller passes a passphrase any more, because a passphrase
-// wallet now carries its own encrypted 25th word on the record and re-pools
-// from the password alone. Both halves of the marker form stay for one release
-// so a session that was already unlocked when the user upgraded keeps signing
-// until its next lock. The READ branch is the load-bearing half; the write
-// branch survives only so the pair can be retired together.
+// Legacy password slots remain readable only for a one-time worker-restart
+// upgrade. Current writers emit JSON version 2 and no credential marker.
 const CREDENTIALS_MARKER = '\u0000xchain-creds:';
+const SESSION_VERSION = 2;
 
-/**
- * Persist the password to the signing-secret session slot. No-op when the
- * backend is absent (e.g. the desktop pre-host path, which doesn't need it).
- *
- * @param {{ save: (blob: Uint8Array) => Promise<void> } | undefined | null} backend
- * @param {string} password
- * @param {string} [bip39Passphrase]   no caller supplies one; kept only
- *   so the marker write and its reader retire in the same release
- */
-export async function saveSigningSecret(backend, password, bip39Passphrase = '') {
-    if (!backend || typeof password !== 'string' || password.length === 0) return;
-    const text = typeof bip39Passphrase === 'string' && bip39Passphrase.length > 0
-        ? CREDENTIALS_MARKER + JSON.stringify({ password, bip39Passphrase })
-        : password;
-    await backend.save(SIGNING_SECRET_ENCODER.encode(text));
+function bytesToBase64(bytes) {
+    let binary = '';
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    return typeof btoa === 'function'
+        ? btoa(binary)
+        : Buffer.from(binary, 'binary').toString('base64');
+}
+
+function base64ToBytes(value) {
+    const binary = typeof atob === 'function'
+        ? atob(value)
+        : Buffer.from(value, 'base64').toString('binary');
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+}
+
+function sameKdfParams(a, b) {
+    return a?.algorithm === b?.algorithm
+        && a?.salt === b?.salt
+        && a?.iterations === b?.iterations
+        && a?.memory === b?.memory
+        && a?.parallelism === b?.parallelism;
 }
 
 /**
- * Read the cached credentials, or null when none are stored.
+ * Encode the signing keys whose wallet KDF differs from the vault KDF.
  *
- * The marker branch below is the upgrade path: a slot written by the previous
- * build still yields its passphrase, which the re-pool passes through so a
- * session unlocked before the upgrade keeps signing its legacy passphrase
- * wallets. A slot written by this build always takes the bare-password branch.
- *
- * @param {{ load: () => Promise<Uint8Array | null> } | undefined | null} backend
- * @returns {Promise<{ password: string, bip39Passphrase: string } | null>}
+ * @param {Array<{ id: string, kdfParams: object }>} wallets
+ * @param {{ get: (walletId: string) => any }|undefined|null} signerPool
+ * @param {object} masterKeyKdfParams
+ * @param {Map<string, Uint8Array>} [knownWalletKeys]
+ * @returns {Uint8Array}
  */
-export async function loadSigningCredentials(backend) {
-    if (!backend) return null;
-    const bytes = await backend.load();
-    if (!bytes) return null;
-    const text = SIGNING_SECRET_DECODER.decode(bytes);
-    if (!text.startsWith(CREDENTIALS_MARKER)) return { password: text, bip39Passphrase: '' };
+export function encodeSigningKeySession(wallets, signerPool, masterKeyKdfParams, knownWalletKeys) {
+    const keys = {};
+    for (const wallet of Array.isArray(wallets) ? wallets : []) {
+        if (!wallet?.id || sameKdfParams(wallet.kdfParams, masterKeyKdfParams)) continue;
+        let key = knownWalletKeys instanceof Map ? knownWalletKeys.get(wallet.id) : null;
+        if (!key) {
+            const signer = signerPool?.get?.(wallet.id);
+            try { key = signer?.getMasterKey?.(); } catch { key = null; }
+        }
+        if (!ArrayBuffer.isView(key) || key.BYTES_PER_ELEMENT !== 1 || key.length !== 32) continue;
+        keys[wallet.id] = { kdfParams: wallet.kdfParams, key: bytesToBase64(key) };
+    }
+    return SIGNING_SECRET_ENCODER.encode(JSON.stringify({ v: SESSION_VERSION, keys }));
+}
+
+/**
+ * Persist an already-encoded versioned key session.
+ *
+ * @param {{ save: (blob: Uint8Array) => Promise<void> }|undefined|null} backend
+ * @param {Uint8Array|undefined|null} blob
+ */
+export async function saveSigningKeySession(backend, blob) {
+    if (!backend || !ArrayBuffer.isView(blob) || blob.BYTES_PER_ELEMENT !== 1) return;
+    await backend.save(blob);
+}
+
+function legacyCredentials(text) {
+    if (!text.startsWith(CREDENTIALS_MARKER)) {
+        return { password: text, bip39Passphrase: '' };
+    }
     try {
         const parsed = JSON.parse(text.slice(CREDENTIALS_MARKER.length));
         if (typeof parsed?.password !== 'string' || parsed.password.length === 0) return null;
@@ -97,16 +117,106 @@ export async function loadSigningCredentials(backend) {
 }
 
 /**
- * Read the cached password, or null when none is stored. Kept for callers
- * that only ever needed the password; the pool rebuild uses
- * `loadSigningCredentials` so a passphrase wallet survives a worker restart.
+ * Read a current key session or a legacy credential session.
  *
  * @param {{ load: () => Promise<Uint8Array | null> } | undefined | null} backend
- * @returns {Promise<string | null>}
+ * @returns {Promise<{ kind: 'keys', walletKeys: Map<string, { key: Uint8Array, kdfParams: object }> }|{ kind: 'legacy', password: string, bip39Passphrase: string }|null>}
  */
+export async function loadSigningSession(backend) {
+    if (!backend) return null;
+    const bytes = await backend.load();
+    if (!bytes) return null;
+    const text = SIGNING_SECRET_DECODER.decode(bytes);
+    bytes.fill?.(0);
+    try {
+        const parsed = JSON.parse(text);
+        if (parsed?.v === SESSION_VERSION && parsed.keys && typeof parsed.keys === 'object') {
+            const walletKeys = new Map();
+            for (const [walletId, entry] of Object.entries(parsed.keys)) {
+                if (!entry || typeof entry !== 'object' || typeof entry.key !== 'string') continue;
+                const key = base64ToBytes(entry.key);
+                if (key.length !== 32 || bytesToBase64(key) !== entry.key) continue;
+                walletKeys.set(walletId, { key, kdfParams: entry.kdfParams });
+            }
+            return { kind: 'keys', walletKeys };
+        }
+    } catch { /* legacy password text */ }
+    const credentials = legacyCredentials(text);
+    return credentials ? { kind: 'legacy', ...credentials } : null;
+}
+
+/** Legacy-only reader retained for upgrade tests and compatibility. */
+export async function loadSigningCredentials(backend) {
+    const session = await loadSigningSession(backend);
+    if (session?.kind === 'keys') zeroSigningSession(session);
+    return session?.kind === 'legacy'
+        ? { password: session.password, bip39Passphrase: session.bip39Passphrase }
+        : null;
+}
+
+/** Legacy-only password reader retained for compatibility. */
 export async function loadSigningSecret(backend) {
-    const creds = await loadSigningCredentials(backend);
-    return creds ? creds.password : null;
+    const credentials = await loadSigningCredentials(backend);
+    return credentials?.password ?? null;
+}
+
+/** Zero every decoded key owned by a loaded session. */
+export function zeroSigningSession(session) {
+    if (session?.kind !== 'keys') return;
+    for (const entry of session.walletKeys.values()) entry.key.fill(0);
+    session.walletKeys.clear();
+}
+
+/**
+ * Restore a fresh worker's signer pool from session storage.
+ *
+ * @param {object} opts
+ * @param {any} opts.pool
+ * @param {any} opts.vault
+ * @param {any} opts.chainRegistry
+ * @param {any} opts.sdkRegistry
+ * @param {{ load: () => Promise<Uint8Array|null> }} opts.sessionBackend
+ * @param {{ load: () => Promise<{ kdfParams?: object }|null> }} opts.metaBackend
+ * @param {{ load: () => Promise<Uint8Array|null>, save: (blob: Uint8Array) => Promise<void>, clear: () => Promise<void> }} opts.signingBackend
+ * @param {() => boolean} [opts.isCurrent]
+ */
+export async function rehydrateSignerPoolFromSession({
+    pool, vault, chainRegistry, sdkRegistry, sessionBackend, metaBackend, signingBackend,
+    isCurrent = () => true,
+}) {
+    let cached = null;
+    let rehydrateKey = null;
+    try {
+        cached = await loadSigningSession(signingBackend);
+        rehydrateKey = await sessionBackend.load();
+        const meta = await metaBackend.load();
+        if (!rehydrateKey || !meta?.kdfParams) {
+            throw new Error('SignerPool rehydrate session is incomplete');
+        }
+        const summary = await pool.populate({
+            vault, chainRegistry, sdkRegistry,
+            masterKey: rehydrateKey,
+            masterKeyKdfParams: meta.kdfParams,
+            ...(cached?.kind === 'keys' ? { walletKeys: cached.walletKeys } : {}),
+            ...(cached?.kind === 'legacy' ? {
+                password: cached.password,
+                bip39Passphrase: cached.bip39Passphrase,
+            } : {}),
+        });
+        if (cached?.kind === 'legacy' && isCurrent()) {
+            const upgraded = encodeSigningKeySession(await vault.wallets.list(), pool, meta.kdfParams);
+            try {
+                await saveSigningKeySession(signingBackend, upgraded);
+            } catch (err) {
+                await signingBackend.clear().catch(() => {});
+                throw err;
+            }
+        }
+        return summary;
+    } finally {
+        rehydrateKey?.fill(0);
+        zeroSigningSession(cached);
+    }
 }
 
 /**

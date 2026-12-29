@@ -74,6 +74,7 @@ export function psbtRefusalReason({
  * @param {string} [props.requestOrigin]         browser-verified requesting site
  * @param {object|null} [props.decodedAction]         { summary } for the action carried inside
  * @param {string|null} [props.decodeError]
+ * @param {string|null} [props.preflightUnavailableText]
  * @param {boolean} [props.spendsOwnInputs]
  * @param {boolean} [props.developerMode]
  * @param {string} props.chainLabel
@@ -92,6 +93,7 @@ export function PsbtConfirmScreen({
     requestOrigin = '',
     decodedAction = null,
     decodeError = null,
+    preflightUnavailableText = null,
     spendsOwnInputs = false,
     developerMode = false,
     chainLabel,
@@ -117,6 +119,7 @@ export function PsbtConfirmScreen({
             composed={confirmAction.composed}
             report={confirmAction.report}
             reportLoading={confirmAction.phase === 'preflighting'}
+            preflightUnavailableText={preflightUnavailableText}
             acknowledged={confirmAction.acknowledged}
             onAcknowledge={confirmAction.acknowledge}
             // Report-only (§5.5): the report cannot gate Approve on this

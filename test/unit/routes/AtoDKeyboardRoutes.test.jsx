@@ -274,7 +274,7 @@ describe('A-D route keyboard flows', () => {
             accountId: 'a1',
             chainId: 'litecoin-regtest',
         });
-        expect(onGenerated).toHaveBeenCalledWith(2);
+        expect(onGenerated).toHaveBeenCalledWith(2, null);
         expect(onClose).toHaveBeenCalledTimes(2);
     });
 });

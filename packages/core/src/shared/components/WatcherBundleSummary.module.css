@@ -1,0 +1,124 @@
+.stack {
+    display: flex;
+    flex-direction: column;
+    gap: var(--xc-space-3);
+}
+
+.phases {
+    composes: card from '../../ui/Card.module.css';
+}
+
+.fees {
+    composes: card from '../../ui/Card.module.css';
+}
+
+.details {
+    composes: card from '../../ui/Card.module.css';
+}
+
+.phases,
+.fees,
+.details {
+    margin: 0;
+    overflow: hidden;
+}
+
+.phase {
+    display: flex;
+    align-items: center;
+    gap: var(--xc-space-2);
+    min-height: var(--xc-tap-min);
+    padding: var(--xc-space-2) 0;
+}
+
+.phase + .phase,
+.fees > div + div,
+.details > div + div {
+    border-top: 1px solid var(--xc-border);
+}
+
+.phaseIcon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 2.25rem;
+    width: 2.25rem;
+    height: 2.25rem;
+    border: 1px solid var(--xc-border);
+    border-radius: var(--xc-radius-sm);
+    background: color-mix(in srgb, var(--xc-accent-primary) 8%, var(--xc-surface));
+    color: var(--xc-accent-primary);
+}
+
+.phaseIcon svg {
+    width: 1.25rem;
+    height: 1.25rem;
+}
+
+.phaseText {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-direction: column;
+    font-size: var(--xc-text-xs);
+    color: var(--xc-text-muted);
+}
+
+.phaseText strong {
+    color: var(--xc-text);
+    font-size: var(--xc-text-sm);
+}
+
+.phaseHeading {
+    display: flex;
+    align-items: center;
+    gap: var(--xc-space-1);
+}
+
+.statusPill {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--xc-border);
+    border-radius: var(--xc-radius-pill);
+    padding: 0.05rem 0.4rem;
+    color: var(--xc-text-muted);
+    font-size: var(--xc-text-xs);
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.phaseChevron {
+    display: inline-flex;
+    flex: 0 0 auto;
+    color: var(--xc-text-muted);
+    transform: rotate(-90deg);
+}
+
+.phaseChevron svg {
+    width: 1rem;
+    height: 1rem;
+}
+
+.fees > div,
+.details > div {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--xc-space-3);
+    padding: var(--xc-space-3) 0;
+}
+
+.fees dt,
+.details dt {
+    font-weight: 600;
+}
+
+.fees dd,
+.details dd {
+    margin: 0;
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+}
+
+.total {
+    font-weight: 700;
+}

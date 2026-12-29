@@ -19,7 +19,8 @@
 //   - `drainQueuedBroadcast`      : attempt to broadcast a single queued
 //                                   record; transition state on result
 //   - `discardQueuedBroadcast`    : delete a queued or interrupted record
-//                                   ("Discard" button)
+//                                   ("Discard" button), or keep it unlisted
+//                                   when it holds a signed reveal or match payment
 //
 // `submitAction` remains the normal path; this module is the offline
 // fallback. Callers wrap `submitAction` calls with try/catch; on a
@@ -27,11 +28,14 @@
 // unreachable), they can call `enqueueSignedTx` with the pending-tx
 // record to preserve the work.
 
-import { createPendingTx, queuedRevealOf } from '../schemas/pendingTx.js';
+import { createPendingTx, keptWhenRemoved, queuedRevealOf } from '../schemas/pendingTx.js';
 import { rawTxid } from '../signers/verifySignedTx.js';
 import { assertSigningAllowed } from './panicMode.js';
-import { assertMainnetActionAllowed } from './mainnetPrelaunch.js';
-import { classifyBroadcastFailure, isAlreadyOnNetworkRejection } from './broadcastPermanence.js';
+import { updatePendingTx } from './pendingTxFeed.js';
+import {
+    classifyBroadcastFailure, isBroadcastUnanswered, isSpendConflictRejection, spendsOnlyCommit,
+} from './broadcastPermanence.js';
+import { MAYBE_LANDED_MESSAGE, isOnNetwork, landedDespite } from './landedLookup.js';
 import { releaseAdsReservation, settleAdsReservation } from './ads.js';
 import {
     bookQueuedCommitLeg,
@@ -66,8 +70,8 @@ async function settleAdsClaim(vault, pendingTxId, record) {
 }
 
 async function finishPermanentAdsClaim(vault, pendingTxId, record) {
-    if (record.commitLanded !== true
-        || retiredRevealReleasesDonation(record.adsCommit)) {
+    const commitOut = record.commitLanded === true || record.commitConfirmed === true;
+    if (record.status !== 'indexed' && (!commitOut || retiredRevealReleasesDonation(record.adsCommit))) {
         await releaseAdsClaim(vault, pendingTxId);
         return;
     }
@@ -115,6 +119,10 @@ function deliveredTxid(txHex, result, fallback) {
         typeof value === 'string' && /^[0-9a-f]{64}$/i.test(value) ? value.toLowerCase() : null
     );
     return normalized(fromBytes) ?? normalized(response);
+}
+
+function txidOfBytes(txHex, fallback) {
+    try { return rawTxid(txHex); } catch { return fallback ?? null; }
 }
 
 /**
@@ -210,10 +218,12 @@ export async function listQueuedBroadcasts({ vault, chainId, chainRegistry }) {
 /**
  * Attempt to broadcast a single queued PendingTx. Transitions:
  *   success              → status='broadcast', broadcastAt and txid recorded
- *   already on network   → status='broadcast', bytes-derived txid recorded
+ *   already on network   → status='broadcast', bytes-derived txid recorded; the
+ *                          txid is looked up before the send and after a refusal
  *   transient failure    → stays 'queued', error recorded, retry allowed
  *   permanent failure    → status='failed' (§5.3: inputs gone; only a
- *                          re-compose can succeed, so it stops retrying)
+ *                          re-compose can succeed, so it stops retrying), unless
+ *                          an attempt ended without an answer: then stays 'queued'
  *
  * A record carrying a two-phase reveal (`revealTxHex`, commit not landed) sends
  * its commit and then its reveal. Once the commit is on the network the record
@@ -277,13 +287,6 @@ export async function drainQueuedBroadcast({
                 `drainQueuedBroadcast: no registered chain for ${existing.chain}/${existing.network}`,
             );
         }
-        // A queued XChain action on *-mainnet stays queued (no mutation) until launch.
-        assertMainnetActionAllowed({
-            chainId,
-            source: existing.fromAddress,
-            actionData: { action: existing.action, params: existing.params },
-            descriptor: chainRegistry.get?.(chainId),
-        });
         const sdk = sdkRegistry.get(chainId);
 
         // Persist the in-flight status before the network call so a crash
@@ -310,15 +313,23 @@ export async function drainQueuedBroadcast({
         // A two-phase record carries its signed reveal: the commit goes first and
         // the reveal follows in the same drain, so the commit is never sent alone.
         let current = existing;
+        // Send only bytes the network does not already show, and read a lookup
+        // that finds nothing as "not known", never as "not sent".
+        const isLanded = (record) => isOnNetwork({
+            sdk, txid: txidOfBytes(record.txHex, record.txid), address: record.fromAddress,
+        });
+        let landed = await isLanded(existing);
+        const everyAttemptRefused = existing.broadcastUnanswered === false && existing.status === 'queued';
         const reveal = queuedRevealOf(existing);
         if (reveal) {
             try {
-                await sdk.encoder.broadcastTx(existing.txHex);
+                if (!landed) await sdk.encoder.broadcastTx(existing.txHex);
             } catch (err) {
                 // "Already known" is the commit delivered, by an attempt that was
                 // interrupted before its reveal: the reveal still has to go out.
-                if (!isAlreadyOnNetworkRejection(err)) {
-                    return await settleDrainFailure(vault, pendingTxId, existing, err);
+                landed = await landedDespite(err, () => isLanded(existing));
+                if (!landed) {
+                    return await settleDrainFailure(vault, pendingTxId, existing, err, everyAttemptRefused);
                 }
             }
             // The commit is on the network, so the record becomes its reveal,
@@ -354,44 +365,30 @@ export async function drainQueuedBroadcast({
             try {
                 assertSigningAllowed();
             } catch (err) {
-                try { await vault.pendingTxs.put({ ...current, status: 'queued', error: null }); } catch { /* retry resumes the pair */ }
+                const held = {
+                    ...current,
+                    status: 'queued',
+                    error: null,
+                    // Carry an earlier lost answer onto the record, so no later refusal retires it.
+                    ...(everyAttemptRefused ? {} : { broadcastUnanswered: true }),
+                };
+                try { await vault.pendingTxs.put(held); } catch { /* retry resumes the pair */ }
                 throw err;
             }
+            // A commit that was out before this drain may have its reveal out too.
+            landed = landed && await isLanded(current);
         }
 
         let broadcastResult;
         try {
-            broadcastResult = await sdk.encoder.broadcastTx(current.txHex);
+            if (!landed) broadcastResult = await sdk.encoder.broadcastTx(current.txHex);
         } catch (err) {
             // Settle "already known" as delivery: the node holds this txid, so
             // retiring it as 'failed' would invite a re-compose that pays twice.
-            if (isAlreadyOnNetworkRejection(err)) {
-                const bookFirst = canBookQueuedDeliveryBeforeTerminal({
-                    chainRegistry, adsCommit: current.adsCommit ?? null,
-                });
-                const adsBooking = bookFirst
-                    ? await bookDeliveryBeforeTerminal(vault, chainRegistry, pendingTxId, current)
-                    : current.adsBooking;
-                const delivered = {
-                    ...current,
-                    ...(adsBooking ? { adsBooking } : {}),
-                    txid: deliveredTxid(current.txHex, null, current.txid),
-                    status: 'broadcast',
-                    broadcastAt: new Date().toISOString(),
-                    error: null,
-                };
-                await vault.pendingTxs.put(delivered);
-                if (!bookFirst) {
-                    await bookQueuedDelivery({
-                        vault, chainRegistry, pendingTxId, adsCommit: delivered.adsCommit ?? null,
-                    });
-                }
-                if (onProgress) {
-                    try { onProgress('broadcast', { pendingTxId }); } catch { /* swallow */ }
-                }
-                return { pendingTx: delivered, broadcast: true, error: null, alreadyOnNetwork: true };
+            landed = await landedDespite(err, () => isLanded(current));
+            if (!landed) {
+                return await settleDrainFailure(vault, pendingTxId, current, err, everyAttemptRefused);
             }
-            return await settleDrainFailure(vault, pendingTxId, current, err);
         }
 
         const bookFirst = canBookQueuedDeliveryBeforeTerminal({
@@ -417,7 +414,7 @@ export async function drainQueuedBroadcast({
         if (onProgress) {
             try { onProgress('broadcast', { pendingTxId }); } catch { /* swallow */ }
         }
-        return { pendingTx: broadcast, broadcast: true, error: null };
+        return { pendingTx: broadcast, broadcast: true, error: null, ...(landed ? { alreadyOnNetwork: true } : {}) };
     } finally {
         inFlightDrains.delete(pendingTxId);
     }
@@ -436,19 +433,28 @@ export async function drainQueuedBroadcast({
  * a doomed transaction wastes a retry, whereas retiring a still-valid signed
  * one loses its fee.
  *
+ * Only a record whose every attempt was clearly refused is retired. After an
+ * attempt that ended without an answer, "inputs spent" may describe this very
+ * transaction, so the record stays 'queued' until the network shows its txid.
+ *
  * @param {import('../storage/Vault.js').Vault} vault
  * @param {string} pendingTxId
  * @param {object} record   the record as this drain last wrote it
  * @param {unknown} err
+ * @param {boolean} everyAttemptRefused  whether every earlier attempt was
  */
-async function settleDrainFailure(vault, pendingTxId, record, err) {
-    const msg = err && err.message ? String(err.message) : String(err);
-    const permanence = classifyBroadcastFailure(err);
+async function settleDrainFailure(vault, pendingTxId, record, err, everyAttemptRefused) {
+    const broadcastUnanswered = !everyAttemptRefused || isBroadcastUnanswered(err);
+    const permanence = broadcastUnanswered ? 'transient' : classifyBroadcastFailure(err, {
+        spendsOwnCommit: spendsOnlyCommit(record.txHex, record.commitTxid),
+    });
+    const raw = err && err.message ? String(err.message) : String(err);
+    const msg = broadcastUnanswered && isSpendConflictRejection(err) ? MAYBE_LANDED_MESSAGE : raw;
     const status = permanence === 'permanent' ? 'failed' : 'queued';
     // A refused reveal whose commit landed stays 'broadcast', the rule submitAction applies.
     await vault.pendingTxs.put(status === 'failed' && record.commitLanded === true
         ? commitLandedRecord(record, msg)
-        : { ...record, status, error: msg });
+        : { ...record, status, error: msg, broadcastUnanswered });
     if (status === 'failed') await finishPermanentAdsClaim(vault, pendingTxId, record);
     const refreshed = await vault.pendingTxs.get(pendingTxId);
     return { pendingTx: refreshed, broadcast: false, error: msg, permanence };
@@ -466,7 +472,7 @@ async function settleDrainFailure(vault, pendingTxId, record, err) {
  * keeps or journals its discard on that rejection, as on any other.
  *
  * @param {{ vault: import('../storage/Vault.js').Vault, pendingTxId: string }} opts
- * @returns {Promise<boolean>}   true if a record left the queue (removed, or kept as commit-landed);
+ * @returns {Promise<boolean>}   true if a record left the queue (removed, or kept out of every list);
  *   false when nothing is left to discard (missing or already terminal)
  */
 export async function discardQueuedBroadcast({ vault, pendingTxId }) {
@@ -484,24 +490,37 @@ export async function discardQueuedBroadcast({ vault, pendingTxId }) {
     try {
         const existing = await vault.pendingTxs.get(pendingTxId);
         if (!existing) return false;
+        if (existing.status === 'indexed') await settleAdsClaim(vault, pendingTxId, existing);
         if (existing.status !== 'queued' && existing.status !== 'broadcasting') return false;
+        // Judge the donation on the record as each write finds it, so a block that came meanwhile counts.
+        let last = existing;
+        const update = (decide) => updatePendingTx(vault, pendingTxId, (current) => { last = current; return decide(current); });
         // Keep a discarded reveal whose commit landed, so the commit's spend stays netted.
         if (existing.commitLanded === true) {
-            await vault.pendingTxs.put(commitLandedRecord(existing, 'reveal discarded; its commit is already on the network'));
-            if (retiredRevealReleasesDonation(existing.adsCommit)) {
-                await releaseAdsClaim(vault, pendingTxId);
-            } else {
-                await settleAdsClaim(vault, pendingTxId, existing);
-            }
+            // Leave a record confirmed while Remove ran as it is: a block holds its reveal.
+            await update((current) => (
+                current.status === 'indexed'
+                    ? null
+                    : commitLandedRecord(current, 'reveal discarded; its commit is already on the network')
+            ));
+            await finishPermanentAdsClaim(vault, pendingTxId, last);
             return true;
         }
-        const removed = await vault.pendingTxs.delete(pendingTxId);
-        // Discarded bytes never pay the donation, so the next send may carry it.
-        await releaseAdsClaim(vault, pendingTxId);
+        // Keep signed bytes the network may already have; 'failed' stops them netting any spend.
+        const keep = keptWhenRemoved(existing);
+        const kept = await update((current) => (keep ? removedRecord(current) : null));
+        const removed = keep ? kept : await vault.pendingTxs.delete(pendingTxId);
+        // Let the next send carry the donation unless a block holds the transaction that paid it.
+        await finishPermanentAdsClaim(vault, pendingTxId, last);
         return removed;
     } finally {
         inFlightDrains.delete(pendingTxId);
     }
+}
+
+/** Take a removed record out of every list while its signed bytes stay in the vault. */
+function removedRecord(current) {
+    return { ...current, status: current.status === 'indexed' ? 'indexed' : 'failed', revealKept: true };
 }
 
 /**
@@ -519,6 +538,7 @@ function commitLandedRecord(existing, error) {
         broadcastAt: existing.broadcastAt ?? new Date().toISOString(),
         txid: existing.commitTxid ?? existing.txid,
         revealRetired: true,
+        revealTxHex: existing.revealTxHex ?? existing.txHex,
         error,
     };
 }

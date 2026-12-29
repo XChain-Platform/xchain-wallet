@@ -21,6 +21,7 @@ const messages = {
     'confirmStandard.change': 'الباقي',
     'confirmStandard.changeNone': 'لا شيء؛ ما يقل عن {amount} {ticker} يذهب إلى الرسوم',
     'confirmStandard.notRefunded': '{value}، لا تُرد في حالة الرفض',
+    'confirmStandard.minerCountedSize': 'يُحتسب الحجم بالطريقة التي يحتسب بها المعدّنون هذا النوع من مخرجات البيانات.',
     'confirmStandard.sentence.sendTo': 'أرسل {amount} {tick} إلى',
     'confirmStandard.sentence.sendMany': 'أرسل {totals} إلى {count} مستلمين',
     'confirmStandard.sentence.assetCount': '{count} أصول',
@@ -65,6 +66,7 @@ const messages = {
     'confirmStandard.blocked.wallet': 'اختر محفظة لاستخدامها في الموافقة.',
     'confirmStandard.blocked.signInAddress': 'اختر العنوان الذي تريد تسجيل الدخول به.',
     'confirmStandard.blocked.confirmStep': 'أكمل الخطوة أعلاه "الموافقة"، ثم "الموافقة".',
+    'confirmStandard.unreadable': 'تعذرت قراءة هذا الإجراء من المعاملة المُعدّة. لا يمكن الموافقة عليه. ارجع وحاول مرة أخرى.',
 };
 
 export default messages;

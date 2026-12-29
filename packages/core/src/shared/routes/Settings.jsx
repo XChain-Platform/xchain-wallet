@@ -23,7 +23,7 @@ import * as branding from '../../branding/branding.js';
 import { useDocumentTitleSection } from '../hooks/useDocumentTitle.js';
 import { AboutSection } from '../components/settings/AboutSection.jsx';
 import { AdsSection } from '../components/settings/AdsSection.jsx';
-import { adsSettingsOf, isAdsOn } from '../../flows/ads.js';
+import { adsSettingsInForce, isAdsOn } from '../../flows/ads.js';
 import { formatFiatAmount } from '../utils/fiatAmountFormat.js';
 import { formatWithThousands } from '../utils/amountFormat.js';
 import { AppearanceSection, REDUCED_MOTION_OPTIONS } from '../components/settings/AppearanceSection.jsx';
@@ -1699,7 +1699,7 @@ function endpointsSummary(settings) {
 // The Automatic donations row's line: "$0.05 per transaction", or Off.
 function adsSummary(settings) {
     if (!settings) return '-';
-    const ads = adsSettingsOf(settings);
+    const ads = adsSettingsInForce(settings);
     if (!isAdsOn(settings)) return t('settings.privacy.off');
     return t('settings.page.adsPerTransaction', { amount: formatFiatAmount(ads.perTransaction, ads.currency) });
 }

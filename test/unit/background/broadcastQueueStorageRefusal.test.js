@@ -184,7 +184,7 @@ describe('a stored entry keeps every field the host writes', () => {
         });
     });
 
-    it('loads byte-free reveal settlements and drops unknown operations', async () => {
+    it('loads every stored settlement without its signed bytes and keeps the rest of the write', async () => {
         const reveal = {
             id: 's-reveal', walletId: 'w1', pendingTxId: 'p-1', op: 'reveal',
             reveal: { txid: 'reveal-id', commitTxid: 'commit-id', txHex: 'must-drop' },
@@ -195,7 +195,17 @@ describe('a stored entry keeps every field the host writes', () => {
             value: {
                 storageVersion: BROADCAST_QUEUE_STORAGE_VERSION,
                 queues: {},
-                settlements: [reveal, { id: 's-unknown', pendingTxId: 'p-2', op: 'future' }],
+                settlements: [
+                    reveal,
+                    { id: 's-patch', pendingTxId: 'p-2', op: 'patch', patch: { status: 'broadcast', txHex: 'must-drop' } },
+                    { id: 's-unknown', pendingTxId: 'p-3', op: 'future' },
+                    {
+                        id: 's-landed', pendingTxId: 'p-4', op: 'patch', recordedAt: 2,
+                        patch: { status: 'broadcast', txHex: 'must-drop', txid: 'reveal-4', commitLanded: true, commitTxid: 'commit-4' },
+                    },
+                    { id: 's-marked', pendingTxId: 'p-5', op: 'patch', patch: {}, quarantined: 'signed-bytes' },
+                    { id: 's-discard', pendingTxId: 'p-6', op: 'discard', patch: { error: 'x', signedTxHex: 'must-drop' } },
+                ],
             },
         });
         const storage = createBroadcastQueueStorage();
@@ -203,11 +213,23 @@ describe('a stored entry keeps every field the host writes', () => {
         await storage.load();
         const settlements = await storage.loadSettlements();
 
-        expect(settlements).toEqual([{
-            id: 's-reveal', walletId: 'w1', pendingTxId: 'p-1', op: 'reveal',
-            reveal: { txid: 'reveal-id', commitTxid: 'commit-id' },
-            patch: { status: 'queued' }, recordedAt: 1,
-        }]);
+        expect(settlements).toEqual([
+            {
+                id: 's-reveal', walletId: 'w1', pendingTxId: 'p-1', op: 'reveal',
+                reveal: { txid: 'reveal-id', commitTxid: 'commit-id' },
+                patch: { status: 'queued' }, recordedAt: 1,
+            },
+            {
+                id: 's-patch', pendingTxId: 'p-2', op: 'patch', patch: { status: 'broadcast' },
+            },
+            {
+                id: 's-landed', pendingTxId: 'p-4', op: 'reveal', recordedAt: 2,
+                reveal: { txid: 'reveal-4', commitTxid: 'commit-4' },
+                patch: { status: 'broadcast', txid: 'reveal-4', commitLanded: true, commitTxid: 'commit-4' },
+            },
+            { id: 's-marked', pendingTxId: 'p-5', op: 'patch', patch: {} },
+            { id: 's-discard', pendingTxId: 'p-6', op: 'discard', patch: { error: 'x' } },
+        ]);
         expect(JSON.stringify(settlements)).not.toContain('must-drop');
     });
 

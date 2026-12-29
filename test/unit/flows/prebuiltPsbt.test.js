@@ -8,6 +8,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { submitWithSigner } from '../../../packages/core/src/sdk/submitWithSigner.js';
+import { faithfulAtomicBuilds } from '../../helpers/atomicBuild/faithfulBuild.js';
 
 function makeHarness() {
     const createTx = vi.fn(async () => ({ psbt: 'REBUILT-DIFFERENT', encoding: 'OP_RETURN' }));
@@ -19,6 +20,7 @@ function makeHarness() {
         actions: { createAction },
         wallet: { decomposePsbt },
     };
+    faithfulAtomicBuilds(sdk);
     const sdkRegistry = { get: () => sdk };
     const signPsbt = vi.fn(async ({ psbtHex }) => ({ signedPsbtHex: 's', txHex: 'TX(' + psbtHex + ')', txid: 'txid-' + psbtHex }));
     const signer = { signPsbt };

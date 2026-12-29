@@ -227,6 +227,9 @@ export function assertFullInputCoverage(signerId, inputCount, signingPaths) {
  * @property {string} psbtHex
  * @property {string} chainId
  * @property {SigningPathEntry[]} signingPaths
+ * @property {Array<{ outputIndex: number, address: string, path: string }>} [changeOutputs]
+ *                                transaction-scoped outputs verified against wallet records;
+ *                                hardware signers may use these to mark device-verified change
  * @property {boolean} [reveal]: phase-2 P2SH/P2WSH reveal tx. Its inputs are
  *                                the chunk-lane data-carrier outputs, which need the SDK's
  *                                reveal finalizer (not the default single-sig one). Software

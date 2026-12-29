@@ -55,7 +55,7 @@ const isHdSource = (source) => source === 'hd' || isDeviceAddressSource(source);
  * device record without a signer id cannot be tied to a device and fails the
  * check.
  */
-function signerOwnsSource(signer, sourceRecord) {
+export function signerOwnsSource(signer, sourceRecord) {
     let source;
     try {
         source = addressSourceForSignerKind(signer.kind);
@@ -260,6 +260,26 @@ export async function deriveChangeAddress({
     });
     await vault.addresses.put(record);
     return record;
+}
+
+/**
+ * Take back a change address recorded for a transaction that was refused
+ * before anything was signed. No transaction pays it, so the next build takes
+ * the same index and a phrase restore meets no run of unused addresses.
+ *
+ * Only for the record `resolveChangeAddress` returned to this same build: that
+ * one was new, so nothing else can hold it.
+ *
+ * @param {{ vault: import('../storage/Vault.js').Vault, record?: import('../schemas/address.js').Address | null }} opts
+ * @returns {Promise<void>}
+ */
+export async function forgetChangeAddress({ vault, record }) {
+    if (!record?.id) return;
+    try {
+        await vault.addresses.delete(record.id);
+    } catch {
+        // The address stays recorded and unused; the refusal is what the user sees.
+    }
 }
 
 /**

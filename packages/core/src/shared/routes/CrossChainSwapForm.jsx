@@ -9,6 +9,7 @@
 // contact legal@dankest.llc.
 
 import { userFacingMessage } from '../utils/userFacingMessage.js';
+import { runTransactionSubmit } from '../utils/lastViewMemory.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFocusNoticeOnAttempt } from '../hooks/useFocusNoticeOnAttempt.js';
 import { AddressField, AddressText, Button, ChainBadge, CopyButton, FormNotice, FormPage, Icon, ListPage, PageHeader, Screen, SectionHeader, StatusMessage } from '@xchain-wallet/core/ui';
@@ -64,6 +65,7 @@ import { useWalletMode } from '../hooks/useWalletMode.js';
 import { useNetworkOffline } from '../hooks/useNetworkOffline.js';
 import { useHideReachabilityNotice } from '../components/hideReachabilityNotice.js';
 import { activeSourceId, externalIndexOf } from '../addressSelection.js';
+import { isUnlinkedDeviceAddress } from '../../schemas/constants.js';
 import { useActionConfirmFlow, useConfirmSubmit, isUserRejection } from '../hooks/useActionConfirmFlow.js';
 import { ActionConfirmScreen } from '../components/ActionConfirmScreen.jsx';
 import { ConfirmActionModal } from '../components/ConfirmActionModal.jsx';
@@ -252,7 +254,8 @@ export function CrossChainSwapForm({ walletId, onBack }) {
             setFromAddressId(null);
             return;
         }
-        const addrs = addressesByChain[giveChainId] || [];
+        const addrs = (addressesByChain[giveChainId] || [])
+            .filter((address) => !isUnlinkedDeviceAddress(address));
         // A pick already on the give chain stays: a From picked on another
         // chain switches the give chain first, and this run must not replace
         // that pick with the new chain's default.
@@ -499,7 +502,7 @@ export function CrossChainSwapForm({ walletId, onBack }) {
     const singleEncode = !isWatcherMode;
     const passwordValueRef = useRef('');
     passwordValueRef.current = password;
-    const submitConfirmed = useConfirmSubmit({
+    const dispatchConfirmed = useConfirmSubmit({
         messaging,
         isHw: hw,
         signerId: fromAddress?.signerId,
@@ -507,6 +510,8 @@ export function CrossChainSwapForm({ walletId, onBack }) {
         software: 'swapAction',
         hardware: 'swapActionHw',
     });
+    // Mark the swap unresolved until the dispatch settles, even after an unmount.
+    const submitConfirmed = (request) => runTransactionSubmit(walletId, 'swap', () => dispatchConfirmed(request));
 
     // Compose, tamper-check and pre-flight run HOST-side; Approve signs the
     // byte-identical prebuilt PSBT. Reject is a calm no-op back to the form.
@@ -660,9 +665,11 @@ export function CrossChainSwapForm({ walletId, onBack }) {
                     },
                 });
             } else if (hw) {
-                r = await messaging.swapActionHw({ ...base, signerId: fromAddress.signerId });
+                r = await runTransactionSubmit(walletId, 'swap',
+                    () => messaging.swapActionHw({ ...base, signerId: fromAddress.signerId }));
             } else {
-                r = await messaging.swapAction({ ...base, password });
+                r = await runTransactionSubmit(walletId, 'swap',
+                    () => messaging.swapAction({ ...base, password }));
             }
             setResult(r);
             setStage('done'); // i18n-ignore: internal state identifier
@@ -891,6 +898,7 @@ export function CrossChainSwapForm({ walletId, onBack }) {
             <OwnAddressPickerScreen
                 variant={variant}
                 title={t('screen.CreateOrderForm.receiveAtTitle', {}, "Receive At")}
+                forReceiving
                 walletId={walletId}
                 chainId={getChainId}
                 lockNetwork

@@ -47,6 +47,8 @@ describe('createPendingDeploy', () => {
             contractActionIndex: null,
             stage: 'chunking',
             name: 'Example contract',
+            failureCode: null,
+            failureReason: null,
         });
         expect(pending.id).toEqual(expect.any(String));
         expect(pending.chunks).toEqual([
@@ -64,6 +66,25 @@ describe('createPendingDeploy', () => {
         input.assembleParams.NAME = 'mutated';
         expect(pending.assembleParams.NAME).toBe('example');
         expect(pending.name).toBeNull();
+    });
+});
+
+describe('the id and the used-up mark of a publish', () => {
+    it('keeps the id it was given and makes one otherwise', () => {
+        expect(createPendingDeploy({ ...BASE_INPUT, id: 'publish-1' }).id).toBe('publish-1');
+        expect(createPendingDeploy(BASE_INPUT).id).not.toBe(createPendingDeploy(BASE_INPUT).id);
+    });
+
+    it.each([true, false, null])('accepts partsUsed %s, and a record without it', (partsUsed) => {
+        const pending = createPendingDeploy(BASE_INPUT);
+        const { partsUsed: _dropped, ...older } = pending;
+        expect(validatePendingDeploy({ ...pending, partsUsed }).ok).toBe(true);
+        expect(validatePendingDeploy(older).ok).toBe(true);
+    });
+
+    it('rejects any other partsUsed', () => {
+        const result = validatePendingDeploy({ ...createPendingDeploy(BASE_INPUT), partsUsed: 'yes' });
+        expect(result.errors).toContainEqual(expect.stringMatching(/^partsUsed:/));
     });
 });
 
@@ -91,6 +112,8 @@ describe('validatePendingDeploy', () => {
         ['stage', 'waiting'],
         ['createdAt', 'not-a-date'],
         ['name', 42],
+        ['failureCode', 42],
+        ['failureReason', 42],
     ])('rejects an invalid %s', (field, value) => {
         const pending = createPendingDeploy(BASE_INPUT);
         const result = validatePendingDeploy({ ...pending, [field]: value });
@@ -140,6 +163,10 @@ describe('validatePendingDeploy', () => {
         ['name', null],
         ['name', ''],
         ['name', 'Example contract'],
+        ['failureCode', null],
+        ['failureCode', 'constructor-failed'],
+        ['failureReason', null],
+        ['failureReason', 'out_of_resource'],
     ])('accepts the supported nullable or string %s value %#', (field, value) => {
         const pending = createPendingDeploy(BASE_INPUT);
 

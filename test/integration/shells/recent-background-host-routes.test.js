@@ -527,8 +527,8 @@ describe('recent background host routes across extension, web, and desktop shell
             ok: true,
             result: {
                 originalFee: '0.00001',
-                replacementFee: '0.00002',
-                feeIncrease: '0.00001',
+                replacementFee: '0.00001226',
+                feeIncrease: '0.00000226',
             },
         });
         expect((await call(host, 'tx.replace', { ...request, strategy: 'unknown' })).ok).toBe(false);
@@ -637,7 +637,7 @@ describe('recent background host routes across extension, web, and desktop shell
     });
 
     it('prices.fiatFetch returns an allowed response and refuses an untrusted URL', async () => {
-        const allowed = 'https://explorer.xchain.io/BTC/api/price_snapshots/FINALIZED/status?limit=25';
+        const allowed = 'https://explorer.xchain.io/BTC/api/price_snapshots/FINALIZED/status?limit=100';
         const fetchSpy = vi.fn(async () => ({
             ok: true,
             status: 200,

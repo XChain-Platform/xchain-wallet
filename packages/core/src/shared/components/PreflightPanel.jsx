@@ -33,6 +33,7 @@ import { isNetworkApprovalFinding, networkApprovalIsPartial } from '../utils/pre
 import { formatDecimalAmount } from '../utils/amountFormat.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/preflightCopy.js';
 import '../../i18n/locales/en/screens/g01c.js';
 import '../../i18n/locales/en/screens/pinned15.js';
 import '../../i18n/locales/en/settings.js';
@@ -48,6 +49,8 @@ const DRYRUN_UNAVAILABLE = 'DRYRUN_UNAVAILABLE';
 // and the amounts owed.
 const DRYRUN_SUBCOMMAND_UNJUDGED = 'DRYRUN_SUBCOMMAND_UNJUDGED';
 const DRYRUN_ORACLE_FEES_OWED    = 'DRYRUN_ORACLE_FEES_OWED';
+const DRYRUN_NATIVE_FEE_OWED     = 'DRYRUN_NATIVE_FEE_OWED';
+const DRYRUN_COIN_PAYMENTS_OWED  = 'DRYRUN_COIN_PAYMENTS_OWED';
 // Name the two info codes the SDK's own trading check emits with no network in
 // the loop; both land in the notice list and say what was NOT checked.
 const EXPIRY_IN_PAST        = 'EXPIRY_IN_PAST';
@@ -69,6 +72,8 @@ export const TIER1_NOTICE_CODES = Object.freeze({
     DRYRUN_UNAVAILABLE,
     DRYRUN_SUBCOMMAND_UNJUDGED,
     DRYRUN_ORACLE_FEES_OWED,
+    DRYRUN_NATIVE_FEE_OWED,
+    DRYRUN_COIN_PAYMENTS_OWED,
 });
 
 // The preflight report schema version this panel is WRITTEN AGAINST.
@@ -169,6 +174,8 @@ export const NOTICE_COPY = Object.freeze({
     // screen is in front of, so the amounts render as the detail and the
     // headline says what it means for signing.
     [DRYRUN_ORACLE_FEES_OWED]: t('screen.PreflightPanel.oracleFeesUnverified', undefined, "This batch owes oracle usage fees the pre-flight can't check are covered. Confirm the amounts below before signing."),
+    [DRYRUN_NATIVE_FEE_OWED]: () => t('preflightCopy.notice.nativeFeeOwed'),
+    [DRYRUN_COIN_PAYMENTS_OWED]: () => t('preflightCopy.notice.coinPaymentsOwed'),
     // Say the check happens later: it fires on every order or swap with a numeric
     // expiration, and nothing is known to be past, whatever the code name says.
     [EXPIRY_IN_PAST]: t('screen.PreflightPanel.expirationNotChecked', {}, "The network checks this trade's expiration when the transaction confirms. It wasn't checked here."),
@@ -319,6 +326,13 @@ export function PreflightPanel({ report, loading, acknowledged, onAcknowledge, b
     // verdict by construction - rendering "insufficient balance" under a chip
     // that says the network accepted the action is worse than saying nothing.
     const notices = report.findings.filter((f) => f.severity === 'info' && !f._downgradedBy);
+    const unverifiedHeadlines = new Set();
+    const unverified = Array.from(Array.isArray(report.unverified) ? report.unverified : []).filter((entry) => {
+        const headline = unverifiedText(entry).headline;
+        if (unverifiedHeadlines.has(headline)) return false;
+        unverifiedHeadlines.add(headline);
+        return true;
+    });
     const unreached = report.findings.some((f) => f.code === DRYRUN_UNAVAILABLE);
     const isFail = report.verdict === 'fail';
 
@@ -403,7 +417,7 @@ export function PreflightPanel({ report, loading, acknowledged, onAcknowledge, b
                         return (
                         <li key={`${preflightFindingKey(f)}-${i}`} className={`${styles.finding} ${styles.findingError}`}>
                             <span className={styles.findingMsg}>{headline}</span>
-                            {detail ? <span className={styles.noticeDetail}>{detail}</span> : null}
+                            {detail ? <>{' '}<span className={styles.noticeDetail}>{detail}</span></> : null}
                             {preflightFindingHasOverride(f) ? (
                                 <Checkbox
                                     className={styles.ack}
@@ -432,7 +446,7 @@ export function PreflightPanel({ report, loading, acknowledged, onAcknowledge, b
                             >
                                 <span className={styles.findingMsg}>{headline}</span>
                                 {detail ? (
-                                    <span className={styles.noticeDetail}>{detail}</span>
+                                    <>{' '}<span className={styles.noticeDetail}>{detail}</span></>
                                 ) : null}
                             </li>
                         );
@@ -456,7 +470,7 @@ export function PreflightPanel({ report, loading, acknowledged, onAcknowledge, b
                             >
                                 <span className={styles.findingMsg}>{headline}</span>
                                 {detail ? (
-                                    <span className={styles.noticeDetail}>{detail}</span>
+                                    <>{' '}<span className={styles.noticeDetail}>{detail}</span></>
                                 ) : null}
                             </li>
                         );
@@ -464,17 +478,17 @@ export function PreflightPanel({ report, loading, acknowledged, onAcknowledge, b
                 </ul>
             ) : null}
 
-            {report.unverified && report.unverified.length > 0 ? (
+            {unverified.length > 0 ? (
                 <details className={styles.unverifiedList}>
-                    <summary>{t('components.preflightPanel.couldNotVerify')}{formatDecimalAmount(report.unverified.length)})</summary>
+                    <summary>{t('components.preflightPanel.couldNotVerify')}{formatDecimalAmount(unverified.length)})</summary>
                     <ul>
-                        {report.unverified.map((u, i) => {
+                        {unverified.map((u, i) => {
                             const { headline, detail } = unverifiedText(u);
                             return (
-                                <li key={`${u.check}-${i}`} data-testid={`preflight-unverified-${u.check}`}>
+                                <li key={`${u?.check || 'unknown'}-${i}`} data-testid={`preflight-unverified-${u?.check || 'unknown'}`}>
                                     <span className={styles.findingMsg}>{headline}</span>
                                     {detail ? (
-                                        <span className={styles.noticeDetail}>{detail}</span>
+                                        <>{' '}<span className={styles.noticeDetail}>{detail}</span></>
                                     ) : null}
                                 </li>
                             );

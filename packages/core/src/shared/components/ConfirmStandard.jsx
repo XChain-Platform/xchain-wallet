@@ -90,7 +90,8 @@ function ConfirmIcon({ mark, icon }) {
  * The read-only facts card (G121): each label and value on one line, a long
  * value cut with an ellipsis and its full text as the title; an address is
  * cut in the middle instead, so both ends stay readable. A row of chips (a
- * token's locks) spans the card under its label.
+ * token's locks) spans the card under its label. A fact marked `wrap` takes
+ * the lines it needs instead of an ellipsis.
  *
  * @param {{ facts: import('../utils/confirmStandardModel.js').ConfirmFact[] }} props
  */
@@ -122,7 +123,7 @@ export function ConfirmFacts({ facts }) {
                     </span>
                 </dd>,
             ] : [
-                <dt key={`${fact.key}-l`} className={`${factStyles.label} ${styles.oneLine}`} title={fact.label}>
+                <dt key={`${fact.key}-l`} className={fact.wrap ? factStyles.label : `${factStyles.label} ${styles.oneLine}`} title={fact.label}>
                     {fact.assetTick ? (
                         <span className={styles.assetLabel}>
                             <span data-testid="confirm-asset-icon">
@@ -134,7 +135,7 @@ export function ConfirmFacts({ facts }) {
                 </dt>,
                 <dd
                     key={`${fact.key}-v`}
-                    className={`${factStyles.value} ${styles.oneLine}`}
+                    className={fact.wrap ? factStyles.value : `${factStyles.value} ${styles.oneLine}`}
                     title={fact.value}
                     data-testid={fact.testId || undefined}
                 >
@@ -149,7 +150,7 @@ function pointContent(point) {
     return (
         <>
             {point.text}
-            {point.detail ? <span className={styles.pointDetail}>{point.detail}</span> : null}
+            {point.detail ? <>{' '}<span className={styles.pointDetail}>{point.detail}</span></> : null}
         </>
     );
 }
@@ -205,6 +206,7 @@ export function ConfirmStatusNotice({ status, acknowledged, onAcknowledge, statu
                 // failure at the Approve re-check remounts as an alert.
                 key={`${status.role || 'static'}-${status.tone}`}
                 tone={status.tone}
+                caution={status.caution}
                 role={status.role}
                 flush
                 busy={status.state === 'checking'}

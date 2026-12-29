@@ -24,6 +24,7 @@ const storage = join(core, 'storage');
 const EXEMPT = new Map([
     ['packages/core/src/shared/utils/logConsole.js', 'logs failures without changing vault values'],
     ['packages/core/src/shared/utils/diagnosticText.js', 'formats diagnostic output only'],
+    ['packages/core/src/shared/utils/recovery_phrase_redaction.js', 'redacts diagnostic output only'],
 ]);
 const DESKTOP_PACKAGE_EXEMPT = new Map();
 

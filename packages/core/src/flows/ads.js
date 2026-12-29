@@ -50,6 +50,7 @@
 //              and ADS never blocks or fails a send.
 
 import { ADS_RECIPIENTS, createDefaultAdsSettings } from '../schemas/settings.js';
+import { adsAmountsFor } from '../schemas/adsAmounts.js';
 import { donationAddressForDescriptor, isDonationAddressConfigured } from '../registry/validate.js';
 import { nativeDecimalsFor, tickerForDescriptor } from '../registry/coinTicker.js';
 import { dustThresholdForCoin, resolveDustThreshold } from '../sdk/nativeFeePreflight.js';
@@ -60,7 +61,15 @@ import {
     sumDecimalStrings,
 } from '../shared/utils/amountFormat.js';
 import { getActiveNetwork } from './effectiveNetwork.js';
-import { fiatToCoin, getFiatRate, refreshFiatRates } from './priceLookup.js';
+import {
+    fiatToCoin,
+    getFiatRate,
+    refreshFiatRates,
+} from './priceLookup.js';
+import {
+    MIN_PLAUSIBLE_NATIVE_RATE,
+    minPlausibleNativeRate,
+} from './price/ratePlausibility.js';
 import { serializeSettingsWrites } from './settings.js';
 import { RESERVATION_TTL_MS } from './reservationLedger.js';
 import { retiredRevealReleasesDonation } from './nativeFeeLane.js';
@@ -75,28 +84,9 @@ export const ADS_RECIPIENT_ROLE = Object.freeze({
 // A payout waits this long for a price before the send goes out without one.
 export const ADS_PRICE_TIMEOUT_MS = 4000;
 
-// Keep release-pinned bounds well below ordinary market rates. If a market
-// crosses one, pause donations and keep the queue until the table is updated.
-export const ADS_MIN_PLAUSIBLE_RATE_BY_COIN = Object.freeze({
-    bitcoin: Object.freeze({
-        USD: 10000, EUR: 9000, GBP: 8000, JPY: 1500000, CNY: 70000, AUD: 15000,
-        CAD: 14000, CHF: 9000, INR: 800000, BRL: 50000, MXN: 180000, ZAR: 180000,
-    }),
-    litecoin: Object.freeze({
-        USD: 10, EUR: 9, GBP: 8, JPY: 1500, CNY: 70, AUD: 15,
-        CAD: 14, CHF: 9, INR: 800, BRL: 50, MXN: 180, ZAR: 180,
-    }),
-    dogecoin: Object.freeze({
-        USD: 0.01, EUR: 0.009, GBP: 0.008, JPY: 1.5, CNY: 0.07, AUD: 0.015,
-        CAD: 0.014, CHF: 0.009, INR: 0.8, BRL: 0.05, MXN: 0.18, ZAR: 0.18,
-    }),
-});
-
-/** Return the local lower bound for a coin and fiat pair, or null. */
-export function adsMinPlausibleRate(coin, currency) {
-    const rate = ADS_MIN_PLAUSIBLE_RATE_BY_COIN[coin]?.[currency];
-    return Number.isFinite(rate) && rate > 0 ? rate : null;
-}
+// Backward-compatible names for the donation planner and its public tests.
+export const ADS_MIN_PLAUSIBLE_RATE_BY_COIN = MIN_PLAUSIBLE_NATIVE_RATE;
+export const adsMinPlausibleRate = minPlausibleNativeRate;
 
 // A claim whose send never reached signing (its process ended mid-compose or
 // mid-sign) is let go after this long; a hardware prompt can hold a sign open
@@ -164,19 +154,20 @@ export function adsReservationOf(settings) {
 
 /**
  * The record's donation settings, every field present. A missing or partial
- * block (an old fixture, a half-written record) reads as the defaults. A
- * reservation is present only while one is held.
+ * block (an old fixture, a half-written record) reads as the defaults of its
+ * currency. A reservation is present only while one is held.
  *
  * @param {any} settings
  * @returns {import('../schemas/settings.js').AdsSettings}
  */
 export function adsSettingsOf(settings) {
     const stored = settings?.ads && typeof settings.ads === 'object' ? settings.ads : {};
-    const merged = { ...createDefaultAdsSettings(settings?.fiatCurrency || 'USD'), ...stored };
+    const defaults = createDefaultAdsSettings(stored.currency || settings?.fiatCurrency || 'USD');
+    const merged = { ...defaults, ...stored };
     if (!ADS_RECIPIENTS.includes(merged.recipient)) merged.recipient = 'protocol';
     for (const key of ['perTransaction', 'sendAt', 'queued', 'donated']) {
         if (typeof merged[key] !== 'string' || !DECIMAL_RE.test(merged[key])) {
-            merged[key] = createDefaultAdsSettings()[key];
+            merged[key] = defaults[key];
         }
     }
     if ('bookedKeys' in merged) {
@@ -189,6 +180,40 @@ export function adsSettingsOf(settings) {
     }
     if ('reserved' in merged && !isAdsReservation(merged.reserved)) delete merged.reserved;
     return merged;
+}
+
+/** True while nothing is queued, donated or claimed, so no amount is tied to the currency. */
+function isUntouchedQueue(ads) {
+    return !ads.reserved
+        && compareDecimalStrings(ads.queued, '0') === 0
+        && compareDecimalStrings(ads.donated, '0') === 0;
+}
+
+/** True when either amount is the user's own pick: not None and not its currency's default. */
+function hasOwnAdsAmount(ads) {
+    const defaults = adsAmountsFor(ads.currency);
+    return (compareDecimalStrings(ads.perTransaction, '0') !== 0
+            && compareDecimalStrings(ads.perTransaction, defaults.perTransaction) !== 0)
+        || compareDecimalStrings(ads.sendAt, defaults.sendAt) !== 0;
+}
+
+/**
+ * The donation settings the next send goes by, and the ones the pages show. An
+ * untouched queue on the default amounts follows the display currency and takes
+ * that currency's defaults. A queue that holds money, or an amount the user
+ * picked, keeps the currency it is stored in, so no amount is ever relabelled.
+ *
+ * @param {any} settings
+ * @returns {import('../schemas/settings.js').AdsSettings}
+ */
+export function adsSettingsInForce(settings) {
+    const ads = adsSettingsOf(settings);
+    const display = settings?.fiatCurrency;
+    if (typeof display !== 'string' || !display || display === ads.currency) return ads;
+    if (!isUntouchedQueue(ads) || hasOwnAdsAmount(ads)) return ads;
+    const { perTransaction, sendAt } = adsAmountsFor(display);
+    const on = compareDecimalStrings(ads.perTransaction, '0') === 1;
+    return { ...ads, currency: display, perTransaction: on ? perTransaction : ads.perTransaction, sendAt };
 }
 
 // Same fields, same values (a held reservation compared by reference, since
@@ -294,6 +319,21 @@ export async function resolveAdsPayout({ settings, chainId, chainRegistry, sdk =
     const role = ADS_RECIPIENT_ROLE[ads.recipient];
     if (!isDonationAddressConfigured(descriptor, role)) return skip(ads, 'address-not-configured');
 
+    const decimals = nativeDecimalsFor(descriptor);
+    const dust = resolveDustThreshold(sdk) ?? dustThresholdForCoin(descriptor.coin);
+    const minimumRate = adsMinPlausibleRate(descriptor.coin, ads.currency);
+    if (minimumRate !== null && dust !== null) {
+        const largestCoinAmount = fiatToCoin(ads.queued, {
+            rate: minimumRate,
+            chainCoin: descriptor.coin,
+            fiatCurrency: ads.currency,
+        }, decimals);
+        const largestUnits = largestCoinAmount === null
+            ? null
+            : decimalToBaseUnits(largestCoinAmount, decimals);
+        if (largestUnits !== null && largestUnits < BigInt(dust)) return skip(ads, 'dust');
+    }
+
     let rate = null;
     try {
         rate = await rateLoader({ descriptor, currency: ads.currency, settings, signal });
@@ -301,16 +341,17 @@ export async function resolveAdsPayout({ settings, chainId, chainRegistry, sdk =
         rate = null;
     }
     if (!rate) return skip(ads, 'no-price');
-    const minimumRate = adsMinPlausibleRate(descriptor.coin, ads.currency);
     if (minimumRate === null || !(Number(rate.rate) >= minimumRate)) {
         return skip(ads, 'implausible-price');
     }
 
-    const decimals = nativeDecimalsFor(descriptor);
-    const coinAmount = fiatToCoin(ads.queued, rate, decimals);
+    const coinAmount = fiatToCoin(ads.queued, {
+        ...rate,
+        chainCoin: descriptor.coin,
+        fiatCurrency: ads.currency,
+    }, decimals);
     const units = coinAmount === null ? null : decimalToBaseUnits(coinAmount, decimals);
     if (units === null || units <= 0n) return skip(ads, 'no-price');
-    const dust = resolveDustThreshold(sdk) ?? dustThresholdForCoin(descriptor.coin);
     // Null means the floor is unknown; an output that cannot be judged is not sent.
     if (dust === null || units < BigInt(dust)) return skip(ads, 'dust');
 
@@ -481,8 +522,8 @@ export function adsVerdictOf(plan) {
  *   queue (never below zero) and adds it to the donated total and count. A
  *   carried donation with no amount (an entry written by an older build) only
  *   accrues, so nothing is subtracted that the bytes may not have paid.
- * - While nothing is queued or donated yet, the queue follows the display
- *   currency; afterwards its currency is fixed, so no amount is relabelled.
+ * - An untouched queue on the default amounts follows the display currency
+ *   (adsSettingsInForce); otherwise its currency is fixed.
  * - `mainnet: false` (a testnet or regtest send) adds nothing and takes
  *   nothing off; only a held claim it names is still settled or cleared.
  * - `reservationId` names the claim these bytes took. When it is the claim
@@ -501,11 +542,6 @@ export function stepAdsQueue(settings, {
     const ads = adsSettingsOf(settings);
     const counts = accrue && mainnet !== false;
     let { queued, donated, donationCount } = ads;
-    let nextCurrency = ads.currency;
-    const empty = compareDecimalStrings(queued, '0') === 0 && compareDecimalStrings(donated, '0') === 0;
-    if (counts && empty && typeof settings.fiatCurrency === 'string' && settings.fiatCurrency && settings.fiatCurrency !== ads.currency) {
-        nextCurrency = settings.fiatCurrency;
-    }
     const held = ads.reserved ?? null;
     const settlesHeld = typeof reservationId === 'string' && reservationId !== '' && held?.id === reservationId;
     let paidFiat = null;
@@ -525,8 +561,10 @@ export function stepAdsQueue(settings, {
         donated = sumDecimalStrings([donated, paidFiat]);
         donationCount += 1;
     }
-    if (counts && isAdsOn(settings)) queued = sumDecimalStrings([queued, ads.perTransaction]);
-    const nextAds = { ...ads, queued, donated, donationCount, currency: nextCurrency };
+    // A payout booked here is in the stored currency, so the queue stays in it.
+    const inForce = counts && paidFiat === null ? adsSettingsInForce(settings) : ads;
+    if (counts && isAdsOn(settings)) queued = sumDecimalStrings([queued, inForce.perTransaction]);
+    const nextAds = { ...inForce, queued, donated, donationCount };
     if (settlesHeld) delete nextAds.reserved;
     const stored = settings.ads && typeof settings.ads === 'object' ? settings.ads : {};
     if (sameAds(stored, nextAds)) return settings;
@@ -848,8 +886,10 @@ export async function reconcileAdsReservation({ vault, now = Date.now() }) {
             } catch {
                 return settings;
             }
-            if (!record || record.status === 'failed') verdict = 'release';
-            else if (SETTLED_STATUSES.has(record.status)) {
+            // Read a pair whose reveal was lost as sent: its commit is still in a block.
+            const lost = record?.revealLost === true;
+            if (!record || (record.status === 'failed' && !lost)) verdict = 'release';
+            else if (lost || SETTLED_STATUSES.has(record.status)) {
                 verdict = record.commitLanded === true
                     && record.revealRetired === true
                     && retiredRevealReleasesDonation(record.adsCommit)

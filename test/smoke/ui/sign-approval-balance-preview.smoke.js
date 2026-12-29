@@ -117,7 +117,10 @@ assert.match(
     /kind === 'signAction' && previewBalances\.error[\s\S]{0,120}?Balance preview unavailable\./,
     'preview failure is explicit but non-blocking',
 );
-assert.match(signSrc, /<ConfirmStandard\b[\s\S]{0,2400}?warning=\{confirmationWarning\}/);
-assert.match(signSrc, /<ConfirmStandard[\s\S]{0,2400}?facts=\{confirmationFacts\}/);
+const confirmStart = signSrc.indexOf('<ConfirmStandard');
+const confirmFacts = signSrc.indexOf('facts={confirmationFacts}', confirmStart);
+const confirmWarning = signSrc.indexOf('warning={confirmationWarning}', confirmStart);
+assert.ok(confirmStart >= 0 && confirmFacts > confirmStart);
+assert.ok(confirmWarning > confirmFacts);
 
 console.log('sign-approval-balance-preview smoke OK');

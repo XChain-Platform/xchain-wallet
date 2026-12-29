@@ -72,7 +72,7 @@ const messages = {
     'palette.tradeSwap.title': 'スワップ',
     'palette.tradeSwap.subtitle': '1つのトークンを別のトークンと、すべて成立するか全く成立しない形で交換',
     'palette.tradeOrder.title': '注文を作成',
-    'palette.tradeOrder.subtitle': '設定した価格で取引',
+    'palette.tradeOrder.subtitle': '設定価格またはより有利な価格で取引',
     'palette.tradeCoinpay.title': '注文を支払う',
     'palette.tradeCoinpay.subtitle': '一致した注文を決済',
     'palette.tradeXchainSwap.title': 'クロスチェーンスワップ',

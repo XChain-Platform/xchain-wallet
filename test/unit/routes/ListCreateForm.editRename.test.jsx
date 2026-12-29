@@ -54,8 +54,8 @@ function baseDetail(overrides = {}) {
         list_action_index: null,
         name: 'Old name',
         description: 'Old description',
-        list: ['bc1qmember'],
-        state: { owner: OWNER, edit_resolution_active: true, current_list: ['bc1qmember'] },
+        list: ['bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4'],
+        state: { owner: OWNER, edit_resolution_active: true, current_list: ['bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4'] },
         ...overrides,
     };
 }
@@ -243,7 +243,7 @@ describe('ListRenameForm', () => {
         const messaging = mount();
         fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Treasury' } });
         fireEvent.click(screen.getByRole('radio', { name: 'Remove' }));
-        fireEvent.change(screen.getByLabelText('Addresses'), { target: { value: 'bc1qmember' } });
+        fireEvent.change(screen.getByLabelText('Addresses'), { target: { value: 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4' } });
         fireEvent.click(screen.getByRole('button', PUBLISH));
 
         expect(await screen.findByText(/Publish one change at a time/)).toBeTruthy();

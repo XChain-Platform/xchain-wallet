@@ -37,7 +37,6 @@ const EXPLORER = {
     litecoin: 'https://explorer.test',
     dogecoin: 'https://explorer.test',
 };
-const PAIR_BY_PATH = { '/BTC/': 'BTC/USD', '/LTC/': 'LTC/USD', '/DOGE/': 'DOGE/USD' };
 const PRICE_BY_PAIR = { 'BTC/USD': '81756.12', 'LTC/USD': '95.5', 'DOGE/USD': '0.21' };
 
 function venue() {
@@ -47,15 +46,12 @@ function venue() {
         explorerUrlByCoin: EXPLORER,
         fetch: async (url) => {
             calls.push(url);
-            const key = Object.keys(PAIR_BY_PATH).find((k) => url.includes(k));
-            if (!key || !url.includes('/api/price_snapshots/FINALIZED/status')) {
+            if (!url.includes('/api/price_snapshots/FINALIZED/status')) {
                 throw new Error(`unexpected url ${url}`);
             }
-            const pair = PAIR_BY_PATH[key];
-            return {
-                ok: true,
-                json: async () => ({ data: [{ coin_pair: pair, price: PRICE_BY_PAIR[pair], block_timestamp: FRESH_TS }] }),
-            };
+            const data = Object.entries(PRICE_BY_PAIR)
+                .map(([pair, price]) => ({ coin_pair: pair, price, block_timestamp: FRESH_TS }));
+            return { ok: true, json: async () => ({ data }) };
         },
     });
     return calls;

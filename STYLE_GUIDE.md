@@ -163,7 +163,7 @@ return <Screen variant={variant} header={header}>{...}</Screen>;
 - **Presentation.** Below 640px of container width the menu is a full-height sheet with the search box in its top bar beside the action buttons. At 640px and wider it is a floating panel under the app bar at the end edge, at least 36rem wide (two columns), and four columns from 800px. Its accessible name is "Wallet menu" (a visually hidden heading on the dialog). The menu draws no Cmd/Ctrl+K hint; the hint belongs to the plain command palette.
 - **Five-tab bar.** The bottom tab bar holds Home, Send, Receive, History and Settings, with no overflow tab and no sheet. In signer mode Send and Receive hide.
 - **Left nav.** The sidebar chooses its own destinations and groups in `SIDEBAR_NAV_GROUPS` (`shared/routeRegistry.js`); only its labels and icons come from the catalogue. Settings and Lock wallet sit at its foot. The side menu has three states (hidden, icons, names); its edge tab and drag switch between them. A rail-width window showing names lays out as the full tier.
-- **No unread dots.** The menu button, menu rows, sidebar and tab bar never show an unread dot or count; the notifications bell in the app header is the one place a count shows.
+- **Unread counts.** The notifications bell in the app header carries the shell's unread count. The one other count is on the Messaging row: a filled accent pill with the number of unread conversations (99+ above 99) at the end of its side menu row, on the icon's top corner on the icon rail, and just before the chevron in the wallet menu. It hides at 0, and the row's name reads "Messaging, N unread conversations". The menu button, the tab bar and every other row never show an unread dot or count.
 
 ## Buttons
 

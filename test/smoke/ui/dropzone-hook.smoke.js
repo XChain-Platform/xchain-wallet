@@ -65,7 +65,7 @@ assert.ok(/readAs:\s*'arrayBuffer'/.test(psbtSrc),
     'PsbtSignForm reads dropped PSBTs as ArrayBuffer');
 assert.ok(/arrayBufferToHex\(/.test(psbtSrc),
     'PsbtSignForm converts the ArrayBuffer to hex before re-using normalizePsbtInput');
-assert.ok(/<FileField[\s\S]*?accept=\{psbtDialogAccept\(\)\}[\s\S]*?drop=\{drop\}[\s\S]*?chooseLabel=\{t\('screen\.psbtSignForm\.chooseFile'/.test(psbtSrc)
+assert.ok(/<FileField[\s\S]*?accept=\{isWatcherImport\s*\?\s*'\.psbt,\.xcb,\.xcw'\s*:\s*psbtDialogAccept\(\)\}[\s\S]*?drop=\{drop\}[\s\S]*?chooseLabel=\{t\('screen\.psbtSignForm\.chooseFile'/.test(psbtSrc)
         && /'screen\.psbtSignForm\.chooseFile': 'Choose a transaction file'/.test(g11Src)
         && !/useDropZone\(\{[^}]*\baccept:/.test(psbtSrc),
     'PsbtSignForm opens the file dialog from its choose-file field');

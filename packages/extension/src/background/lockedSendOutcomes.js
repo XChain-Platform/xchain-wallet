@@ -59,6 +59,7 @@ const chains = new WeakMap();
  * @property {LockedSendOutcomeKind} kind
  * @property {number} at              epoch ms the send settled
  * @property {boolean} finished       the pending record has been finished from it
+ * @property {string} [error]          a refusal the payment itself may explain, or '' when nothing was sent
  * @property {boolean} [commitLanded]  a two-phase commit reached the network
  * @property {string|null} [commitTxid]
  * @property {string|null} [summary]  the record's plain-English summary, read once the vault is open
@@ -157,7 +158,7 @@ export function finishPatchFor(entry, record) {
                 broadcastAt: record.broadcastAt ?? new Date(entry.at).toISOString(),
             };
         }
-        return { status: 'failed' };
+        return { status: 'failed', ...(entry.error == null ? {} : { error: entry.error }) };
     }
     // An unsent send stopped before its checkpoint; a record that reached
     // 'broadcasting' may have gone out, so only an earlier status is closed.

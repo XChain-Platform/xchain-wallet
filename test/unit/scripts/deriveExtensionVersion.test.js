@@ -30,7 +30,7 @@ describe('deriveExtensionVersion', () => {
 
     it('keeps patch-zero prerelease versions unchanged', () => {
         expect(deriveExtensionVersion('0.342.0-beta.1')).toBe('0.0.342.1');
-        expect(deriveExtensionVersion('1.0.0-rc.2')).toBe('0.1.0.2');
+        expect(deriveExtensionVersion('900.0.0-rc.2')).toBe('0.900.0.2');
     });
 
     it('keeps prereleases unique and ordered across patches', () => {

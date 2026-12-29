@@ -1,6 +1,5 @@
 // Copyright © 2025–2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { addEnglish } from '../../store.js';
 const messages = {
     'pending.row.awaitingNetwork': '正在等待网络',
     'pending.row.seen': '待处理',
@@ -60,5 +59,4 @@ const messages = {
     'pending.lockedOutcome.amountSummary': '发送 {amount} {tick}',
     'pending.lockedOutcome.plainSummary': '您的发送',
 };
-addEnglish(messages);
 export default messages;

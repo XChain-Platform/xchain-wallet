@@ -126,6 +126,23 @@ describe('parseSendCsv', () => {
         });
     });
 
+    it('skips separator-only rows while preserving their physical line numbers', () => {
+        const parsed = parseSendCsv([
+            `${ADDRESS_A},1`,
+            ',',
+            '  ,  ',
+            ',,',
+            '  ,  ,  ',
+            `${ADDRESS_B},2`,
+        ].join('\n'), OPTIONS);
+
+        expect(parsed.invalid).toEqual([]);
+        expect(parsed.rows).toEqual([
+            { line: 1, address: ADDRESS_A, tick: 'XCH', amount: '1' },
+            { line: 6, address: ADDRESS_B, tick: 'XCH', amount: '2' },
+        ]);
+    });
+
     it('reports wrong-network addresses and over-precise amounts by physical line', () => {
         const parsed = parseSendCsv([
             'address,tick,amount',
@@ -152,6 +169,21 @@ describe('parseSendCsv', () => {
             },
         ]);
         expect(parsed.totals).toEqual({ ALT: '1.0000' });
+    });
+
+    it('counts the header and identifies an empty amount on line 3', () => {
+        const parsed = parseSendCsv([
+            'address,tick,amount',
+            `${ADDRESS_A},XCH,1`,
+            `${ADDRESS_B},XCH,`,
+        ].join('\n'), OPTIONS);
+
+        expect(parsed.invalid).toEqual([{
+            line: 3,
+            code: 'AMOUNT_REQUIRED',
+            values: {},
+            reason: 'Amount is required.',
+        }]);
     });
 
     it('codes an invalid column count with the number of values found', () => {

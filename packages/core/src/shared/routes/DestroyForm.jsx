@@ -239,6 +239,7 @@ export function DestroyForm({ walletId, onBack, initialChainId, initialTick, ini
     // page's credentials block.
     const { settings } = useSettings();
     const confirmAction = useConfirmAction();
+    const destroyConfirmSnapshotRef = useRef(null);
     const CONFIRM_MODAL_PHASES = ['preflighting', 'ready', 'signing', 'rechecking'];
     const confirmModalOpen = CONFIRM_MODAL_PHASES.includes(confirmAction.phase);
     // The modal's password field writes `password` state; the approve
@@ -299,31 +300,52 @@ export function DestroyForm({ walletId, onBack, initialChainId, initialTick, ini
     async function openConfirmModal() {
         const from = buildFrom();
         if (!chainId || !from) return;
+        const snapshot = {
+            chainId,
+            from,
+            params: { ...actionParams },
+            summary: {
+                verb: t('routes.manageToken.destroy'),
+                amount: actionParams.AMOUNT,
+                ticker: actionParams.TICK.toUpperCase(),
+                chainId,
+                direction: 'out',
+                address: from.address,
+            },
+            descriptor,
+            feeEstimate,
+            coinTicker,
+            feePerKb,
+            payFeeInNativeCoin: nativeFee.flag,
+            source: fromAddress,
+            isHwSource,
+        };
+        destroyConfirmSnapshotRef.current = snapshot;
         setSubmitError(null);
         setTypedConfirm('');
         try {
             const res = await confirmAction.confirm({
-                chainId,
+                chainId: snapshot.chainId,
                 source: from.address,
                 preflightOpts: {
                     mode: resolvePreflightPrivacy(settings) === 'local' ? 'local' : 'report',
                 },
                 compose: () => messaging.composeForConfirm(withAdvancedOptions({
                     walletId,
-                    chainId,
-                    from,
-                    actionData: { action: 'DESTROY', params: actionParams },
+                    chainId: snapshot.chainId,
+                    from: snapshot.from,
+                    actionData: { action: 'DESTROY', params: snapshot.params },
                     // PC-51: the opt-in must reach COMPOSE so the FEE_DESTINATION
                     // output sits inside the PSBT the user approves.
                     encoderOpts: {
-                        payFeeInNativeCoin: nativeFee.flag,
-                        ...(feePerKb != null ? { feePerKb } : {}),
+                        payFeeInNativeCoin: snapshot.payFeeInNativeCoin,
+                        ...(snapshot.feePerKb != null ? { feePerKb: snapshot.feePerKb } : {}),
                     },
                 })),
-                preflight: (o) => messaging.preflight({ chainId, ...o }),
+                preflight: (o) => messaging.preflight({ chainId: snapshot.chainId, ...o }),
                 // §4.6: the input-liveness half of the Approve-time re-check,
                 // the same one useActionConfirmFlow.run gives every migrated form.
-                checkInputs: (psbtHex) => messaging.checkInputLiveness({ chainId, psbtHex }),
+                checkInputs: (psbtHex) => messaging.checkInputLiveness({ chainId: snapshot.chainId, psbtHex }),
                 releaseEncoderInputs: (token) => messaging.releaseEncoderInputs({ token }),
                 // §4.7: reserve the debited balance on the host-shared ledger,
                 // so two windows cannot both approve against the same balance.
@@ -337,35 +359,35 @@ export function DestroyForm({ walletId, onBack, initialChainId, initialTick, ini
                 // the confirm screen sits open leaves it short - which the
                 // chain rejects while keeping the fee.
                 requoteNativeFee: ({ actionString, source }) => messaging.requoteNativeFee({
-                    chainId, actionString, source,
+                    chainId: snapshot.chainId, actionString, source,
                 }),
                 onApprove: async (_creds, composed) => {
                     // The burn is checked against a balance read at Approve, not the
                     // one from Review: another surface or a send can spend it while
                     // the confirm page is open, and a destroy is never undone.
                     const recheck = await recheckSourceTickBalance({
-                        messaging, walletId, chainId, address: from.address,
-                        tick: actionParams.TICK, amount: actionParams.AMOUNT,
+                        messaging, walletId, chainId: snapshot.chainId, address: snapshot.from.address,
+                        tick: snapshot.params.TICK, amount: snapshot.params.AMOUNT,
                     });
                     if (!recheck.ok) {
                         releaseComposedInputs(composed);
                         const refusal = new Error(recheck.reason === 'short'
                             ? t('send.destroy.balanceShort', {
                                 balance: formatWithThousands(recheck.balance),
-                                amount: formatWithThousands(actionParams.AMOUNT),
-                                tick: actionParams.TICK,
+                                amount: formatWithThousands(snapshot.params.AMOUNT),
+                                tick: snapshot.params.TICK,
                             })
-                            : t('send.destroy.balanceUnread', { tick: actionParams.TICK }));
+                            : t('send.destroy.balanceUnread', { tick: snapshot.params.TICK }));
                         refusal.code = DESTROY_BALANCE_REFUSED;
                         refusal.reason = recheck.reason;
                         throw refusal;
                     }
                     return submit({
-                        params: actionParams,
+                        params: snapshot.params,
                         password: passwordValueRef.current,
                         extraBase: {
-                            payFeeInNativeCoin: nativeFee.flag,
-                            ...(feePerKb != null ? { feePerKb } : {}),
+                            payFeeInNativeCoin: snapshot.payFeeInNativeCoin,
+                            ...(snapshot.feePerKb != null ? { feePerKb: snapshot.feePerKb } : {}),
                             // The shared mapping, envelope and deferred outputs included.
                             prebuiltPsbt: prebuiltPsbtFromComposed(composed),
                         },
@@ -674,24 +696,18 @@ export function DestroyForm({ walletId, onBack, initialChainId, initialTick, ini
     if (confirmModalOpen) {
         // The hero states the composed action: the amount leaving supply,
         // from the address that signs it.
-        const destroySummary = {
-            verb: t('routes.manageToken.destroy'),
-            amount: actionParams.AMOUNT,
-            ticker: actionParams.TICK.toUpperCase(),
-            chainId,
-            direction: 'out',
-            address: fromAddress?.address,
-        };
+        const snapshot = destroyConfirmSnapshotRef.current;
+        const destroySummary = { ...snapshot.summary, verb: snapshot.summary.verb };
         return (
             <ActionConfirmScreen
                 confirmAction={confirmAction}
                 summary={destroySummary}
                 screenVariant={variant}
-                chainLabel={descriptor ? <ChainBadge descriptor={descriptor} size="sm" /> : null}
+                chainLabel={snapshot.descriptor ? <ChainBadge descriptor={snapshot.descriptor} size="sm" /> : null}
                 // Fallback only: the composed PSBT's exact fee wins (§5.2.5).
-                feeEstimate={feeEstimate}
-                feeText={feeEstimate?.coinAmount
-                    ? t('screen.DelegateVoteForm.networkFee', { coinAmount: feeEstimate.coinAmount, coinTicker: coinTicker }, "Network fee: {coinAmount} {coinTicker}").trim()
+                feeEstimate={snapshot.feeEstimate}
+                feeText={snapshot.feeEstimate?.coinAmount
+                    ? t('screen.DelegateVoteForm.networkFee', { coinAmount: snapshot.feeEstimate.coinAmount, coinTicker: snapshot.coinTicker }, "Network fee: {coinAmount} {coinTicker}").trim()
                     : undefined}
                 signerReady={signerReady}
                 password={password}
@@ -711,11 +727,11 @@ export function DestroyForm({ walletId, onBack, initialChainId, initialTick, ini
                         autoComplete="off"
                     />
                 )}
-                hwSource={isHwSource ? fromAddress : null}
+                hwSource={snapshot.isHwSource ? snapshot.source : null}
                 hwStatus={hwStatus}
                 onHwStatusChange={onHwStatusChange}
                 hwSignerInfo={hwSignerInfo}
-                chainId={chainId}
+                chainId={snapshot.chainId}
                 getSignerStatus={messaging.getSignerStatus}
             />
         );

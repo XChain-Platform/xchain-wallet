@@ -210,6 +210,15 @@ describe('OracleForm publishes through the confirm lane', () => {
         expect(calls.some((c) => c.method === 'oraclePriceAction' || c.method === 'oraclePriceActionHw')).toBe(false);
     });
 
+    it('refuses to sign a price the host could not read back', async () => {
+        const { utils, calls } = await mountForm({ composed: { ...COMPOSED, decoded: null } });
+        await fill(utils);
+        await publishAndApprove(utils);
+
+        expect(utils.getByTestId('confirm-refusal')).toHaveTextContent('We couldn\'t read this action');
+        expect(calls.some((c) => c.method === 'oraclePriceAction')).toBe(false);
+    });
+
     it('signs a hardware source on the device lane with the same composed bytes', async () => {
         const { utils, calls } = await mountForm({
             byChain: { 'bitcoin-mainnet': [HW_ADDRESS] },

@@ -19,6 +19,7 @@ const messages = {
     'send.empty.title': 'Nothing to send yet',
     'send.max.coinsHeld':
         "Every coin at this address is held by another send from this wallet that hasn't gone out yet, so Max can't create a payment.",
+    'send.max.estimate': 'This amount is an estimate of what you can send after the network fee.',
     'send.max.uneconomicalInputs':
         'Max leaves {amount} {ticker} at this address because those coins cost at least as much in network fees as they would add to the payment.',
     'send.empty.body': 'Receive coins or tokens on this network before creating a payment.',
@@ -124,6 +125,13 @@ const messages = {
     'send.destination.recipientWarning': 'Recipient {number}: {warning}',
     'send.dispenser.belowFiatFill':
         "At the current rate, this payment is worth about {payment} {fiat}, below the {price} {fiat} needed for one fill. The price can move before the payment lands; if it's still too low, you receive nothing and the payment isn't returned.",
+    'send.dispenser.empty': 'This dispenser is empty, so this payment would buy nothing.',
+    'send.dispenser.closed': 'The dispenser at this address is closed, so this payment would buy nothing.',
+    'send.dispenser.reviewChanged': 'Dispenser information changed. Review the updated notice, then approve again.',
+    'send.dispenser.namedClosed': 'Dispenser {id} is closed.',
+    'send.dispenser.namedLowStock': 'Dispenser {id} has less than one fill left.',
+    'send.dispenser.changedMore': '{count, plural, zero{and # more} one{and # more} two{and # more} few{and # more} many{and # more} other{and # more}}',
+    'send.dispenser.fiatStock': '{pricing}; it can dispense at most {qty} {tick}',
     'send.amount.help':
         'How much of the selected asset to send. Max fills the most this From address can send after the network fee.',
     'send.paste.checkLabel': 'Check pasted recipient',

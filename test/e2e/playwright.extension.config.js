@@ -24,6 +24,7 @@
 
 import { defineConfig, devices } from '@playwright/test';
 import { PRODUCTION_BLOCK_ARG } from './host-block.js';
+import { desktopUserAgentForHost } from './host-user-agent.js';
 
 export default defineConfig({
     testDir: './tests',
@@ -46,6 +47,9 @@ export default defineConfig({
         video: 'retain-on-failure',
         screenshot: 'only-on-failure',
         ...devices['Desktop Chrome'],
+        // Same host-matched user agent as playwright.config.js, so
+        // ControlOrMeta and the wallet's shortcut gate agree on a Mac host.
+        userAgent: desktopUserAgentForHost(),
         channel: 'chromium',
         // The specs reach a regtest venue: the production hosts fail to resolve.
         launchOptions: { args: [PRODUCTION_BLOCK_ARG] },

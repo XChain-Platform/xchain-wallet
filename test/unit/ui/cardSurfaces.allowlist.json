@@ -18,6 +18,7 @@
         "packages/core/src/shared/components/NoticeModal.module.css | .panel": "A floating surface (menu, popover, dialog, toast or tooltip), not an in-page card; it keeps its overlay geometry and elevation.",
         "packages/core/src/shared/components/OverlaySurface.module.css | .surface": "A floating surface (menu, popover, dialog, toast or tooltip), not an in-page card; it keeps its overlay geometry and elevation.",
         "packages/core/src/shared/components/RawPsbtViewer.module.css | .json": "A monospace value box (code, address, transaction id or raw data) that reads like a read-only field, not a card.",
+        "packages/core/src/shared/components/WatcherBundleSummary.module.css | .phaseIcon": "A compact transaction-phase icon, not an in-page card.",
         "packages/core/src/shared/components/ToastStack.module.css | .toast": "A floating surface (menu, popover, dialog, toast or tooltip), not an in-page card; it keeps its overlay geometry and elevation.",
         "packages/core/src/shared/components/TokenField.module.css | .control": "A control (button, field, toggle or picker trigger), not a card; controls keep the control border and radius.",
         "packages/core/src/shared/components/TargetField.module.css | .control": "A control (button, field, toggle or picker trigger), not a card; controls keep the control border and radius.",

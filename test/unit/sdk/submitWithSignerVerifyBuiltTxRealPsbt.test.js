@@ -240,13 +240,33 @@ describe('verifyBuiltTx on real PSBT bytes: a tampered build is refused unsigned
         expect(res.broadcasts).toHaveLength(0);
     });
 
+    // The flag no longer opts in, so the tampered build is refused either way.
     it('the same tampered native SEND still signs with the flag off (other callers unchanged)', async () => {
         const res = await submit({
             actionData: NATIVE_SEND,
             verifyBuiltTx: false,
             outputsFor: () => [{ address: OTHER, value: 50_000_000 }, { address: SOURCE, value: 49_990_000 }],
         });
-        expect(res.error).toBeNull();
-        expect(res.signCalls).toHaveLength(1);
+        expect(res.error?.name).toBe('TamperDetectedError');
+        expect(res.signCalls).toHaveLength(0);
+        expect(res.broadcasts).toHaveLength(0);
+    });
+
+    it('refuses a tampered native SEND when the caller never mentions the flag', async () => {
+        const res = await submit({
+            actionData: NATIVE_SEND,
+            outputsFor: () => [{ address: DEST, value: 49_000_000 }, { address: SOURCE, value: 50_990_000 }],
+        });
+        expect(res.error?.name).toBe('TamperDetectedError');
+        expect(res.signCalls).toHaveLength(0);
+    });
+
+    it('refuses an added output on a token SEND when the caller never mentions the flag', async () => {
+        const res = await submit({
+            actionData: TOKEN_SEND,
+            outputsFor: (s) => [{ actionString: s }, { address: OTHER, value: 20_000 }, { address: SOURCE, value: 99_970_000 }],
+        });
+        expect(res.error?.name).toBe('TamperDetectedError');
+        expect(res.signCalls).toHaveLength(0);
     });
 });

@@ -15,11 +15,11 @@
 // refusal releases it, and the next send may carry the payout again.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { faithfulAtomicBuilds } from '../../helpers/atomicBuild/faithfulBuild.js';
 import { networks } from 'bitcoinjs-lib';
 import { createBackgroundHost } from '../../../packages/extension/src/background/createBackgroundHost.js';
 import { submitAction } from '../../../packages/core/src/flows/submitAction.js';
 import { resolveAdsPayout } from '../../../packages/core/src/flows/ads.js';
-import { MAINNET_LAUNCH_EPOCH } from '../../../packages/core/src/flows/mainnetPrelaunch.js';
 import { _resetPriceLookupForTests, configureFiatRateSource } from '../../../packages/core/src/flows/priceLookup.js';
 import { createDefaultSettings } from '../../../packages/core/src/schemas/settings.js';
 import { signedTxFor, trackerFor } from '../../helpers/signedTx.js';
@@ -205,8 +205,6 @@ const rateOf = (rate) => vi.fn(async () => ({ rate, stale: false }));
 beforeEach(() => {
     _resetPriceLookupForTests();
     configureFiatRateSource({ fetch: coingecko() });
-    // An XChain action on mainnet waits for launch: run a day past it.
-    vi.spyOn(Date, 'now').mockReturnValue((MAINNET_LAUNCH_EPOCH + 86_400) * 1000);
 });
 afterEach(() => {
     vi.restoreAllMocks();
@@ -280,7 +278,9 @@ describe('a send waiting in the retry queue holds the payout', () => {
     it('releases the claim when the queued bytes are refused for good', async () => {
         const w = walletVault();
         const q = queueBlob();
-        await expect(composedSend(w.vault, q.enqueue)).rejects.toThrow();
+        await expect(composedSend(w.vault, q.enqueue, {
+            broadcast: async () => { throw new Error('mempool min fee not met'); },
+        })).rejects.toThrow();
         const call = makeHost(w.vault, q.storage, vi.fn(async () => {
             throw new Error('rejected: bad-txns-inputs-missingorspent');
         }));
@@ -410,6 +410,8 @@ describe('a claim never blocks or fails a send', () => {
                 decomposePsbt: () => ({ inputs: [{ address: SOURCE, value: 10_000_000_000 }], outputs: [] }),
             },
         };
+        // The build without the donation pays the requested payment and change.
+        faithfulAtomicBuilds(sdk);
         // The claim lands; the release write right after it is refused once.
         const put = w.vault.settings.put.getMockImplementation();
         let writes = 0;

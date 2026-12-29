@@ -11,6 +11,9 @@ const messages = {
     'composeMessage.encryptionLabel': 'Cifrado',
     'composeMessage.fromHelp': 'La dirección que envía este mensaje y paga su comisión de red. Las respuestas vuelven a ella. Dogecoin es la red más rápida y barata para enviar; Bitcoin, la más lenta y sólida.',
     'composeMessage.recipientHelp': 'La dirección que recibe el mensaje. Elige una de tus direcciones de contacto con el icono o pega cualquier dirección de esta red.',
+    'composeMessage.recipientNetworkLabel': 'Red del destinatario',
+    'composeMessage.recipientNetworkHelp': 'Bitcoin y Litecoin usan este formato de dirección. Elige la red donde el destinatario usa esta dirección.',
+    'composeMessage.recipientNetworkPlaceholder': 'Elige Bitcoin o Litecoin',
     'composeMessage.messageHelp': 'El texto que se enviará. Queda registrado para siempre en la cadena de bloques y se cifra salvo que elijas texto sin formato.',
     'composeMessage.sendMessage': 'Enviar mensaje',
     'composeMessage.preparingReview': 'Preparando revisión…',
@@ -27,6 +30,7 @@ const messages = {
     'composeMessage.keyMissing': 'Aún no podemos cifrar para esta dirección, porque su clave solo se conoce después de que envíe una transacción de XChain. Elige «Texto sin formato» abajo o solicita su clave.',
     'composeMessage.requestSession': 'Solicitar sesión cifrada (publicar tu clave)',
     'composeMessage.keyRequestSent': 'Solicitud de clave enviada. Cuando responda o envíe cualquier transacción, podrás enviarle mensajes cifrados.',
+    'composeMessage.keyRequestRefused': 'La solicitud de clave se transmitió, pero se espera que la red la rechace. Consulta el historial para ver el resultado.',
     'composeMessage.keyLookingUp': 'Buscando la clave pública del destinatario…',
     'composeMessage.keyFound': '✓ Se encontró la clave pública del destinatario.',
     'composeMessage.keyUnavailable': 'La clave de cifrado del destinatario ya no está disponible. Actualiza e inténtalo de nuevo.',
@@ -37,6 +41,7 @@ const messages = {
     'composeMessage.loadFailed': 'No se pudieron cargar las direcciones.',
     'composeMessage.noSigningAddress': 'No hay ninguna dirección de firma disponible en esta red de entrega.',
     'composeMessage.enterRecipient': 'Introduce una dirección de destinatario.',
+    'composeMessage.chooseRecipientNetwork': 'Elige la red del destinatario.',
     'composeMessage.enterMessage': 'Escribe un mensaje para enviarlo.',
     'composeMessage.invalidAddress': 'Introduce una dirección válida',
     'composeMessage.incorrectPassword': 'Contraseña incorrecta.',
@@ -49,7 +54,7 @@ const messages = {
     'composeMessage.whatKeyRequest': 'solicitud de clave',
     'composeMessage.whatMessage': 'mensaje',
     'composeMessage.feeSummary': 'Comisión de red: {amount}',
-    'composeMessage.networkHelp': 'La red por la que sale el mensaje; el remitente, el destinatario y la comisión están en ella.',
+    'composeMessage.networkHelp': 'La red que registra el mensaje y paga su comisión. El destinatario puede usar otra red compatible.',
 };
 
 export default messages;

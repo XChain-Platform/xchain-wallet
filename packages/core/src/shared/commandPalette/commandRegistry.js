@@ -14,7 +14,7 @@
 // handlers via `ctx`. This is the single source of truth for what the
 // palette can do, so it mirrors the ActionsMenu handler block in the shell
 // App rather than duplicating a second, drifting list; the same
-// hasVmAddress / hasBtcAddress / hasGovernanceAddress gates apply.
+// hasVmAddress / hasStakeAddress / hasBtcAddress / hasGovernanceAddress gates apply.
 //
 // Every command's `run` is a closure the shell owns. `navigate(view)` maps
 // straight onto the shell's setUnlockedView, so a navigation command is
@@ -309,7 +309,8 @@ export function parseFreeformCommands(rawQuery, ctx) {
  * @property {() => void} [refresh]              refresh balances / session
  * @property {() => void} [switchWallet]         open the wallet picker
  * @property {(tab: 'all' | 'bets' | 'markets') => void} [openBetTab]  open Bet Markets on one of its tabs
- * @property {boolean} [hasBtcAddress]          gates BTC-only surfaces (staking / multisig); also the Contracts fallback when hasVmAddress is absent
+ * @property {boolean} [hasBtcAddress]          gates BTC-only surfaces (multisig); also the Contracts and Staking fallback when their own flag is absent
+ * @property {boolean} [hasStakeAddress]         gates Staking: an address on any chain whose descriptor advertises STAKE
  * @property {boolean} [hasVmAddress]            gates Contracts: an address on any chain whose descriptor advertises DEPLOY (BTC / LTC / DOGE today)
  * @property {boolean} [hasGovernanceAddress]    gates governance polls
  * @property {boolean} [hasDexSurface] false only when the build compiled the DEX surface out; its commands then point at views that do not exist

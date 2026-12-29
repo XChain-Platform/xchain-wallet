@@ -1,7 +1,7 @@
 // Copyright © 2025-2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { spawn, spawnSync } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import {
     chmodSync,
     existsSync,
@@ -46,6 +46,12 @@ afterEach(async () => {
 const javaHome = process.env.JAVA_HOME || '/opt/homebrew/opt/openjdk@21';
 const javac = join(javaHome, 'bin/javac');
 const java = join(javaHome, 'bin/java');
+// A cold JVM start plus a compile is about a second of CPU, but it has taken over
+// 10s of wall time on a CI runner whose cores the other test workers hold. The
+// client compiler and the serial collector halve that CPU for a run this short.
+const JVM_FLAGS = ['-XX:TieredStopAtLevel=1', '-XX:+UseSerialGC'];
+// Far above any slow start, so reaching it means the tool hung.
+const JAVA_TOOL_TIMEOUT_MS = 60_000;
 
 describe('wear-pair.sh', () => {
     it('drives Pixel Watch companion bridge pairing before instrumentation', () => {
@@ -137,6 +143,18 @@ describe('wear-pair.sh', () => {
         expect(result.stderr).toContain(message);
     });
 
+    it('finds the sign-in when far more than a pipe buffer follows the Accounts section', () => {
+        const fixture = makeFixture({ accountDumpLines: 20_000 });
+        const result = run(fixture, ['--device']);
+
+        expect(result.stderr).not.toContain('missing Google sign-in');
+        expect(result.status).toBe(0);
+    });
+
+    it('never answers a tool through a pipe it may not read', () => {
+        expect(scriptSource).not.toMatch(/printf '(?:y|no)\\n' \|/);
+    });
+
     it('rejects Google authenticator services when the Accounts section is empty', () => {
         const fixture = makeFixture({ signIn: false });
         const result = run(fixture, ['--device']);
@@ -150,22 +168,40 @@ describe('wear-pair.sh', () => {
     });
 
     // Skip only where no JDK is installed (the Linux gate venues); GitHub runners and the Mac run it.
-    it.skipIf(!existsSync(javac))('executes the Android capability predicate against connected node states', () => {
+    it.skipIf(!existsSync(javac))('executes the Android capability predicate against connected node states', async () => {
         const fixture = makeJavaFixture();
-        const compile = spawnSync(javac, ['-d', fixture.classes, ...fixture.sources], {
-            encoding: 'utf8',
-            timeout: 10_000,
-        });
+        const compile = await runJavaTool(javac, [
+            ...JVM_FLAGS.map((flag) => `-J${flag}`), '-d', fixture.classes, ...fixture.sources,
+        ]);
 
         expect(compile.status, compile.stderr).toBe(0);
-        const execute = spawnSync(java, ['-cp', fixture.classes, 'WatchPairedHarness'], {
-            encoding: 'utf8',
-            timeout: 10_000,
-        });
+        const execute = await runJavaTool(java, [...JVM_FLAGS, '-cp', fixture.classes, 'WatchPairedHarness']);
         expect(execute.status, execute.stderr).toBe(0);
         expect(execute.stdout.trim()).toBe('capability predicate scenarios passed');
-    });
+    }, 2 * JAVA_TOOL_TIMEOUT_MS + 10_000);
 });
+
+// Runs off the event loop, so a slow JVM never blocks the test worker.
+function runJavaTool(command, args) {
+    return new Promise((resolveRun, rejectRun) => {
+        const started = Date.now();
+        execFile(command, args, {
+            encoding: 'utf8',
+            timeout: JAVA_TOOL_TIMEOUT_MS,
+            killSignal: 'SIGKILL',
+        }, (error, stdout, stderr) => {
+            if (error?.killed) {
+                rejectRun(new Error(`${command} hung: no exit after ${Date.now() - started} ms\n${stderr}`));
+                return;
+            }
+            if (error && typeof error.code !== 'number') {
+                rejectRun(error);
+                return;
+            }
+            resolveRun({ status: error ? error.code : 0, stdout, stderr });
+        });
+    });
+}
 
 function makeJavaFixture() {
     mkdirSync(fixtureRoot, { recursive: true });
@@ -279,6 +315,7 @@ function makeFixture(options = {}) {
             ? ''
             : options.companionPackage ?? 'com.google.android.apps.wear.companion',
         signIn: options.signIn ?? true,
+        accountDumpLines: options.accountDumpLines ?? 0,
         model: options.model ?? 'LG K500',
     };
     fixtures.push(fixture);
@@ -335,6 +372,7 @@ case "$*" in
   *' shell dumpsys account')
     if [ "$HAS_SIGN_IN" = 1 ]; then
       printf '%s\\n' 'Accounts: 1' '  Account {name=signed-in@example.test, type=com.google}'
+      [ "$ACCOUNT_DUMP_LINES" = 0 ] || seq -f 'ServiceInfo: %g' "$ACCOUNT_DUMP_LINES"
     else
       printf '%s\\n' 'Accounts: 0' 'AuthenticatorDescription {type=com.google}' 'ServiceInfo: type=com.google'
     fi
@@ -363,6 +401,7 @@ function run(fixture, args = []) {
             DEVICE_MODEL: fixture.model,
             COMPANION_PACKAGE: fixture.companionPackage,
             HAS_SIGN_IN: fixture.signIn ? '1' : '0',
+            ACCOUNT_DUMP_LINES: String(fixture.accountDumpLines),
             FIXTURE_ROOT: fixture.root,
             PATH: `${fixture.bin}:${process.env.PATH}`,
             XCHAIN_ANDROID_SDK: fixture.sdk,

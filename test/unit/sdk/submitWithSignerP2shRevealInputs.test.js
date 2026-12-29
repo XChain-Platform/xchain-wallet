@@ -16,6 +16,7 @@ import { createRequire } from 'node:module';
 import { describe, it, expect, vi } from 'vitest';
 import bitcoin from 'bitcoinjs-lib';
 import { submitWithSigner, RevealInputsRefusedError } from '../../../packages/core/src/sdk/submitWithSigner.js';
+import { faithfulDecoder } from '../../helpers/atomicBuild/faithfulBuild.js';
 import { revealInputsRefusal } from '../../../packages/core/src/sdk/p2shRevealInputs.js';
 
 const require = createRequire(import.meta.url);
@@ -108,12 +109,14 @@ function harness(encoding, revealHex, c) {
     const broadcastTx = vi.fn(async () => ({}));
     const live = {
         encoder: {
-            createTx: vi.fn(async () => ({ psbt: c.psbtHex, encoding })),
+            createTx: vi.fn(async () => ({ psbt: c.psbtHex, encoding, carrierScripts: [DATA_SCRIPT.toString('hex')] })),
             spendP2sh: vi.fn(async () => ({ psbt: revealHex })),
             broadcastTx,
         },
         actions: { createAction: vi.fn(() => ({ actionString: 'DEPLOY|0|x|1', action: 'DEPLOY', version: 0 })) },
         wallet: sdk.wallet,
+        // The commit's carrier is checked before signing; this payload is not a real action.
+        decoder: faithfulDecoder(() => 'DEPLOY|0|x|1'),
     };
     const signPsbt = vi.fn(async ({ psbtHex }) => (psbtHex === c.psbtHex
         ? { txHex: c.txHex, txid: c.txid }
@@ -125,7 +128,8 @@ function harness(encoding, revealHex, c) {
             chainRegistry: { get: () => ({ id: 'bitcoin-regtest', coin: 'bitcoin' }) },
             chainId: 'bitcoin-regtest',
             actionData: { action: 'DEPLOY', params: { VERSION: '0', CODE: 'x', GAS_LIMIT: '1' } },
-            encoderOpts: { pubkey: PUBKEY.toString('hex') },
+            // Both commit change outputs pay the wallet: the spender and its nested-segwit change.
+            encoderOpts: { pubkey: PUBKEY.toString('hex'), sourceAddress: KEY_P2WPKH.address, change: NESTED.address },
             signer: { kind: 'software', signPsbt },
             signingPaths: [{ inputIndex: 0, path: "m/84'/1'/0'/0/0" }],
         },

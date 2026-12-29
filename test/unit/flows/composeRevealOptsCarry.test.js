@@ -16,14 +16,16 @@
 // missing. This pins the slice that must NOT be dropped.
 
 import { describe, it, expect, vi } from 'vitest';
+import bitcoin from 'bitcoinjs-lib';
 import { composeForConfirm } from '../../../packages/core/src/flows/composeForConfirm.js';
 import { composeActionForConfirm } from '../../../packages/core/src/flows/composeActionForConfirm.js';
 
 const ROTATED = 'bcrt1qrotatedinternal';
 const SPENDER = 'bcrt1qspender';
 
-function makeHarness({ encoding = 'P2SH' } = {}) {
-    const createTx = vi.fn(async () => ({ psbt: 'PSBTHEX', encoding, carrierScripts: ['aa11'] }));
+function makeHarness({ encoding = 'P2SH', chainId = 'litecoin-regtest', createTxImpl } = {}) {
+    const createTx = vi.fn(createTxImpl
+        || (async () => ({ psbt: 'PSBTHEX', encoding, carrierScripts: ['aa11'] })));
     const sdk = {
         encoder: { createTx },
         actions: {
@@ -52,9 +54,14 @@ function makeHarness({ encoding = 'P2SH' } = {}) {
         createTx,
         args: {
             sdkRegistry: { get: () => sdk },
-            chainRegistry: { get: () => ({ coin: 'LTC', networkKind: 'regtest', adsDonationAddress: 'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX' }) },
+            chainRegistry: { get: () => ({
+                coin: 'litecoin',
+                networkKind: chainId.endsWith('regtest') ? 'regtest' : 'mainnet',
+                feeStrategy: { rbfSupported: true },
+                adsDonationAddress: 'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX',
+            }) },
             vault: { settings: { get: async () => ({ ads: { enabled: false, perChain: {} } }) } },
-            chainId: 'litecoin-regtest',
+            chainId,
             actionData: { action: 'DEPLOY', params: { VERSION: '0', CODE: 'x', GAS_LIMIT: '100000' } },
             // What the host route hands it: change already rotated onto a fresh
             // internal address, which is precisely what the reveal never saw.
@@ -64,13 +71,32 @@ function makeHarness({ encoding = 'P2SH' } = {}) {
     };
 }
 
+function feePsbt(fee) {
+    const script = Buffer.from(`0014${'44'.repeat(20)}`, 'hex');
+    const psbt = new bitcoin.Psbt({ network: bitcoin.networks.regtest });
+    psbt.addInput({
+        hash: '33'.repeat(32), index: 0,
+        witnessUtxo: { script, value: 10_000 },
+    });
+    // A bare CHECKMULTISIG output makes adjusted size exceed raw size and
+    // exercises the commit-only retry scaling branch.
+    psbt.addOutput({ script: Buffer.from('ae', 'hex'), value: 10_000 - fee });
+    return psbt.toHex();
+}
+
 describe('composeForConfirm states what the reveal must agree with', () => {
 
     it('reports the rotated change the commit was actually built with', async () => {
         const h = makeHarness();
         const composed = await composeForConfirm(h.args);
         expect(h.createTx.mock.calls[0][0].change).toBe(ROTATED);
-        expect(composed.revealOpts).toEqual({ change: ROTATED, rawData: null });
+        expect(composed.revealOpts).toEqual({
+            change: ROTATED,
+            rawData: null,
+            rbf: null,
+            feePerKb: 1000,
+            fee: null,
+        });
     });
 
     it('reports the encoder default when the caller named no change', async () => {
@@ -86,6 +112,40 @@ describe('composeForConfirm states what the reveal must agree with', () => {
         const composed = await composeForConfirm(h.args);
         expect(composed.revealOpts).toBe(null);
     });
+
+    it('carries capped RBF and the selected fee only above the gate', async () => {
+        const active = makeHarness();
+        active.args.encoderOpts = {
+            pubkey: 'pub', change: ROTATED, rbf: true, feePerKb: 2500, fee: 100,
+        };
+        const legacy = makeHarness({ chainId: 'litecoin-mainnet' });
+        legacy.args.encoderOpts = { ...active.args.encoderOpts };
+
+        await expect(composeForConfirm(active.args)).resolves.toMatchObject({
+            revealOpts: { change: ROTATED, rawData: null, rbf: true, feePerKb: 2500, fee: 100 },
+        });
+        await expect(composeForConfirm(legacy.args)).resolves.toMatchObject({
+            revealOpts: { change: ROTATED, rawData: null },
+        });
+        const legacyComposed = await composeForConfirm(legacy.args);
+        expect(Object.keys(legacyComposed.revealOpts).sort()).toEqual(['change', 'rawData']);
+    });
+
+    it('carries the selected rate before commit-only retry scaling', async () => {
+        const h = makeHarness({
+            createTxImpl: async () => ({
+                psbt: feePsbt(h.createTx.mock.calls.length === 1 ? 50 : 5_000),
+                encoding: 'P2SH',
+                carrierScripts: ['aa11'],
+            }),
+        });
+        h.args.encoderOpts = { pubkey: 'pub', change: ROTATED, feePerKb: 1_000 };
+
+        const composed = await composeForConfirm(h.args);
+        expect(h.createTx).toHaveBeenCalledTimes(2);
+        expect(h.createTx.mock.calls[1][0].feePerKb).toBeGreaterThan(1_000);
+        expect(composed.revealOpts.feePerKb).toBe(1_000);
+    });
 });
 
 describe('the serializable envelope keeps it', () => {
@@ -94,6 +154,12 @@ describe('the serializable envelope keeps it', () => {
         const h = makeHarness();
         const envelope = await composeActionForConfirm({ ...h.args, ownAddresses: [ROTATED, SPENDER] });
         expect(envelope.encoderOpts).toBeUndefined();
-        expect(envelope.revealOpts).toEqual({ change: ROTATED, rawData: null });
+        expect(envelope.revealOpts).toEqual({
+            change: ROTATED,
+            rawData: null,
+            rbf: null,
+            feePerKb: 1000,
+            fee: null,
+        });
     });
 });

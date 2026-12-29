@@ -45,7 +45,6 @@ import { createBackgroundHost } from '../../../packages/extension/src/background
 import { createBroadcastQueueStorage } from '../../../packages/extension/src/background/broadcastQueueStorage.js';
 import { submitAction } from '../../../packages/core/src/flows/submitAction.js';
 import { createDefaultSettings } from '../../../packages/core/src/schemas/settings.js';
-import { MAINNET_LAUNCH_EPOCH } from '../../../packages/core/src/flows/mainnetPrelaunch.js';
 import { legNotIndexedError, legMayBeOnChain } from '../../../packages/core/src/flows/deployLegWait.js';
 import { SIGNATURE_MISMATCH_MESSAGE } from '../../../packages/core/src/signers/verifyInputSignatures.js';
 import { signedTxFor, trackerFor } from '../../helpers/signedTx.js';
@@ -95,8 +94,6 @@ function adsSettings() {
 const MAIN = 'bitcoin-mainnet';
 // The verdict a queued entry carries for bytes that paid the $25 donation.
 const PAID = { chainId: MAIN, donationIncluded: true, donatedFiat: '25', currency: 'USD' };
-// An XChain action on a mainnet chain waits for launch; these cases run a day past it.
-const afterLaunch = () => vi.spyOn(Date, 'now').mockReturnValue((MAINNET_LAUNCH_EPOCH + 86_400) * 1000);
 const descriptorFor = (id) => (typeof id === 'string' && id.endsWith('-mainnet')
     ? { id: MAIN, coin: 'bitcoin', networkKind: 'mainnet', adsDonationAddress: 'bc1qdonate' }
     : { id: CHAIN, coin: 'bitcoin', networkKind: 'regtest', adsDonationAddress: 'bcrt1qdonate' });
@@ -318,7 +315,7 @@ describe('broadcast.queue.broadcast removes by identity after the network await'
     it('a permanent rejection also removes by identity', async () => {
         const gate = deferred();
         const broadcastTx = vi.fn(() => gate.promise);
-        const h = makeHost({ entries: [entry('A'), entry('B'), entry('C')], broadcastTx });
+        const h = makeHost({ entries: [entry('A'), entry('B'), entry('C', { broadcastUnanswered: false })], broadcastTx });
 
         const inFlight = h.call('broadcast.queue.broadcast', { walletId: W, id: 'C' });
         await vi.waitFor(() => expect(broadcastTx).toHaveBeenCalledTimes(1));
@@ -644,7 +641,7 @@ describe('the host queue settles the PendingTx half it was handed', () => {
 
     it('a permanent rejection moves the record to failed; a transient one leaves it queued', async () => {
         const perm = makeHost({
-            entries: [entry('A', { pendingTxId: 'p1' })],
+            entries: [entry('A', { pendingTxId: 'p1', broadcastUnanswered: false })],
             broadcastTx: vi.fn(async () => { throw new Error('bad-txns-inputs-missingorspent'); }),
         });
         await perm.vault.pendingTxs.put(queuedRecord('p1'));
@@ -695,12 +692,12 @@ describe('the host queue settles the PendingTx half it was handed', () => {
 
     it('permanent rejection and discard settle every PendingTx merged into a row', async () => {
         const rejected = makeHost({
-            entries: [entry('A', { pendingTxId: 'p1' })],
+            entries: [entry('A', { pendingTxId: 'p1', broadcastUnanswered: false })],
             broadcastTx: vi.fn(async () => { throw new Error('bad-txns-inputs-missingorspent'); }),
             ...ownedWalletTables(),
         });
         await rejected.vault.pendingTxs.put(queuedRecord('p1'));
-        await rejected.vault.pendingTxs.put(queuedRecord('p2'));
+        await rejected.vault.pendingTxs.put({ ...queuedRecord('p2'), broadcastUnanswered: false });
         await rejected.list();
         await rejected.call('broadcast.queue.broadcast', { walletId: W, id: 'A' });
         expect((await rejected.vault.pendingTxs.get('p1')).status).toBe('failed');
@@ -843,7 +840,7 @@ describe('a settlement the vault refused survives the entry that owed it', () =>
 
     it('a permanent rejection the vault refused reaches the record too', async () => {
         const h = makeHost({
-            entries: [entry('A', { pendingTxId: 'p1' })],
+            entries: [entry('A', { pendingTxId: 'p1', broadcastUnanswered: false })],
             broadcastTx: vi.fn(async () => { throw new Error('bad-txns-inputs-missingorspent'); }),
         });
         await h.vault.pendingTxs.put(queuedRecord('p1'));
@@ -1048,7 +1045,6 @@ describe('submitAction hands the queue what it needs to settle both halves', () 
             signPsbt: vi.fn(async ({ psbtHex }) => ({ txHex: `TX(${psbtHex})`, txid: 'txid-1' })),
         };
         const onBroadcastFailure = vi.fn(async () => {});
-        afterLaunch();
         try {
             await expect(submitAction({
                 vault,
@@ -1229,7 +1225,6 @@ describe('submitAction never retires a transaction the network already holds as 
     }
 
     it('settles a first broadcast the node already holds as broadcast and books ADS once', async () => {
-        afterLaunch();
         try {
             const h = landedSubmit({ chainId: MAIN, answers: [new Error('Encoder RPC error: txn-already-in-mempool')] });
             const result = await h.run();
@@ -1562,7 +1557,7 @@ describe('a reload rebuilds the queue from the durable PendingTx half', () => {
     });
 
     it('still retires a never-claimed entry whose inputs are gone as failed', async () => {
-        const records = await withRecords([queuedRecord('p1', A_ADDR)]);
+        const records = await withRecords([queuedRecord('p1', A_ADDR, { broadcastUnanswered: false })]);
         const broadcastTx = vi.fn(async () => { throw new Error('bad-txns-inputs-missingorspent'); });
         const h = makeHost({ entries: [], pendingTxs: records, broadcastTx, ...tables() });
         const res = await h.call('broadcast.queue.broadcast', { walletId: W, id: (await h.list())[0].id });
@@ -1691,7 +1686,7 @@ describe('the host queue keeps a reveal whose commit landed out of failed', () =
 
     it('a permanent retry verdict keeps the record broadcast on the commit txid and names the error permanent', async () => {
         const h = makeHost({
-            entries: [entry('A', landed)],
+            entries: [entry('A', { ...landed, broadcastUnanswered: false })],
             broadcastTx: vi.fn(async () => { throw new Error('missing inputs'); }),
         });
         await h.vault.pendingTxs.put(landedRecord('p1'));

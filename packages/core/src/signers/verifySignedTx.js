@@ -16,8 +16,8 @@
 // The hardware lane does not get it for free. Neither device takes a PSBT: the
 // converters decompose it and REBUILD the transaction in the vendor's own
 // dialect (ledgerFormat.serializeOutputs re-serializes the output set;
-// trezorFormat re-encodes each output into Connect's PAYTOADDRESS /
-// PAYTOOPRETURN form, OP_RETURN payloads included). Everything the pre-sign
+// trezorFormat re-encodes outputs into Connect's PAYTOADDRESS, path-based
+// change, or PAYTOOPRETURN form, OP_RETURN payloads included). Everything the pre-sign
 // checks in flows/confirmChecks.js verified was verified against the PSBT, and
 // the bytes that actually reach the network are the device's reply to the
 // rebuild. A converter bug - a reordered output, an OP_RETURN push mis-parsed,

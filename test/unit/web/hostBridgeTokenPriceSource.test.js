@@ -144,6 +144,13 @@ describe('web host token price source for price alerts', () => {
         expect(h.lookupCalls[0].req).toBe(req);
     });
 
+    it('hands coin alerts a price under the display floor', async () => {
+        const opts = await startSession();
+        vi.stubGlobal('fetch', async () => ({ ok: true, status: 200, json: async () => ({ bitcoin: { usd: 5000 } }) }));
+        const result = await opts.getNativePrices({ chainIds: ['bitcoin-mainnet'], fiatCurrency: 'usd' });
+        expect(result.prices['bitcoin-mainnet'].priceFiat).toBe(5000);
+    });
+
     it('still starts the watcher without the export', async () => {
         h.withExport = false;
         const opts = await startSession();

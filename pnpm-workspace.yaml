@@ -50,6 +50,7 @@ supportedArchitectures:
 # an uncapped `>=4.0.6` permits a future 5.x major to be pulled in
 # silently, which is the opposite of what a pin is for.
 overrides:
+  '@dankest-llc/xchain-connect': 'workspace:*'
   # @electron/asar 3.4.1 promisifies glob's callback API. Keep that subtree on
   # the final callback-compatible major while retaining the patched global
   # lines. minimatch 3.1.5 and brace-expansion 1.1.21 carry the fixes for the
@@ -61,10 +62,19 @@ overrides:
   minimatch: ^11.0.10
   glob: ^14.0.6
   'xcode>uuid': ^11.1.1
-  # tar 8 is a promise/web-stream rewrite with no Node streams; node-gyp 12.4.0
-  # (via @electron/rebuild) pipes the headers download into tar.extract(), which
-  # tar 8 rejects. Stay on 7.x at the floor that closes GHSA node-tar path-reservation DoS.
-  tar: ^7.5.24
+  # Keep the resident 6.x line at the patched range-parser floor.
+  'semver@6': ^6.3.2
+  # GHSA-rfgr-cjwv-66j6: range parsing in semver 7 below 7.8.6 takes quadratic
+  # time. electron-updater and app-builder-lib ask for ~7.7.3 and the Ledger
+  # libraries pin exact older 7.x releases, so only an override reaches them all.
+  'semver@7': ^7.8.6
+  # GHSA-7c32-79xj-j3jp and siblings: tar below 8.0.2 lets a small archive
+  # exhaust memory, and no 7.x release is patched. app-builder-lib and
+  # @capacitor/cli pass tar file paths, which tar 8 still accepts. node-gyp 12
+  # (via @electron/rebuild) pipes a stream into tar.extract(), which tar 8
+  # rejects, so node-gyp moves to 13.2, its first release on tar 8.
+  tar: ^8.0.2
+  node-gyp: ^13.2.0
   # GHSA-8vv3-6qpc-gpw6 (merkle node duplication validates a forged transaction list):
   # the Ledger libraries resolve the 5.x line, patched in 5.2.1; the shells pin 6.1.8.
   bitcoinjs-lib@5: ^5.2.1
@@ -86,7 +96,7 @@ overrides:
   protobufjs: ^7.5.8
   form-data: ^4.0.6
   '@tootallnate/once': ^2.0.1
-  axios: ^1.20.0
+  axios: ^1.22.0
   follow-redirects: ^1.16.2
   # electron-updater parses the channel pointer it fetches from the feed with
   # js-yaml, so GHSA-52cp-r559-cp3m (quadratic CPU on merge-key chains) is
@@ -110,7 +120,9 @@ overrides:
   # output across requests). Floor at the first patched version.
   # 4.13.11 closes GHSA-5r4p-p66f-jhc7 (serveStatic decoding the path twice,
   # bypassing middleware on static paths).
-  hono: ^4.13.16
+  # 4.13.26 closes GHSA-fchq-xxfc-3c5m (the AWS Lambda adapters build the request
+  # URL from an unchecked Host header).
+  hono: ^4.13.26
   # @xmldom/xmldom arrives under plist, which app-builder-lib, native-run and
   # simple-plist all use to read and write Apple property lists while the
   # desktop and mobile apps are packaged. <=0.8.14 serialises an invalid
@@ -129,7 +141,6 @@ overrides:
   '@modelcontextprotocol/sdk': ^1.31.0
   # GHSA-ghv9-86vm-4v8m: command injection in cross-spawn, patched in 7.1.0.
   cross-spawn: ^7.1.0
-  'undici@6': ^6.29.1
   'undici@7': ^7.29.1
   # GHSA-xjj6-f33q-929c and siblings: high undici advisories in the desktop
   # shell's fetch, patched in 8.12.2.
@@ -145,6 +156,11 @@ overrides:
   'qs@6': ^6.16.1
   '@hono/node-server@2': ^2.1.6
   'pbkdf2@3': ^3.1.7
+  # GHSA-wp8c-jm64-5g84: parse5 >=7.0.0 <8.1.1 throws on two consecutive low
+  # surrogates, and no 7.x release is patched. Only jsdom, the test environment,
+  # uses it. jsdom 25 calls parse5 exactly as jsdom 27.4 does, which declares
+  # parse5 8; parse5 8 is ESM only, so tests need Node 22.12 or later.
+  'jsdom@25>parse5': ^8.1.1
 
 # "Lifecycle scripts disabled or allowlisted". This is the
 # allowlist. Anything NOT named here has its preinstall/install/postinstall

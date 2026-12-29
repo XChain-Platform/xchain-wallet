@@ -99,7 +99,7 @@ describe('NativeFeeToggle', () => {
             expect(screen.getByText('This action has no protocol fee')).toBeTruthy();
         });
 
-        it('states the exact charge, definitely, when the quote carries one', () => {
+        it('states definite coin settlement without showing the other lane as its price', () => {
             render(
                 <NativeFeeToggle
                     checked mandatory onChange={() => {}} coinTicker="LTC"
@@ -107,7 +107,7 @@ describe('NativeFeeToggle', () => {
                 />,
             );
             expect(screen.getByText('Protocol fee is paid in LTC')).toBeTruthy();
-            expect(screen.getByText(/protocol fee is 0\.165 XCHAIN/)).toBeTruthy();
+            expect(screen.queryByText(/0\.165 XCHAIN/)).toBeNull();
             expect(screen.getByText(/isn't refunded if the network rejects/i)).toBeTruthy();
         });
     });

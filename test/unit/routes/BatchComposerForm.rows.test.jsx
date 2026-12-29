@@ -4,14 +4,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import React from 'react';
 
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
 import { publishWalletModes, resetWalletModes } from '../../../packages/core/src/shared/hooks/useWalletMode.js';
 import { BatchComposerForm } from '../../../packages/core/src/shared/routes/BatchComposerForm.jsx';
 import { selectOption } from '../../helpers/selectOption.js';
-import { slowTimeout } from '../../helpers/testEnvSpeed.js';
 
 const CHAIN = 'bitcoin-mainnet';
 const FROM = {
@@ -131,14 +130,14 @@ describe('BatchComposerForm rows', () => {
 
         mount();
         const add = await screen.findByRole('button', { name: /^Add action/ });
-        for (let i = 1; i < flows.BATCH_MAX_COMMANDS; i += 1) fireEvent.click(add);
+        act(() => {
+            for (let i = 1; i < flows.BATCH_MAX_COMMANDS; i += 1) add.click();
+        });
 
         expect(screen.getAllByRole('region', { name: /Action \d/ })).toHaveLength(flows.BATCH_MAX_COMMANDS);
         expect(add).toBeDisabled();
         expect(screen.getByText(new RegExp(`${flows.BATCH_MAX_COMMANDS} actions is the most one batch carries`))).toBeTruthy();
-    // 249 clicks, each re-rendering a longer list: about 20s on a dev box, and
-    // instrumentation plus a shared runner more than doubled it past 60s.
-    }, slowTimeout(60000));
+    });
 
     it('waits to ask for an action until the user touches the row or presses Batch', async () => {
         mount();

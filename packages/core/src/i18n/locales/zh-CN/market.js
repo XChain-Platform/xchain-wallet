@@ -1,6 +1,5 @@
 // Copyright © 2025–2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { addEnglish } from '../../store.js';
 const messages = {
     'market.reversePair': '将交易对反转为 {pair}',
     'market.reverseTitle': '反转为 {pair}',
@@ -45,10 +44,10 @@ const messages = {
     'market.trade.placeOrder': '下单',
     'market.trade.pillBuy': '买入',
     'market.trade.pillSell': '卖出',
-    'market.trade.summarySwapBuy': '用 {value} 买入 {amount}',
-    'market.trade.summarySwapSell': '卖出 {amount} 获得 {value}',
-    'market.trade.summaryLimitBuy': '以每单位 {price} 的价格买入 {amount}，共需 {value}',
-    'market.trade.summaryLimitSell': '以每单位 {price} 的价格卖出 {amount}，共得 {value}',
+    'market.trade.summarySwapBuy': '最多用 {value} 买入 {amount}',
+    'market.trade.summarySwapSell': '最多卖出 {amount} 获得 {value}',
+    'market.trade.summaryLimitBuy': '以每单位最高 {price} 的价格买入 {amount}，最多需 {value}',
+    'market.trade.summaryLimitSell': '以每单位 {price} 或更高价格最多卖出 {amount}，共得 {value}',
     'market.trade.summaryMarketBuy': '按当前最低卖价买入 {amount}，约需 {value}',
     'market.trade.summaryMarketSell': '按当前最高买价卖出 {amount}，约得 {value}',
     'market.trade.bestAskFillsNow': '当前最低卖价，可立即成交',
@@ -59,5 +58,4 @@ const messages = {
     'market.trade.balance': '余额 {amount}',
     'market.trade.priceEach': '每单位 {price}',
 };
-addEnglish(messages);
 export default messages;

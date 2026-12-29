@@ -63,7 +63,7 @@ function mempoolRow(over = {}) {
         tx_hash: PENDING_HASH,
         source: THEIRS,
         action: 'SEND',
-        // v0: six segments exactly, the layout's own strict count.
+        // v0 with its empty memo written out; the SDK leaves the last pipe off.
         data: `SEND|0|XCHAIN|100|${OURS}|`,
         first_seen: Math.floor(Date.now() / 1000) - 30,
         destinations: [OURS],
@@ -128,6 +128,21 @@ describe('History annotates what a pending transaction moves', () => {
         await waitFor(() => expect(annotation(view)).toBeTruthy());
         expect(annotation(view).textContent).toBe('receiving +100 XCHAIN');
         expect(annotation(view).getAttribute('data-pending-amount')).toBe('in');
+    });
+
+    it('names the amount when the empty memo is left off, as the SDK writes it', async () => {
+        const { view } = mountHistory({ mempool: [mempoolRow({ data: `SEND|0|XCHAIN|100|${OURS}` })] });
+        await waitFor(() => expect(annotation(view)).toBeTruthy());
+        expect(annotation(view).textContent).toBe('receiving +100 XCHAIN');
+    });
+
+    it('keeps the amount on our own SEND once the network reports it without a memo', async () => {
+        const { view } = mountHistory({
+            pendingTxs: [ownSendRecord()],
+            mempool: [mempoolRow({ source: OURS, data: `SEND|0|XCHAIN|100|${THEIRS}`, destinations: [THEIRS] })],
+        });
+        await waitFor(() => expect(view.container.querySelector('[data-pending-state="seen"]')).toBeTruthy());
+        expect(annotation(view)?.textContent).toBe('sending -100 XCHAIN');
     });
 
     it('names the amount on our own outgoing pending SEND', async () => {

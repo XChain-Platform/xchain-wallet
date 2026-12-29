@@ -133,7 +133,7 @@ describe('buildAccountWindowStore edge cases', () => {
             accountId: current.id,
             request: { psbt: 'aa' },
             now: () => now,
-        })).rejects.toThrow(/does not span/);
+        })).resolves.toMatchObject({ policyOk: false, policyReason: 'WINDOW_HISTORY_PENDING' });
     });
 
     it('migrates a window saved before coverage tracking under an unchanged policy and rejects a later widening', async () => {
@@ -202,7 +202,7 @@ describe('buildAccountWindowStore edge cases', () => {
             accountId: current.id,
             request: { psbt: 'aa' },
             now: () => now,
-        })).rejects.toThrow(/does not span/);
+        })).resolves.toMatchObject({ policyOk: false, policyReason: 'WINDOW_HISTORY_PENDING' });
     });
 
     it('refuses a small widening after migrating a legacy window', async () => {

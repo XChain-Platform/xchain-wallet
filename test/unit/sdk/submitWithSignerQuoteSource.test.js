@@ -22,6 +22,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { submitWithSigner } from '../../../packages/core/src/sdk/submitWithSigner.js';
+import { faithfulAtomicBuilds } from '../../helpers/atomicBuild/faithfulBuild.js';
 
 const SPENDER = 'bcrt1qspender';
 const ROTATED = 'bcrt1qrotatedinternal';
@@ -47,6 +48,7 @@ function makeHarness(encoderOpts) {
         },
         quoteNativeFee,
     };
+    faithfulAtomicBuilds(sdk);
     const signer = {
         kind: 'software',
         signPsbt: vi.fn(async ({ psbtHex }) => ({ txHex: `TX(${psbtHex})`, txid: `txid-${psbtHex}` })),
@@ -94,5 +96,31 @@ describe('the native-fee quote names the spender, not the change sink', () => {
         const h = makeHarness({ sourceAddress: SPENDER });
         await submitWithSigner(h.args);
         expect(quotedSource(h)).toBe(SPENDER);
+    });
+});
+
+describe('plain native payments do not enter the protocol-fee lane', () => {
+    it.each([
+        ['bitcoin-mainnet', 'BTC'],
+        ['litecoin-mainnet', 'LTC'],
+        ['dogecoin-mainnet', 'DOGE'],
+    ])('skips the native protocol quote for %s SEND', async (chainId, tick) => {
+        const h = makeHarness({ sourceAddress: SPENDER });
+        h.args.chainId = chainId;
+        h.args.actionData = {
+            action: 'SEND',
+            params: { DESTINATION: 'bc1qdest', TICK: tick, AMOUNT: '1' },
+        };
+        h.args.chainRegistry = {
+            get: () => ({
+                id: chainId,
+                coin: chainId.startsWith('litecoin')
+                    ? 'litecoin'
+                    : chainId.startsWith('dogecoin') ? 'dogecoin' : 'bitcoin',
+            }),
+        };
+
+        await submitWithSigner(h.args);
+        expect(h.quoteNativeFee).not.toHaveBeenCalled();
     });
 });

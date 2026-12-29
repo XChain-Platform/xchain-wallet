@@ -1454,6 +1454,7 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
                     onChange={setFeePick}
                     customEstimate={feeCustomEstimate}
                     revealKey={sectionErrorKey('fee')}
+                    advanced={{ encoding: false }}
                 />
             )}
         >

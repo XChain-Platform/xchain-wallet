@@ -47,6 +47,10 @@ function subscribe(listener) {
 
 const getSnapshot = () => snapshot;
 
+export function useActiveWalletId() {
+    return useSyncExternalStore(subscribe, getSnapshot, getSnapshot).activeWalletId;
+}
+
 /**
  * Publish the wallets' modes (from the safe wallet list) and which one is
  * active. Wallets absent from `wallets` keep no entry.

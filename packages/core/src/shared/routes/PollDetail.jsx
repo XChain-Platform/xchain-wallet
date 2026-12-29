@@ -54,7 +54,9 @@ import { RANGES as CHART_RANGES, defaultRangeId } from '../components/PortfolioC
 // like the Bet tab (operator ruling 2026-11-13).
 import { OutcomeList, OutcomeMark, outcomeMarkOf } from './OutcomeList.jsx';
 import { WarningCard, WarningLine } from '../components/WarningCard.jsx';
-import { targetBlockSecondsForCoin } from '../utils/blockDateEstimate.js';
+import {
+    blockTimestampMs, estimatePastBlockMs, recentBlockSeconds, targetBlockSecondsForCoin,
+} from '../utils/blockDateEstimate.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/governance.js';
 import '../../i18n/locales/en/send.js';
@@ -96,13 +98,16 @@ import { OFFER_LIFECYCLE_REFUSAL } from '../../flows/marketExpiry.js';
 import { OwnAddressPickerScreen } from '../components/OwnAddressPickerScreen.jsx';
 import {
     blocksDurationText,
+    currentBallotRows,
     headerVoterCount,
+    isAcceptedBallot,
     latestBallotRows,
     pollOutcome,
     pollResultSummary,
     pollRowForDisplay,
     pollStatusLabel,
     samePollIndex,
+    secondsDurationText,
 } from './pollDisplay.js';
 
 const chainRegistry = registryLib.defaultRegistry();
@@ -113,11 +118,6 @@ const POLL_RANGES = CHART_RANGES.filter((range) => range.id !== 'ytd');
 
 /** The poll's ballot read for Activity is one bounded page. */
 const POLL_VOTE_LIMIT = 500;
-
-/** A ballot the chain accepted; a rejected one counts for nobody. */
-function isAcceptedVote(row) {
-    return !(typeof row?.status === 'string' && /^invalid/i.test(row.status));
-}
 
 const PROTOCOL_COIN_TICKER = {
     bitcoin: 'BTC',
@@ -202,6 +202,8 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
     const [poll, setPoll] = useState(/** @type {any | null} */ (null));
     const [results, setResults] = useState(/** @type {any[] | null} */ (null));
     const [currentHeight, setCurrentHeight] = useState(/** @type {number | null} */ (null));
+    // Hold the closing block's own time, keyed by the action it was read from.
+    const [closeTime, setCloseTime] = useState(/** @type {{ key: string, ms: number | null } | null} */ (null));
     const [loadError, setLoadError] = useState(/** @type {string | null} */ (null));
 
     const [addressesByChain, setAddressesByChain] = useState(/** @type {Record<string, any[]> | null} */ (null));
@@ -313,6 +315,27 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
         const stopRefresh = startVisibleInterval(refreshPoll, POLL_REFRESH_MS);
         return () => { cancelled = true; stopRefresh(); };
     }, [chainId, pollIndex, messaging, validPollIndex]);
+
+    // Read the closing block's time from the action that finalized the poll.
+    const finalizeIndex = poll && poll.poll_status !== 'open' && poll.finalized_action_index
+        ? String(poll.finalized_action_index)
+        : null;
+    const closeTimeKey = finalizeIndex && typeof messaging.getActionByIndex === 'function'
+        ? `${chainId}:${finalizeIndex}`
+        : null;
+    useEffect(() => {
+        if (!closeTimeKey) return undefined;
+        let cancelled = false;
+        Promise.resolve()
+            .then(() => messaging.getActionByIndex({ chainId, actionIndex: finalizeIndex }))
+            .then((response) => {
+                const action = extractPoll(response);
+                return samePollIndex(action?.poll_ref, pollIndex) ? blockTimestampMs(action.timestamp) : null;
+            })
+            .catch(() => null)
+            .then((ms) => { if (!cancelled) setCloseTime({ key: closeTimeKey, ms }); });
+        return () => { cancelled = true; };
+    }, [chainId, closeTimeKey, finalizeIndex, messaging, pollIndex]);
 
     useEffect(() => {
         let cancelled = false;
@@ -736,6 +759,16 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
     }, [pollClosedUnderCast]);
     const showCast = stage === 'cast' && !pollClosedUnderCast;
 
+    // Return to the poll on Done when embedded, since the panel has no route
+    // to pop; go back when the poll page is its own route.
+    function finishVote() {
+        if (!embedded) { onBack(); return; }
+        setResult(null);
+        setFormError(null);
+        setEditingBallot(false);
+        setStage('view'); // i18n-ignore: internal stage identifier
+    }
+
     const header = (
         // i18n-ignore: internal stage identifiers control navigation
         <PageHeader
@@ -797,10 +830,10 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
         // pipeline resolves that case rather than throwing, so without this
         // branch the done screen below reports it as a completed action.
         if (result?.queued) {
-            return wrap(<ResultScreen state="signed-not-broadcast" onDone={onBack} unsaved={result.unsaved} />);
+            return wrap(<ResultScreen state="signed-not-broadcast" onDone={finishVote} unsaved={result.unsaved} />);
         }
         if (result?.psbtHex && !txid) {
-            return wrap(<ResultScreen state="unsigned" result={result} onBuildAnother={() => setStage('view')} onDone={onBack} />); // i18n-ignore: internal stage identifier
+            return wrap(<ResultScreen state="unsigned" result={result} onBuildAnother={() => setStage('view')} onDone={finishVote} />); // i18n-ignore: internal stage identifier
         }
         return wrap(
             <ListPage>
@@ -811,7 +844,7 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
                     <dt className={styles.detailsLabel}>{t('send.txid', undefined, 'Transaction ID')}</dt>
                     <dd className={styles.detailsValue}>{String(txid || t('governance.detail.notAvailable', undefined, 'n/a'))}</dd>
                 </dl>
-                <div className={styles.actions}><Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>{t('common.done')}</Button></div>
+                <div className={styles.actions}><Button variant="success" icon={<Icon.CheckIcon />} onClick={finishVote}>{t('common.done')}</Button></div>
             </ListPage>,
         );
     }
@@ -821,12 +854,25 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
     const awaitingFinal = pollReportsOpen && blocksRemaining !== null && blocksRemaining < 0;
     const optionText = (index) => `${index}: ${options[index] ?? ''}`;
     const blockSeconds = targetBlockSecondsForCoin(descriptor?.coin);
-    const timeLeft = blocksDurationText(blocksRemaining, blockSeconds);
-    // "Closed 2 days ago" from the blocks since the close, at the chain's
-    // target block time; plain "Voting closed" when the height is unknown.
-    const closedAgo = !isOpen && blocksRemaining !== null && blocksRemaining < 0
-        ? blocksDurationText(-blocksRemaining, blockSeconds)
-        : null;
+    // Count down at the chain's pace since the poll opened, not its target interval.
+    const timeLeft = blocksDurationText(blocksRemaining, recentBlockSeconds({
+        rows: [poll], height: currentHeight, now: Date.now(), fallback: blockSeconds,
+    }));
+    // Count "Closed 2 days ago" from the closing block's time, or an estimate until
+    // it is known; keep "Voting closed" when the height is unknown.
+    let closedAgo = null;
+    if (!isOpen && blocksRemaining !== null && blocksRemaining < 0) {
+        const now = Date.now();
+        const closedMs = (closeTimeKey && closeTime?.key === closeTimeKey ? closeTime.ms : null) ?? estimatePastBlockMs({
+            block: poll.effective_close_block || endBlock,
+            height: currentHeight,
+            blockSeconds,
+            now,
+            knownBlock: poll.block_index,
+            knownTimestamp: poll.timestamp,
+        });
+        closedAgo = closedMs === null ? null : secondsDurationText(Math.max(0, now - closedMs) / 1000);
+    }
     let whenText = closedAgo ? t('screen.pollDetail.closedAgo', { time: closedAgo }, 'Closed {time} ago') : t('governance.detail.votingClosed');
     if (isOpen && blocksRemaining === 0) whenText = t('governance.detail.finalBlock');
     else if (isOpen && timeLeft) whenText = t('governance.detail.closesIn', { time: timeLeft });
@@ -856,23 +902,20 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
     const winnerKnown = poll.winning_option !== null && poll.winning_option !== undefined && poll.winning_option !== '';
 
     // Voters: the frozen count once finalized, else the distinct addresses
-    // behind the accepted ballots in the poll's own read, but only when that
+    // behind the standing ballots in the poll's own read, but only when that
     // read is complete; a full page may have left voters out.
     const finalVoters = poll.total_voters !== null && poll.total_voters !== undefined && poll.total_voters !== ''
         ? Number(poll.total_voters)
         : null;
     const completeVotes = Array.isArray(pollVotes) && !pollVotesFailed && pollVotes.length < POLL_VOTE_LIMIT
-        ? pollVotes.filter(isAcceptedVote)
+        ? currentBallotRows(pollVotes)
         : null;
     const liveVoters = completeVotes ? new Set(completeVotes.map((row) => String(row?.source ?? ''))).size : null;
     const { voters: voterCount, ballotsListed } = headerVoterCount({ finalVoters, liveVoters, tally });
     const votersText = voterCount === null ? null
         : t(voterCount === 1 ? 'governance.detail.voter' : 'governance.detail.voters', { count: formatWithThousands(String(voterCount)) });
-    // Votes: the accepted ballots in that same complete read. One ballot is
-    // one VOTE action, which an approval or split ballot lists as a row per
-    // choice, so rows are counted once per action; a later ballot from the
-    // same address is a vote of its own (only the latest counts at the
-    // close, which the voter count already reflects).
+    // Count one vote per standing ballot (a re-vote replaces the earlier one),
+    // once per action since a multi-choice ballot lists a row per choice.
     const voteCount = completeVotes && ballotsListed
         ? new Set(completeVotes.map((row, n) => String(row?.action_index ?? row?.tx_hash ?? `row-${n}`))).size
         : null;
@@ -1477,7 +1520,7 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
             {recentVotes.length ? (
                 <OutcomeActivity
                     rows={recentVotes.map((row, n) => {
-                        const invalid = !isAcceptedVote(row);
+                        const invalid = !isAcceptedBallot(row);
                         // A thumb for a Yes or No vote, else the choice's
                         // letter on its colour, as the bet market's Activity.
                         // A missing choice reads as unknown, never as choice 0.

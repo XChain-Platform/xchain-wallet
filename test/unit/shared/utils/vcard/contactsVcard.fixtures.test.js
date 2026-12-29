@@ -260,24 +260,31 @@ describe('vCard parser complexity bounds', () => {
         );
     }, 20_000);
 
+    const full = card('FN:Property Runner', ...Array(498).fill('X-UNKNOWN:value'));
+    const propertyRuns = {
+        small: { input: full.repeat(250), count: 250, minimum: Number.POSITIVE_INFINITY },
+        large: { input: full.repeat(1_000), count: 1_000, minimum: Number.POSITIVE_INFINITY },
+    };
+    const sampleProperties = (run, attempts) => {
+        for (let attempt = 0; attempt < attempts; attempt += 1) {
+            const started = process.cpuUsage();
+            const result = contactsFromVcard(run.input);
+            const elapsed = process.cpuUsage(started);
+            expect(result.candidates).toHaveLength(run.count);
+            run.minimum = Math.min(run.minimum, elapsed.user + elapsed.system);
+        }
+    };
+
+    it('warms and samples 250 and 1,000 cards of 500 properties', () => {
+        expect(contactsFromVcard(propertyRuns.small.input).candidates).toHaveLength(250);
+        expect(contactsFromVcard(propertyRuns.large.input).candidates).toHaveLength(1_000);
+        sampleProperties(propertyRuns.small, 3);
+        sampleProperties(propertyRuns.large, 3);
+    }, 20_000);
+
     it('scales from 250 to 1,000 cards of 500 properties', () => {
-        const full = card('FN:Property Runner', ...Array(498).fill('X-UNKNOWN:value'));
-        const minimumCpuUsage = (input) => {
-            const results = [contactsFromVcard(input)];
-            let minimum = Number.POSITIVE_INFINITY;
-            for (let attempt = 0; attempt < 7; attempt += 1) {
-                const started = process.cpuUsage();
-                const result = contactsFromVcard(input);
-                const elapsed = process.cpuUsage(started);
-                results.push(result);
-                minimum = Math.min(minimum, elapsed.user + elapsed.system);
-            }
-            return { minimum, results };
-        };
-        const small = minimumCpuUsage(full.repeat(250));
-        const large = minimumCpuUsage(full.repeat(1_000));
-        for (const result of small.results) expect(result.candidates).toHaveLength(250);
-        for (const result of large.results) expect(result.candidates).toHaveLength(1_000);
-        expect(large.minimum / Math.max(small.minimum, 1)).toBeLessThan(10);
+        sampleProperties(propertyRuns.small, 4);
+        sampleProperties(propertyRuns.large, 4);
+        expect(propertyRuns.large.minimum / Math.max(propertyRuns.small.minimum, 1)).toBeLessThan(10);
     }, 20_000);
 });

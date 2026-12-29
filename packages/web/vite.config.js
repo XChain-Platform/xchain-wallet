@@ -22,8 +22,9 @@
 // piece of intentional cross-shell reuse; a later refactor extracts
 // host wiring to a lower-level package once a third shell appears.
 
+import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { resolve as resolvePath } from 'node:path';
+import { dirname, resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import { colorMixFallback } from './cssFallbacks.js';
@@ -120,6 +121,17 @@ const initialBundleSizePlugin = {
 // verbatim into the app bundle, and a component catalog has no place there.
 const STYLE_GUIDE_PASS = process.env.XCHAIN_WEB_STYLE_GUIDE_PASS === '1';
 
+// Run the style-guide pass in its own Node process, so it never shares a heap with the wallet pass.
+export function styleGuidePassCommand(outDir) {
+    const viteBin = resolvePath(dirname(createRequire(import.meta.url).resolve('vite/package.json')), 'bin', 'vite.js');
+    const webRoot = fileURLToPath(new URL('.', import.meta.url)).replace(/[\\/]$/, '');
+    return {
+        command: process.execPath,
+        args: [viteBin, 'build', webRoot, '--config', fileURLToPath(import.meta.url), '--outDir', outDir],
+        options: { cwd: webRoot, env: { ...process.env, XCHAIN_WEB_STYLE_GUIDE_PASS: '1' }, stdio: 'inherit' },
+    };
+}
+
 let mainOutDir = null;
 const styleGuideBuildPlugin = {
     name: 'xchain-style-guide-build',
@@ -127,16 +139,10 @@ const styleGuideBuildPlugin = {
     configResolved(config) { mainOutDir = resolvePath(config.root, config.build.outDir); },
     async closeBundle() {
         if (STYLE_GUIDE_PASS || isStoreBuildProfile(BUILD_PROFILE)) return;
-        const { build } = await import('vite');
-        process.env.XCHAIN_WEB_STYLE_GUIDE_PASS = '1';
-        try {
-            await build({
-                configFile: fileURLToPath(import.meta.url),
-                root: fileURLToPath(new URL('.', import.meta.url)),
-                build: { outDir: mainOutDir },
-            });
-        } finally {
-            delete process.env.XCHAIN_WEB_STYLE_GUIDE_PASS;
+        const { command, args, options } = styleGuidePassCommand(mainOutDir);
+        const run = spawnSync(command, args, options);
+        if (run.status !== 0) {
+            throw new Error(`style-guide build failed: ${run.error ? run.error.message : `exit ${run.status ?? run.signal}`}`);
         }
     },
 };
@@ -227,6 +233,10 @@ const replBrowserShim = fileURLToPath(
 const zlibBrowserShim = fileURLToPath(
     new URL('../core/src/shims/zlib-browser.js', import.meta.url),
 );
+// Supply the Ed25519 createPublicKey and verify that crypto-browserify lacks.
+const cryptoBrowserShim = fileURLToPath(
+    new URL('../core/src/shims/crypto-browser.js', import.meta.url),
+);
 
 // Vite-plugin-node-polyfills rewrites Buffer/process/global
 // references inside transformed CJS to bare
@@ -272,6 +282,17 @@ const polyfillShimResolver = {
             return replBrowserShim;
         }
         return null;
+    },
+};
+
+// Resolve core's bitcoinjs-lib import from this shell's declared copy, since packages/core does not declare it.
+const coreSrcDir = fileURLToPath(new URL('../core/src/', import.meta.url));
+const coreBitcoinjsResolver = {
+    name: 'xchain-core-bitcoinjs-resolver',
+    enforce: 'pre',
+    resolveId(source, importer, options) {
+        if (source !== 'bitcoinjs-lib' || !importer || !importer.startsWith(coreSrcDir)) return null;
+        return this.resolve(source, fileURLToPath(import.meta.url), { ...options, skipSelf: true });
     },
 };
 
@@ -421,11 +442,13 @@ export default defineConfig({
     // large multi-send runner imports, and hostBridge loads that runner at
     // start-up. Served raw their named exports are missing and the session
     // read fails into the Wallet Unavailable screen.
+    // Pre-bundle the envelope decoder's three deep entries too, so its named imports resolve.
+    // decoder/describe.js is the dev mock's: it describes a mock action with the SDK's own words.
     // The real-SDK venue also pre-bundles the pre-flight amount validators that
     // hostBridge loads by path; off the flag that load fails and reports pass through.
     optimizeDeps: process.env.VITE_XCHAIN_REAL_SDK === '1'
-        ? { include: ['xchain-sdk', 'xchain-sdk/src/wallet.js', 'xchain-sdk/src/carrier/bind_action_carrier.js', 'xchain-sdk/src/carrier/bind_reveal_inputs.js', 'xchain-sdk/src/preflight/numeric.js', 'xchain-sdk/src/preflight/checks/amount_format.js'] }
-        : { include: ['xchain-sdk/src/wallet.js', 'xchain-sdk/src/carrier/bind_action_carrier.js', 'xchain-sdk/src/carrier/bind_reveal_inputs.js'], exclude: ['xchain-sdk'] },
+        ? { include: ['xchain-sdk', 'xchain-sdk/src/wallet.js', 'xchain-sdk/src/carrier/bind_action_carrier.js', 'xchain-sdk/src/carrier/bind_reveal_inputs.js', 'xchain-sdk/src/protocol/formats.js', 'xchain-sdk/src/decoder/parse.js', 'xchain-sdk/src/decoder/describe.js', 'xchain-sdk/src/cosigner/envelope.js', 'xchain-sdk/src/preflight/numeric.js', 'xchain-sdk/src/preflight/checks/amount_format.js'] }
+        : { include: ['xchain-sdk/src/wallet.js', 'xchain-sdk/src/carrier/bind_action_carrier.js', 'xchain-sdk/src/carrier/bind_reveal_inputs.js', 'xchain-sdk/src/protocol/formats.js', 'xchain-sdk/src/decoder/parse.js', 'xchain-sdk/src/decoder/describe.js', 'xchain-sdk/src/cosigner/envelope.js'], exclude: ['xchain-sdk'] },
     // Old-but-capable WebViews (below the soft floor in
     // src/platform/webviewFloor.js) drop any declaration that uses
     // `color-mix()`; this appends an `@supports not (...)` copy of each
@@ -514,6 +537,7 @@ export default defineConfig({
     plugins: [
         deterministicCssModuleOrderPlugin(),
         polyfillShimResolver,
+        coreBitcoinjsResolver,
         i18nNamespacePlugin,
         initialBundleSizePlugin,
         react(),
@@ -522,6 +546,7 @@ export default defineConfig({
             include: ['buffer', 'process', 'crypto', 'events', 'stream', 'util'],
             globals: { Buffer: true, process: true, global: true },
             protocolImports: true,
+            overrides: { crypto: cryptoBrowserShim },
         }),
         styleGuidePlugin,
         styleGuideBuildPlugin,

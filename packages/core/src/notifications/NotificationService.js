@@ -56,6 +56,7 @@ import { composeRequestAlert } from './requestAlert.js';
 import { wantsPayDueAlert } from './payDueAlert.js';
 import { watchRequestFrom } from '../watch/buildWatchRequest.js';
 import { invalidateAddressHistory } from '../shared/utils/addressHistoryStore.js';
+import { isWireAmount, outputPays, readSendOutputs, upperTicker } from '../shared/utils/sendWire.js';
 
 const DEDUP_TTL_MS = 30_000;
 const DEDUP_CAP = 200;
@@ -65,30 +66,18 @@ const DEDUP_CAP = 200;
 const ANNOUNCED_TTL_MS = 60 * 60_000;
 const ANNOUNCED_CAP = 500;
 const SUB_WARN_THRESHOLD = 20; // explorer caps a connection at 25 subscriptions
-// An unreachable socket endpoint gets a few spaced attempts per chain, then
-// stays quiet until the chain leaves the active set or the service restarts.
-const WS_CONNECT_MAX_ATTEMPTS = 3;
+// Keep retrying a refused chain, since the explorer caps sockets per IP and a
+// slot frees when another session closes. Warn once, at this attempt.
+const WS_CONNECT_WARN_ATTEMPTS = 3;
 const WS_CONNECT_RETRY_BASE_MS = 1_000;
-const WS_CONNECT_RETRY_MAX_MS = 2_000;
+const WS_CONNECT_RETRY_MAX_MS = 60_000;
+// Trims up to a quarter off the slow retries so sessions do not redial in step.
+const WS_CONNECT_RETRY_JITTER = 0.25;
 // Returned by _connectChain when a newer sync superseded the one that asked.
 const SYNC_SUPERSEDED = Symbol('sync-superseded');
 
 /** Fund movement kinds that must not double up per transaction. */
 const TX_DEDUP_KINDS = new Set(['incoming-pending', 'incoming-receipt', 'tx-confirmed']);
-
-// Mirrors the SDK SEND layouts. Exact tuple pairing matters for v1-v3: an
-// amount from one output must never be shown beside another output's asset.
-const SEND_LAYOUTS = {
-    0: { count: 6, outputs: [{ tick: 2, amount: 3, destination: 4 }] },
-    1: { count: 8, outputs: [{ tick: 2, amount: 3, destination: 4 }, { tick: 2, amount: 5, destination: 6 }] },
-    2: { count: 9, outputs: [{ tick: 2, amount: 3, destination: 4 }, { tick: 5, amount: 6, destination: 7 }] },
-    3: { count: 10, outputs: [{ tick: 2, amount: 3, destination: 4 }, { tick: 6, amount: 7, destination: 8 }] },
-};
-
-function isPositiveWireAmount(value) {
-    const text = String(value ?? '');
-    return /^\d+(?:\.\d+)?$/.test(text) && /[1-9]/.test(text);
-}
 
 /**
  * Amount and asset labels carried by a valid SEND frame. When `address` is
@@ -101,26 +90,20 @@ function isPositiveWireAmount(value) {
 function transferLabels(data, address = null) {
     const raw = data && typeof data.data === 'string' ? data.data : null;
     if (raw) {
-        const parts = raw.normalize('NFC').split('|');
-        if (String(parts[0] || '').trim().toUpperCase() === 'SEND') {
-            const layout = SEND_LAYOUTS[Number(String(parts[1] || '').trim())];
-            if (layout && parts.length === layout.count) {
-                const labels = [];
-                for (const output of layout.outputs) {
-                    const amount = parts[output.amount];
-                    const tick = String(parts[output.tick] || '').trim().toUpperCase();
-                    const destination = String(parts[output.destination] || '');
-                    if (!isPositiveWireAmount(amount) || !tick) return [];
-                    if (address === null || destination === address) labels.push(`${amount} ${tick}`);
-                }
-                return labels;
-            }
+        const segments = raw.split('|');
+        const outputs = readSendOutputs(segments);
+        if (outputs) {
+            return outputs
+                .filter((output) => address === null || outputPays(output, [address]))
+                .map((output) => `${output.amount} ${output.tick}`);
         }
+        // An unreadable SEND names nothing: a loose amount could belong to another output.
+        if (segments[0].trim().toUpperCase() === 'SEND') return [];
     }
 
     const amount = data?.amount ?? data?.AMOUNT ?? data?.quantity ?? data?.QUANTITY;
-    const tick = String(data?.tick ?? data?.TICK ?? data?.asset ?? '').trim().toUpperCase();
-    return isPositiveWireAmount(amount) && tick ? [`${amount} ${tick}`] : [];
+    const tick = upperTicker(data?.tick ?? data?.TICK ?? data?.asset).trim();
+    return isWireAmount(amount) && tick ? [`${amount} ${tick}`] : [];
 }
 
 function transferText(data, address = null) {
@@ -233,7 +216,11 @@ export class NotificationService {
         this._subs = new Map();
         /** @type {Map<string, import('../sdk/SDKRegistry.js').XChainSDKLike>} chainId -> connected sdk */
         this._conns = new Map();
-        /** @type {Map<string, { sdk: any, attempts: number, retryAt: number, timer: any, logged: boolean }>} chainId -> failed connect state */
+        /** @type {Map<string, () => void>} chainId -> detach its lost-socket listener */
+        this._lostWatches = new Map();
+        /** @type {Map<string, { sdk: any, retired: boolean, done: Promise<any> }>} chainId -> connect in flight, shared by overlapping syncs */
+        this._connecting = new Map();
+        /** @type {Map<string, { sdk: any, attempts: number, retryAt: number, timer: any, logged: boolean, lost: boolean }>} chainId -> failed connect state */
         this._connectFailures = new Map();
         /** @type {Map<string, number>} dedup key -> expiry ms */
         this._recent = new Map();
@@ -282,10 +269,8 @@ export class NotificationService {
             try { unsub(); } catch (e) { this._log.warn('NotificationService: unsubscribe failed', e); }
         }
         this._subs.clear();
-        for (const sdk of this._conns.values()) {
-            try { if (sdk.disconnectWs) sdk.disconnectWs(); } catch (e) { this._log.warn('NotificationService: disconnect failed', e); }
-        }
-        this._conns.clear();
+        for (const chainId of Array.from(this._conns.keys())) this._closeConnection(chainId);
+        for (const chainId of Array.from(this._connecting.keys())) this._retireConnecting(chainId);
         this._clearConnectFailures();
         this._recent.clear();
         this._announced.clear();
@@ -396,7 +381,7 @@ export class NotificationService {
         const desiredChains = new Set(Array.from(desired.values()).map((a) => a.chainId));
 
         // A network switch retires a chain's pending retry with its socket;
-        // returning to that network starts a fresh bounded attempt set.
+        // returning to that network starts a fresh attempt set.
         for (const [chainId, state] of Array.from(this._connectFailures.entries())) {
             if (desiredChains.has(chainId)) continue;
             this._retireConnectFailure(state);
@@ -413,9 +398,18 @@ export class NotificationService {
             }
         }
 
-        // Add new subscriptions, connecting each chain's SDK once.
+        // Close retired chains before dialing, so a network switch never holds
+        // both networks' sockets against the explorer's per-IP cap.
+        for (const chainId of Array.from(this._conns.keys())) {
+            if (!desiredChains.has(chainId)) this._closeConnection(chainId);
+        }
+        for (const chainId of Array.from(this._connecting.keys())) {
+            if (!desiredChains.has(chainId)) this._retireConnecting(chainId);
+        }
+
+        // Add new subscriptions, connecting each chain's SDK once. Check the
+        // socket first, because a lost chain keeps its subscriptions.
         for (const [key, a] of desired.entries()) {
-            if (this._subs.has(key)) continue;
             let sdk = this._conns.get(a.chainId);
             if (!sdk) {
                 const connected = await this._connectChain(a.chainId, generation);
@@ -423,6 +417,7 @@ export class NotificationService {
                 if (!connected) continue;
                 sdk = connected;
             }
+            if (this._subs.has(key)) continue;
             const perChain = Array.from(this._subs.values()).filter((s) => s.chainId === a.chainId).length;
             if (perChain >= SUB_WARN_THRESHOLD) {
                 this._log.warn(`NotificationService: ${perChain + 1} subscriptions on ${a.chainId}, nearing the explorer 25-sub cap`);
@@ -437,11 +432,8 @@ export class NotificationService {
 
         // Disconnect chains that no longer have any subscription.
         const stillUsed = new Set(Array.from(this._subs.values()).map((s) => s.chainId));
-        for (const [chainId, sdk] of Array.from(this._conns.entries())) {
-            if (!stillUsed.has(chainId)) {
-                try { if (sdk.disconnectWs) sdk.disconnectWs(); } catch (e) { this._log.warn('NotificationService: disconnect failed', e); }
-                this._conns.delete(chainId);
-            }
+        for (const chainId of Array.from(this._conns.keys())) {
+            if (!stillUsed.has(chainId)) this._closeConnection(chainId);
         }
     }
 
@@ -454,90 +446,179 @@ export class NotificationService {
      * @param {Set<string>} desiredChains
      */
     _dropSwappedConnections(desiredChains) {
-        // A chain whose old endpoint never connected is retrying (or has given
-        // up) on the old instance; a new instance gets a fresh attempt set.
-        for (const [chainId, state] of Array.from(this._connectFailures.entries())) {
-            if (!desiredChains.has(chainId) || !state.sdk) continue;
+        const swapped = (chainId, sdk) => {
+            if (!desiredChains.has(chainId) || !sdk) return false;
             let current = null;
-            try { current = this._getSdkForChain(chainId); } catch { continue; }
-            if (!current || current === state.sdk) continue;
+            try { current = this._getSdkForChain(chainId); } catch { return false; }
+            return Boolean(current) && current !== sdk;
+        };
+        // Give a chain still retrying on its old instance a fresh attempt set.
+        for (const [chainId, state] of Array.from(this._connectFailures.entries())) {
+            if (!swapped(chainId, state.sdk)) continue;
+            this._dropSubscriptions(chainId);
             this._retireConnectFailure(state);
             this._connectFailures.delete(chainId);
         }
+        for (const [chainId, attempt] of Array.from(this._connecting.entries())) {
+            if (swapped(chainId, attempt.sdk)) this._retireConnecting(chainId);
+        }
         for (const [chainId, sdk] of Array.from(this._conns.entries())) {
-            if (!desiredChains.has(chainId)) continue;
-            let current = null;
-            try { current = this._getSdkForChain(chainId); } catch { continue; }
-            if (!current || current === sdk) continue;
-            for (const [key, entry] of Array.from(this._subs.entries())) {
-                if (entry.chainId !== chainId) continue;
-                try { entry.unsub(); } catch (e) { this._log.warn('NotificationService: unsubscribe failed', e); }
-                this._subs.delete(key);
-            }
-            try { if (sdk.disconnectWs) sdk.disconnectWs(); } catch (e) { this._log.warn('NotificationService: disconnect failed', e); }
-            this._conns.delete(chainId);
+            if (!swapped(chainId, sdk)) continue;
+            this._dropSubscriptions(chainId);
+            this._closeConnection(chainId);
         }
     }
 
-    /**
-     * Open one chain socket under a bounded retry policy: a failed connect is
-     * retried after 1s, then 2s, and after the third failure the chain logs
-     * one warning and is skipped. A newer sync landing while the connect is
-     * in flight closes the socket and yields SYNC_SUPERSEDED.
-     */
-    async _connectChain(chainId, generation) {
-        const state = this._connectFailures.get(chainId);
-        if (state && (state.attempts >= WS_CONNECT_MAX_ATTEMPTS || this._now() < state.retryAt)) return null;
-        if (state?.timer) clearTimeout(state.timer);
+    _dropSubscriptions(chainId) {
+        for (const [key, entry] of Array.from(this._subs.entries())) {
+            if (entry.chainId !== chainId) continue;
+            try { entry.unsub(); } catch (e) { this._log.warn('NotificationService: unsubscribe failed', e); }
+            this._subs.delete(key);
+        }
+    }
 
+    _disconnect(sdk) {
+        try { if (sdk?.disconnectWs) sdk.disconnectWs(); } catch (e) { this._log.warn('NotificationService: disconnect failed', e); }
+    }
+
+    _closeConnection(chainId) {
+        const sdk = this._conns.get(chainId);
+        this._conns.delete(chainId);
+        this._lostWatches.get(chainId)?.();
+        this._lostWatches.delete(chainId);
+        this._disconnect(sdk);
+    }
+
+    /** Abandon a connect still in flight; a late success is closed on arrival. */
+    _retireConnecting(chainId) {
+        const attempt = this._connecting.get(chainId);
+        if (!attempt) return;
+        attempt.retired = true;
+        this._connecting.delete(chainId);
+        this._disconnect(attempt.sdk);
+    }
+
+    /** Resolve a chain's connected SDK (null until its retry), sharing any connect in flight,
+     *  since a second connectWs() resolves at once with no socket behind it. */
+    async _connectChain(chainId, generation) {
+        let attempt = this._connecting.get(chainId);
+        if (!attempt) {
+            const state = this._connectFailures.get(chainId);
+            if (state && this._now() < state.retryAt) return null;
+            attempt = this._dialChain(chainId, state);
+            if (!attempt) return null;
+        }
+        const sdk = await attempt.done;
+        if (!this._started || generation !== this._syncGeneration) return SYNC_SUPERSEDED;
+        return sdk;
+    }
+
+    /** Start one connect and settle its outcome into _conns or _connectFailures. */
+    _dialChain(chainId, state) {
+        if (state?.timer) clearTimeout(state.timer);
         let sdk = state?.sdk;
         try {
             sdk = sdk || this._getSdkForChain(chainId);
-            if (typeof sdk?.connectWs !== 'function' || typeof sdk?.onAddress !== 'function') {
-                if (!state?.logged) this._log.warn(`NotificationService: WebSocket unavailable for ${chainId}; notifications skipped`);
-                this._connectFailures.set(chainId, {
-                    sdk, attempts: WS_CONNECT_MAX_ATTEMPTS, retryAt: Infinity, timer: null, logged: true,
-                });
-                return null;
-            }
-            await sdk.connectWs();
-            if (!this._started || generation !== this._syncGeneration) {
-                try { if (sdk.disconnectWs) sdk.disconnectWs(); } catch { /* best-effort */ }
-                return SYNC_SUPERSEDED;
-            }
-            this._connectFailures.delete(chainId);
-            this._conns.set(chainId, sdk);
-            return sdk;
         } catch (e) {
-            const attempts = (state?.attempts || 0) + 1;
-            const next = { sdk, attempts, retryAt: Infinity, timer: null, logged: state?.logged || false };
-            if (attempts < WS_CONNECT_MAX_ATTEMPTS) {
-                const delay = Math.min(WS_CONNECT_RETRY_BASE_MS * (2 ** (attempts - 1)), WS_CONNECT_RETRY_MAX_MS);
-                next.retryAt = this._now() + delay;
-                next.timer = setTimeout(() => {
-                    next.timer = null;
-                    next.retryAt = this._now();
-                    if (this._started) {
-                        this.refresh().catch((err) => this._log.error('NotificationService: retry refresh failed', err));
-                    }
-                }, delay);
-                if (typeof next.timer?.unref === 'function') next.timer.unref();
-            } else if (!next.logged) {
-                this._log.warn(
-                    `NotificationService: WebSocket unavailable for ${chainId} after ${attempts} attempts; notifications skipped`,
-                    e,
-                );
-                next.logged = true;
-            }
-            this._connectFailures.set(chainId, next);
+            this._scheduleReconnect(chainId, null, e);
             return null;
         }
+        if (typeof sdk?.connectWs !== 'function' || typeof sdk?.onAddress !== 'function') {
+            this._log.warn(`NotificationService: WebSocket unavailable for ${chainId}; notifications skipped`);
+            this._connectFailures.set(chainId, {
+                sdk, attempts: 0, retryAt: Infinity, timer: null, logged: true, lost: false,
+            });
+            return null;
+        }
+        const attempt = { sdk, retired: false, done: null };
+        this._connecting.set(chainId, attempt);
+        attempt.done = this._settleConnect(chainId, attempt);
+        return attempt;
+    }
+
+    async _settleConnect(chainId, attempt) {
+        const { sdk } = attempt;
+        try {
+            await sdk.connectWs();
+        } catch (e) {
+            if (attempt.retired) return null;
+            this._connecting.delete(chainId);
+            this._scheduleReconnect(chainId, sdk, e);
+            return null;
+        }
+        if (attempt.retired) {
+            // Leave the socket alone when a newer connect already owns this instance.
+            const reused = this._conns.get(chainId) === sdk || this._connecting.get(chainId)?.sdk === sdk;
+            if (!reused) this._disconnect(sdk);
+            return null;
+        }
+        const lost = this._connectFailures.get(chainId)?.lost;
+        this._connecting.delete(chainId);
+        this._connectFailures.delete(chainId);
+        this._conns.set(chainId, sdk);
+        this._watchForLoss(chainId, sdk);
+        if (lost) this._replaySubscriptions(chainId, sdk);
+        return sdk;
+    }
+
+    /** Queue the next attempt for a refused or lost chain: 1s, 2s, 4s, up to a minute. */
+    _scheduleReconnect(chainId, sdk, error, lost = false) {
+        const state = this._connectFailures.get(chainId);
+        const attempts = (state?.attempts || 0) + 1;
+        const next = {
+            sdk, attempts, retryAt: Infinity, timer: null, logged: state?.logged || false, lost: lost || state?.lost || false,
+        };
+        let delay = Math.min(WS_CONNECT_RETRY_BASE_MS * (2 ** (attempts - 1)), WS_CONNECT_RETRY_MAX_MS);
+        if (attempts >= WS_CONNECT_WARN_ATTEMPTS) delay -= delay * WS_CONNECT_RETRY_JITTER * Math.random();
+        next.retryAt = this._now() + delay;
+        next.timer = setTimeout(() => {
+            next.timer = null;
+            next.retryAt = this._now();
+            if (this._started) {
+                this.refresh().catch((err) => this._log.error('NotificationService: retry refresh failed', err));
+            }
+        }, delay);
+        if (typeof next.timer?.unref === 'function') next.timer.unref();
+        if (attempts >= WS_CONNECT_WARN_ATTEMPTS && !next.logged) {
+            this._log.warn(
+                `NotificationService: WebSocket unavailable for ${chainId} after ${attempts} attempts; notifications skipped`,
+                error,
+            );
+            next.logged = true;
+        }
+        this._connectFailures.set(chainId, next);
+    }
+
+    /** Redial a live socket the SDK gave up on after its own reconnect failed. */
+    _watchForLoss(chainId, sdk) {
+        const ws = sdk.ws;
+        if (typeof ws?.on !== 'function' || typeof ws?.off !== 'function') return;
+        const onLost = () => {
+            if (this._conns.get(chainId) !== sdk) return;
+            this._closeConnection(chainId);
+            this._scheduleReconnect(chainId, sdk, null, true);
+        };
+        ws.on('connection_lost', onLost);
+        this._lostWatches.set(chainId, () => ws.off('connection_lost', onLost));
+    }
+
+    /** Resend a lost chain's subscriptions with catch-up, or drop them to be remade. */
+    _replaySubscriptions(chainId, sdk) {
+        try {
+            if (typeof sdk.ws?.resubscribe === 'function') {
+                sdk.ws.resubscribe();
+                return;
+            }
+        } catch (e) {
+            this._log.warn('NotificationService: resubscribe failed', e);
+        }
+        this._dropSubscriptions(chainId);
     }
 
     /** Cancel a failed chain's retry timer and close its half-open socket. */
     _retireConnectFailure(state) {
         if (state.timer) clearTimeout(state.timer);
-        try { if (state.sdk?.disconnectWs) state.sdk.disconnectWs(); } catch (e) { this._log.warn('NotificationService: disconnect failed', e); }
+        this._disconnect(state.sdk);
     }
 
     _clearConnectFailures() {

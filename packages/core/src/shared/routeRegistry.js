@@ -237,6 +237,7 @@ export const ROUTE_NAV_GROUPS = Object.freeze(Object.fromEntries(
 ));
 
 const ROUTE_NAV_SECTION_OVERRIDES = {
+    broadcast: 'send',
     'my-tokens': 'my-tokens',
     'manage-token': 'my-tokens',
     'governance-polls': 'governance-polls',

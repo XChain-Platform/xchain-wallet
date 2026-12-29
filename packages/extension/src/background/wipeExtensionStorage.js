@@ -136,7 +136,7 @@ async function localKeyNames(local) {
  * Erase every extension-owned store the wallet writes.
  *
  * `chrome.storage.session` is cleared WHOLESALE on purpose: it holds the
- * master key, the cached password, pending confirm-action requests and the
+ * master key, derived signing keys, pending confirm-action requests and the
  * connected-tab set, and nothing in it should outlive a wipe. The local
  * store is cleared by key instead, because it is shared with whatever
  * Chrome and other wallet-unrelated preferences put there.

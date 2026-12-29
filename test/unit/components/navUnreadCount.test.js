@@ -8,8 +8,8 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
-// The bell's red count is the one unread count in the app shell: the
-// sidebar nav and the bottom tab bar never show an unread badge or dot.
+// Keep the bell's count as the shell's unread count: the side menu adds only the
+// Messaging row's count pill, and the bottom tab bar shows none.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -20,8 +20,6 @@ const read = (name) => readFileSync(join(components, name), 'utf8');
 
 describe('unread counts in the app shell', () => {
     it.each([
-        'LeftNav.jsx',
-        'LeftNav.module.css',
         'BottomTabBar.jsx',
         'BottomTabBar.module.css',
     ])('%s carries no unread badge or dot', (name) => {
@@ -29,6 +27,22 @@ describe('unread counts in the app shell', () => {
         expect(src).not.toMatch(/unread/i);
         expect(src).not.toMatch(/badge/i);
         expect(src).not.toMatch(/\.dot\b|styles\.dot\b/);
+    });
+
+    it.each(['LeftNav.jsx', 'LeftNav.module.css'])('%s carries no badge or dot', (name) => {
+        const src = read(name);
+        expect(src).not.toMatch(/badge/i);
+        expect(src).not.toMatch(/\.dot\b|styles\.dot\b/);
+    });
+
+    it('limits the side menu unread count to the Messaging row pill', () => {
+        const src = read('LeftNav.jsx');
+        const calls = src.match(/walletMenuUnread\(/g) || [];
+        expect(calls).toHaveLength(1);
+        expect(src).toMatch(/item\.id === 'messaging' \? walletMenuUnread\(item\.label, messagingUnread\)/);
+        const css = read('LeftNav.module.css');
+        const unreadClasses = new Set(css.match(/\.unread[A-Za-z]*/g));
+        expect([...unreadClasses].sort()).toEqual(['.unreadPill', '.unreadPillRail']);
     });
 
     it('keeps the red count on the bell', () => {

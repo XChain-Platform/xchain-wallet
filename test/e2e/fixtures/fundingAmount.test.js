@@ -7,6 +7,9 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
     fundingAmountForCoin,
+    fundingAmountForNativeFeeQuote,
+    NATIVE_FEE_FUNDING_HEADROOM,
+    NATIVE_FEE_NETWORK_ALLOWANCE_SATS,
     RBTC_FUNDING_BUDGET,
     resetFundingBudget,
 } from './fundingAmount.js';
@@ -42,4 +45,31 @@ describe('fundingAmountForCoin', () => {
                 .toThrow('funding amount must be a positive finite number');
         },
     );
+});
+
+describe('fundingAmountForNativeFeeQuote', () => {
+    it('covers the reported ISSUE fee, network fee, and headroom where the old fixed funding is short', () => {
+        const quote = { valid: true, requiredFeeSats: 204_582 };
+        const reportedNetworkFeeSats = 1_206;
+        const oldFixedFundingSats = 20_000;
+        const otherFixedFundingSats = 100_000;
+
+        expect(oldFixedFundingSats)
+            .toBeLessThan(quote.requiredFeeSats + reportedNetworkFeeSats);
+        expect(otherFixedFundingSats)
+            .toBeLessThan(quote.requiredFeeSats + reportedNetworkFeeSats);
+
+        const sizedSats = Math.round(fundingAmountForNativeFeeQuote(quote) * 1e8);
+        const expected = Math.ceil(
+            (quote.requiredFeeSats + NATIVE_FEE_NETWORK_ALLOWANCE_SATS)
+            * (1 + NATIVE_FEE_FUNDING_HEADROOM),
+        );
+        expect(sizedSats).toBe(expected);
+        expect(sizedSats).toBeGreaterThan(quote.requiredFeeSats + reportedNetworkFeeSats);
+    });
+
+    it('refuses a valid response that did not quote a native protocol fee', () => {
+        expect(() => fundingAmountForNativeFeeQuote({ valid: true, requiredFeeSats: null }))
+            .toThrow('native protocol fee was not quoted');
+    });
 });

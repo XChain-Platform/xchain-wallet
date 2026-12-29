@@ -1,6 +1,5 @@
 // Copyright © 2025–2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { addEnglish } from '../../store.js';
 const messages = {
     'multisig.create.accountPathDepthMismatch': '账户路径与账户公钥的深度不同。',
     'multisig.create.accountPathChildMismatch': '账户路径与账户公钥的子索引不同。',
@@ -97,5 +96,4 @@ const messages = {
     'multisig.send.toHelp': '足够数量的共同签名人签名后，币将发送到此地址。',
     'multisig.send.amountHelp': '接收方从多重签名地址获得的币数量。',
 };
-addEnglish(messages);
 export default messages;

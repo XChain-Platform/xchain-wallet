@@ -13,7 +13,7 @@
 
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const state = vi.hoisted(() => ({
     shell: 'web',
@@ -140,7 +140,7 @@ beforeEach(() => {
     state.sourceId = 'seed-address';
     state.messaging = {
         getSettings: vi.fn(async () => ({ preflightPrivacy: 'report' })),
-        getAutopayExposure: vi.fn(async () => ({ total: 0 })),
+        getAutopayExposure: vi.fn(async () => ({ 'bitcoin-regtest': '5000000' })),
         getTokenInfo: vi.fn(async () => ({ divisibility: 1 })),
         getWalletBalances: vi.fn(async () => ({})),
         getSignerStatus: vi.fn(async () => ({ status: 'unlocked' })),
@@ -206,6 +206,17 @@ describe('CreateOrderForm auto-pay notice', () => {
         fireEvent.click(toggle);
         expect(toggle).toBeChecked();
         expect(document.querySelector('[data-autopay-exposure-note]')).toBe(card);
+    });
+
+    it.each([
+        ['another network', { 'litecoin-regtest': '5000000' }],
+        ['no network', {}],
+    ])('shows no exposure note for %s', async (_label, exposure) => {
+        const getAutopayExposure = vi.fn(async () => exposure);
+        state.messaging.getAutopayExposure = getAutopayExposure;
+        await renderWithNativeGive();
+        await waitFor(() => expect(getAutopayExposure).toHaveBeenCalledWith({ walletId: 'wallet-1' }));
+        expect(document.querySelector('[data-autopay-exposure-note]')).toBeNull();
     });
 
     it('carries no notice outside the web wallet, which keeps a background watcher', async () => {

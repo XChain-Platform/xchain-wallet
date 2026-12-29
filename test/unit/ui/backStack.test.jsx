@@ -13,7 +13,7 @@
 
 import React, { useState } from 'react';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { render, cleanup, fireEvent, screen, act } from '@testing-library/react';
+import { render, cleanup, fireEvent, screen, act, waitFor } from '@testing-library/react';
 import { PageHeader } from '../../../packages/core/src/ui/PageHeader.jsx';
 import {
     isBareSentinel,
@@ -30,8 +30,11 @@ let nativeBack;
 let capacitorApp;
 /** A system Back press: pop one history entry and let popstate land. */
 async function pressBack() {
+    const popped = new Promise((resolve) => {
+        window.addEventListener('popstate', resolve, { once: true });
+    });
     window.history.back();
-    await settle();
+    await popped;
 }
 
 function swipeBackFromIOS() {
@@ -222,9 +225,9 @@ describe('back stack', () => {
     it('re-arms after a Back press when the screen can still go back', async () => {
         const onBack = vi.fn();
         render(<PageHeader title="Settings" onBack={onBack} />);
-        await settle();
+        await waitFor(() => expect(armed()).toBe(true));
         await pressBack();
-        expect(armed()).toBe(true);
+        await waitFor(() => expect(armed()).toBe(true));
         await pressBack();
         expect(onBack).toHaveBeenCalledTimes(2);
     });
@@ -320,7 +323,7 @@ describe('back stack', () => {
         await pressBack();
         expect(onBack).not.toHaveBeenCalled();
         // Still armed: the next press is also ours, not an exit.
-        expect(armed()).toBe(true);
+        await waitFor(() => expect(armed()).toBe(true));
     });
 
     it('runs the most recently registered handler', async () => {

@@ -74,10 +74,23 @@ export function tickerForCoin(coin) {
     return COIN_CONFIG[key]?.ticker || key.toUpperCase();
 }
 
-/** Native ticker from descriptor metadata, falling back to the bundled coin config. */
+/** Display label from descriptor metadata, falling back to the native identity ticker. */
 export function tickerForDescriptor(descriptor) {
     const configured = String(descriptor?.nativeTicker || '').trim();
     return configured || tickerForCoin(descriptor?.coin);
+}
+
+/** Canonical native-asset identity for balance, action, and payment comparisons. */
+export function nativeTickKey(descriptor) {
+    if (!descriptor?.coin) return null;
+    const ticker = tickerForCoin(descriptor.coin).trim().toUpperCase();
+    return ticker || null;
+}
+
+/** Whether a tick names the descriptor's native asset rather than a display override. */
+export function isNativeTick(tick, descriptor) {
+    const nativeTick = nativeTickKey(descriptor);
+    return Boolean(nativeTick && String(tick || '').trim().toUpperCase() === nativeTick);
 }
 
 /** Native amount precision from descriptor metadata or the bundled coin config. */

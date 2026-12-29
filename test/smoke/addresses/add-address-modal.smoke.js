@@ -118,7 +118,10 @@ assert.ok(/noAddresses \?[\s\S]*?actionLabel=(?:\{t\('receive\.generateAnAddress
 assert.ok(readFileSync(join(sharedRoutes, '..', '..', 'i18n', 'locales', 'en', 'receive.js'), 'utf8')
     .includes("'receive.generateAnAddress': 'Generate an Address'"),
     'the generate CTA reads Generate an Address');
-assert.ok(/<AddAddressModal[\s\S]*?onGenerated=\{\(\) => setReloadKey/.test(receive),
-    'Receive opens Add addresses and reloads its chain list on generate');
+assert.ok(/function handleAddressesGenerated|const handleAddressesGenerated/.test(receive)
+    && /if \(chainId\) selectReceiveChain\(chainId\)/.test(receive)
+    && /setReloadKey\(\(k\) => k \+ 1\)/.test(receive)
+    && /<AddAddressModal[\s\S]*?onGenerated=\{handleAddressesGenerated\}/.test(receive),
+    'Receive switches to a generated receive chain and reloads its address list');
 
 console.log('add-address-modal smoke OK');

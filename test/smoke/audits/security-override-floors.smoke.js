@@ -78,7 +78,13 @@ const ADVISORY_FLOORS = {
     // CVE-2026-71848 (languageDetector quadratic blowup), -71849 (proxy helper
     // forwards Connection-scoped response headers), -71850 (memo() retains SSR
     // output across requests). All three patched in one release.
-    hono: { floor: '4.12.34', advisories: ['GHSA-54fx-42gc-7vw4', 'GHSA-79qm-7rj5-m7r9', 'GHSA-f23p-vx2j-j53r'] },
+    // GHSA-fchq-xxfc-3c5m (unchecked Host header in the AWS Lambda adapters) is
+    // patched in 4.13.26, the highest of these.
+    hono: { floor: '4.13.26', advisories: ['GHSA-fchq-xxfc-3c5m', 'GHSA-54fx-42gc-7vw4', 'GHSA-79qm-7rj5-m7r9', 'GHSA-f23p-vx2j-j53r'] },
+    // GHSA-rfgr-cjwv-66j6: quadratic time in range parsing, patched separately
+    // on each major line.
+    'semver@6': { floor: '6.3.2', advisories: ['GHSA-rfgr-cjwv-66j6'] },
+    'semver@7': { floor: '7.8.6', advisories: ['GHSA-rfgr-cjwv-66j6'] },
     // GHSA-7p8r-x3mc-p8w7 plus the four published 2026-09-02: host confusion
     // between fast-uri and the WHATWG parser, and SSRF through skipped IDN
     // canonicalization.
@@ -145,6 +151,11 @@ function resolvedVersions(lockText) {
 
 const lockText = read('pnpm-lock.yaml');
 const overrides = parseTopLevelMap(read('pnpm-workspace.yaml'), 'overrides');
+// Workspace links select this repository's package, not an admitted registry
+// version. pnpm-config-parity guards those links separately; only versioned
+// overrides can establish or outrun a security floor.
+const versionedOverrides = Object.entries(overrides)
+    .filter(([, spec]) => !String(spec).startsWith('workspace:'));
 const installed = resolvedVersions(lockText);
 
 assert.ok(Object.keys(installed).length > 100,
@@ -200,14 +211,14 @@ for (const [key, { floor, advisories }] of Object.entries(ADVISORY_FLOORS)) {
 // a package is pinned, an installed tree that sits below the pin means the
 // lockfile is stale.
 
-const descendantScopes = Object.entries(overrides)
+const descendantScopes = versionedOverrides
     .filter(([key]) => key.includes('>'))
     .map(([key, spec]) => {
         const [name] = splitKey(key);
         return { name, major: lowestAdmitted(spec).split('.')[0] };
     });
 
-for (const [key, spec] of Object.entries(overrides)) {
+for (const [key, spec] of versionedOverrides) {
     const pinned = lowestAdmitted(spec);
     const [name, major] = splitKey(key);
     const effectiveMajor = major ?? (key.includes('>') ? pinned.split('.')[0] : null);
@@ -225,4 +236,4 @@ for (const [key, spec] of Object.entries(overrides)) {
 }
 
 console.log(`security-override-floors smoke: ok (${Object.keys(ADVISORY_FLOORS).length} advisory floors, `
-    + `${Object.keys(overrides).length} pins checked against the lockfile)`);
+    + `${versionedOverrides.length} versioned pins checked against the lockfile)`);

@@ -361,7 +361,7 @@ describe('SignApproval signPsbt intent', () => {
         }));
     });
 
-    it('makes a dry-run failure overridable when input zero has no address', async () => {
+    it('keeps a non-permanent dry-run failure overridable when input zero has no address', async () => {
         messaging.parsePsbt.mockResolvedValue({
             decomposed: {
                 inputs: [{ address: null, value: 150000 }],
@@ -373,10 +373,10 @@ describe('SignApproval signPsbt intent', () => {
         messaging.preflight.mockResolvedValue({
             verdict: 'fail',
             findings: [{
-                code: 'BALANCE_INSUFFICIENT',
+                code: 'DRYRUN_INVALID',
                 severity: 'error',
                 overridable: false,
-                message: 'The action would exceed the available balance.',
+                message: 'The network reports this will fail.',
                 data: { status: 'invalid: insufficient funds' },
             }],
             unverified: [],
@@ -393,7 +393,7 @@ describe('SignApproval signPsbt intent', () => {
             />,
         );
 
-        const acknowledgment = await screen.findByTestId('ack-BALANCE_INSUFFICIENT');
+        const acknowledgment = await screen.findByTestId('ack-DRYRUN_INVALID');
         fireEvent.click(acknowledgment);
         fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret' } });
         await waitFor(() => {
@@ -404,6 +404,46 @@ describe('SignApproval signPsbt intent', () => {
             actionString: 'MINT|1|JDOG|1',
             mode: 'report',
         });
+    });
+
+    it('keeps a permanent dry-run failure non-overridable when input zero has no address', async () => {
+        messaging.parsePsbt.mockResolvedValue({
+            decomposed: {
+                inputs: [{ address: null, value: 150000 }],
+                outputs: [{ address: 'bcrt1qrecipientrecipient', value: 149500 }],
+            },
+            action: { actionString: 'ISSUE|1|TOOLONGTICK', action: 'ISSUE', version: 1 },
+            actionDecodeReason: null,
+        });
+        messaging.preflight.mockResolvedValue({
+            verdict: 'fail',
+            findings: [{
+                code: 'DRYRUN_INVALID',
+                severity: 'error',
+                overridable: false,
+                message: 'The network reports this will fail: invalid: TICK (length).',
+                data: { status: 'invalid: TICK (length)', permanent: true },
+            }],
+            unverified: [],
+        });
+        render(
+            <SignApproval
+                id="permanent-dryrun-failure"
+                kind="signPsbt"
+                payload={{
+                    chainId: 'bitcoin-regtest',
+                    payload: { psbtHex: 'deadbeefcafe' },
+                }}
+                onReject={() => {}}
+            />,
+        );
+
+        await screen.findByText('The checks found a problem with this action.');
+        expect(screen.queryByTestId('ack-DRYRUN_INVALID')).toBeNull();
+        expect(screen.queryByRole('checkbox', { name: 'Sign anyway' })).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: /Approve/i }));
+        expect(await screen.findByTestId('confirm-blocked')).toHaveAttribute('data-reason', 'fails');
+        expect(messaging.resolveApproval).not.toHaveBeenCalled();
     });
 
     it('resolves with the wallet that owns every requested signing path', async () => {
@@ -513,6 +553,25 @@ describe('SignApproval signPsbt intent', () => {
         const facts = await screen.findByTestId('confirm-facts');
         expect(facts).toHaveTextContent('Pays to unidentified script 4');
         expect(facts).not.toHaveTextContent('unidentified script 1');
+    });
+
+    it('labels a decoder-confirmed bare 1-of-3 carrier as XChain data', async () => {
+        const script = `5121${`02${'11'.repeat(32)}`}21${`03${'22'.repeat(32)}`}21${`02${'33'.repeat(32)}`}53ae`;
+        messaging.parsePsbt.mockResolvedValue({
+            ...DEFAULT_PARSED_PSBT,
+            action: { ...DEFAULT_PARSED_PSBT.action, carrier: 'MULTISIGN' },
+            decomposed: {
+                ...DEFAULT_PARSED_PSBT.decomposed,
+                outputs: [{ address: null, value: 800, scriptPubKeyHex: script }],
+            },
+        });
+        render(<SignApproval id="multisign-data-output" kind="signPsbt" payload={{
+            chainId: 'bitcoin-regtest', payload: { psbtHex: 'deadbeefcafe' },
+        }} onReject={() => {}} />);
+
+        const facts = await screen.findByTestId('confirm-facts');
+        expect(facts).toHaveTextContent('XChain data output');
+        expect(facts).not.toHaveTextContent('unidentified script');
     });
 });
 

@@ -68,6 +68,34 @@ export function isSettleTimeUnverified(u) {
     return typeof u?.check === 'string' && SETTLE_TIME_UNVERIFIED_CHECKS.includes(u.check);
 }
 
+// Name the declared checks the indexer's dry-run judges itself, answered by its full approval.
+export const DRYRUN_JUDGED_UNVERIFIED_CHECKS = Object.freeze([
+    'VOTE_STATE',             // misc.js, every ballot: the dry-run runs the ballot handler; weight is set at close
+    'VOTE_CREATE_STATE',      // every poll: token, creator balance, end block, rules and deposit
+    'VOTE_DELEGATION_STATE',  // every delegation: token, sleep state and the self rule
+    'STAKE_STATE',            // every STAKE: target contract, key, balance and guard
+    'UNSTAKE_STATE',          // every UNSTAKE: active stake, its owner and the amount
+    'DELEGATE_STATE',         // every DELEGATE: backing stake, key collisions and revoke target
+    'COLLECT_STATE',          // every COLLECT: active stake, unclaimed rewards and the pool's balance
+    'DEPOSIT_STATE',          // every DEPOSIT: active contract, token, balance and both guards
+    'WITHDRAW_STATE',         // every WITHDRAW: contract owner, contract balance and both guards
+    'FILE_STATE',             // every FILE: gate token owner and escrow; a part's bytes get no verdict
+    'ADDRESS_STATE',          // every ADDRESS: controller contract and any live bind
+    'SLEEP_STATE',            // every SLEEP: token owner, sleep lock and escrow
+    'ORDER_REFERENCE',        // trading.js, an ORDER cancel or edit: order exists, is owned and is open
+    'SWAP_REFERENCE',         // trading.js, a SWAP cancel or edit: swap exists, is owned and is open
+]);
+
+/**
+ * Whether an unverified entry is one the indexer's dry-run judges itself.
+ *
+ * @param {any} u
+ * @returns {boolean}
+ */
+export function isDryRunJudgedUnverified(u) {
+    return typeof u?.check === 'string' && DRYRUN_JUDGED_UNVERIFIED_CHECKS.includes(u.check);
+}
+
 /**
  * Whether a finding is the indexer's own valid verdict on this action.
  *
@@ -136,8 +164,28 @@ export function preflightCheckState(report) {
     if (approvals.some(networkApprovalIsPartial)) return S.PARTIAL;
     if (findings.some((f) => f?.code === DRYRUN_SUBCOMMAND_UNJUDGED)) return S.PARTIAL;
     if (report.restricted) return S.PARTIAL;
-    if (Array.isArray(report.unverified) && report.unverified.length > 0) {
-        return report.unverified.every(isSettleTimeUnverified) ? S.SETTLE_CHECKS : S.PARTIAL;
+    const open = uncoveredUnverified(report);
+    if (open.length > 0) {
+        return open.every(isSettleTimeUnverified) ? S.SETTLE_CHECKS : S.PARTIAL;
     }
     return S.PASS;
+}
+
+/**
+ * The unverified entries a report still leaves open: every entry, less the ones the
+ * indexer's dry-run judged itself when it approved all of the action without restriction.
+ *
+ * @param {any} report
+ * @returns {Array<any>}
+ */
+export function uncoveredUnverified(report) {
+    const unverified = Array.isArray(report?.unverified) ? report.unverified : [];
+    const findings = Array.isArray(report?.findings) ? report.findings : [];
+    const approvals = findings.filter(isNetworkApprovalFinding);
+    const fullApproval = approvals.length > 0
+        && report.verdict === 'pass'
+        && !report.restricted
+        && !approvals.some(networkApprovalIsPartial)
+        && !findings.some((f) => f?.code === DRYRUN_UNAVAILABLE || f?.code === DRYRUN_SUBCOMMAND_UNJUDGED);
+    return fullApproval ? unverified.filter((u) => !isDryRunJudgedUnverified(u)) : unverified;
 }

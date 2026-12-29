@@ -8,7 +8,13 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
-import { planCpfpChild } from './cpfpPlan.js';
+import { dustFloorForOutput, planCpfpChild } from './cpfpPlan.js';
+import {
+    estimateSigopAdjustedVsize,
+    resigningSlackWeight,
+    sigopAdjustedVsize,
+    sigopCost,
+} from './txVsize.js';
 
 export class RbfPlanError extends Error {
     constructor(message) {
@@ -18,7 +24,6 @@ export class RbfPlanError extends Error {
 }
 
 const RBF_SEQUENCE_LIMIT = 0xfffffffe;
-const DEFAULT_INCREMENT_SATS = 1000n;
 
 function sats(value, label) {
     if (typeof value === 'bigint' && value >= 0n) return value;
@@ -67,7 +72,7 @@ function txShape(value, label) {
         address: typeof output?.address === 'string' && output.address ? output.address : null,
         value: sats(output?.value, `${label}.outputs[${index}].value`),
         scriptType: String(output?.scriptType || '').toLowerCase(),
-        scriptPubKey: String(output?.scriptPubKeyHex || '').toLowerCase(),
+        scriptPubKey: String(output?.scriptPubKeyHex || output?.scriptPubKey || '').toLowerCase(),
     }));
     return { inputs, outputs };
 }
@@ -83,14 +88,21 @@ function sameOutpoints(left, right) {
     ));
 }
 
-function replacementFee({ originalFee, feeRate, transactionBytes }) {
-    const bytes = Number(transactionBytes);
+function replacementFee({ originalFee, feeRate, transactionBytes, transaction, prevouts, descendantFee = 0n }) {
+    let bytes = Number(transactionBytes);
+    if (transaction) {
+        // Size for the longest signatures the replacement can carry, not the ones the original drew.
+        const weight = transaction.weight() + resigningSlackWeight(transaction);
+        const cost = sigopCost(transaction, prevouts);
+        bytes = Math.max(
+            sigopAdjustedVsize(transaction, prevouts),
+            estimateSigopAdjustedVsize({ weight, sigopCost: cost }),
+        );
+    } else if (Number.isSafeInteger(bytes) && bytes > 0) {
+        bytes = estimateSigopAdjustedVsize({ weight: bytes * 4, sigopCost: 0 });
+    }
     const byteIncrement = Number.isSafeInteger(bytes) && bytes > 0 ? BigInt(bytes) : 0n;
-    const proportional = originalFee / 4n;
-    const increment = proportional > DEFAULT_INCREMENT_SATS
-        ? (proportional > byteIncrement ? proportional : byteIncrement)
-        : (DEFAULT_INCREMENT_SATS > byteIncrement ? DEFAULT_INCREMENT_SATS : byteIncrement);
-    const minimum = originalFee + increment;
+    const minimum = originalFee + descendantFee + byteIncrement;
     if (feeRate === undefined || feeRate === null || feeRate === '') return minimum;
     const rate = typeof feeRate === 'number' ? feeRate : Number(String(feeRate).trim());
     if (!Number.isFinite(rate) || rate <= 0) {
@@ -104,9 +116,6 @@ function replacementFee({ originalFee, feeRate, transactionBytes }) {
         throw new RbfPlanError('planRbfReplacement: feeRate produces an inexact satoshi amount');
     }
     const rateFee = BigInt(roundedRateFee);
-    if (rateFee <= originalFee) {
-        throw new RbfPlanError('planRbfReplacement: feeRate does not increase the original transaction fee');
-    }
     return rateFee > minimum ? rateFee : minimum;
 }
 
@@ -129,6 +138,11 @@ function wireAmount(value) {
  * @param {string[]} [opts.ownAddresses]
  * @param {string|number} [opts.feeRate]
  * @param {number} [opts.transactionBytes]
+ * @param {object} [opts.transaction]
+ * @param {Array<{script: Uint8Array, value: number}>} [opts.prevouts]
+ * @param {{ dustThreshold: number, supportsSegwit?: boolean }} [opts.network]
+ * @param {string|number} [opts.descendantFeeSats] fee of an unconfirmed child the replacement also evicts,
+ *   such as the reveal spending a commit; BIP-125 makes the replacement pay for it too
  * @returns {{ encoderOpts: object, originalFeeSats: string, replacementFeeSats: string, feeIncreaseSats: string }}
  */
 export function planRbfReplacement({
@@ -139,6 +153,10 @@ export function planRbfReplacement({
     ownAddresses = [sourceAddress],
     feeRate,
     transactionBytes,
+    transaction,
+    prevouts,
+    network,
+    descendantFeeSats = 0,
 } = {}) {
     if (!['speedup', 'cancel', 'restore'].includes(strategy)) {
         throw new RbfPlanError(`planRbfReplacement: unknown strategy "${String(strategy)}"`);
@@ -162,7 +180,17 @@ export function planRbfReplacement({
         throw new RbfPlanError('planRbfReplacement: conflict transaction has no readable positive fee');
     }
     const originalFee = inputTotal - outputTotal;
-    const fee = replacementFee({ originalFee, feeRate, transactionBytes });
+    const estimatedBytes = Number.isSafeInteger(Number(transactionBytes)) && Number(transactionBytes) > 0
+        ? Number(transactionBytes)
+        : 10 + (conflictTx.inputs.length * 148) + (conflictTx.outputs.length * 34);
+    const fee = replacementFee({
+        originalFee,
+        feeRate,
+        transactionBytes: estimatedBytes,
+        transaction,
+        prevouts,
+        descendantFee: sats(descendantFeeSats, 'descendantFeeSats'),
+    });
     if (fee >= inputTotal) {
         throw new RbfPlanError('planRbfReplacement: replacement fee consumes every input');
     }
@@ -172,12 +200,16 @@ export function planRbfReplacement({
     }));
     let customOutputs;
     let change = sourceAddress;
+    let changeIndex = null;
+    let fixedOutputs = [];
+    let replacementOutputs = [];
     if (strategy === 'cancel') {
         customOutputs = [{ address: sourceAddress, value: wireAmount(inputTotal - fee) }];
+        replacementOutputs = [{ address: sourceAddress, value: wireAmount(inputTotal - fee) }];
     } else {
         const owned = new Set(Array.isArray(ownAddresses) ? ownAddresses.filter(Boolean) : []);
         owned.add(sourceAddress);
-        let changeIndex = -1;
+        changeIndex = -1;
         for (let i = templateTx.outputs.length - 1; i >= 0; i -= 1) {
             if (owned.has(templateTx.outputs[i].address)) {
                 changeIndex = i;
@@ -188,17 +220,47 @@ export function planRbfReplacement({
         if (changeIndex < 0) {
             throw new RbfPlanError('planRbfReplacement: template has no wallet change output to fund the fee bump');
         }
-        customOutputs = templateTx.outputs.flatMap((output, index) => {
-            if (index === changeIndex) return [];
-            if (output.address) return [{ address: output.address, value: wireAmount(output.value) }];
-            if (output.value === 0n
-                && (output.scriptType === 'nulldata' || output.scriptPubKey.startsWith('6a'))) return [];
-            throw new RbfPlanError(`planRbfReplacement: template output ${index} cannot be reproduced safely`);
-        });
-        const fixedOutputs = sumValues(templateTx.outputs.filter((_output, index) => index !== changeIndex));
-        if (fixedOutputs + fee > inputTotal) {
+        customOutputs = templateTx.outputs.flatMap((output, index) => (
+            index !== changeIndex && output.address
+                ? [{ address: output.address, value: wireAmount(output.value) }]
+                : []
+        ));
+        const fixedTotal = sumValues(templateTx.outputs.filter((_output, index) => index !== changeIndex));
+        if (fixedTotal + fee > inputTotal
+            || (strategy === 'speedup' && fixedTotal + fee === inputTotal)) {
             throw new RbfPlanError('planRbfReplacement: change output cannot cover the replacement fee');
         }
+        const replacementChange = inputTotal - fixedTotal - fee;
+        if (network) {
+            let dustFloor;
+            try {
+                dustFloor = dustFloorForOutput(network, templateTx.outputs[changeIndex].scriptPubKey);
+            } catch (err) {
+                throw new RbfPlanError(`planRbfReplacement: ${err?.message || String(err)}`);
+            }
+            if (replacementChange < dustFloor) {
+                throw new RbfPlanError('planRbfReplacement: replacement change would be below the dust floor');
+            }
+        }
+        fixedOutputs = templateTx.outputs.flatMap((output, index) => (
+            index === changeIndex ? [] : [{
+                index,
+                address: output.address,
+                scriptType: output.scriptType,
+                scriptPubKey: output.scriptPubKey,
+                scriptPubKeyHex: output.scriptPubKey,
+                value: wireAmount(output.value),
+            }]
+        ));
+        replacementOutputs = templateTx.outputs.flatMap((output, index) => (
+            index === changeIndex && replacementChange === 0n ? [] : [{
+                address: output.address,
+                scriptType: output.scriptType,
+                scriptPubKey: output.scriptPubKey,
+                scriptPubKeyHex: output.scriptPubKey,
+                value: wireAmount(index === changeIndex ? replacementChange : output.value),
+            }]
+        ));
     }
 
     return {
@@ -214,6 +276,9 @@ export function planRbfReplacement({
         originalFeeSats: String(originalFee),
         replacementFeeSats: String(fee),
         feeIncreaseSats: String(fee - originalFee),
+        changeIndex,
+        fixedOutputs,
+        replacementOutputs,
     };
 }
 
@@ -240,16 +305,9 @@ export function signalsReplaceability(tx) {
  */
 export function planSpeedUp({
     conflict, parentTxid, sourceAddress, ownAddresses, feeRate, transactionBytes, childVbytes, network,
+    parentTransaction, parentPrevouts, fundingUtxos, ancestors, excludeOutpoints,
 } = {}) {
-    if (signalsReplaceability(conflict)) {
-        return {
-            method: 'rbf',
-            plan: planRbfReplacement({
-                strategy: 'speedup', conflict, sourceAddress, ownAddresses, feeRate, transactionBytes,
-            }),
-        };
-    }
-    return {
+    const cpfp = () => ({
         method: 'cpfp',
         plan: planCpfpChild({
             parentTxid,
@@ -257,9 +315,37 @@ export function planSpeedUp({
             sourceAddress,
             ownAddresses,
             feeRate,
+            parentTransaction,
+            parentPrevouts,
             parentVbytes: transactionBytes,
             childVbytes,
+            fundingUtxos,
             network,
+            ancestors,
+            excludeOutpoints,
         }),
-    };
+    });
+    if (signalsReplaceability(conflict)) {
+        try {
+            return {
+                method: 'rbf',
+                plan: planRbfReplacement({
+                    strategy: 'speedup', conflict, sourceAddress, ownAddresses, feeRate, transactionBytes,
+                    transaction: parentTransaction,
+                    prevouts: parentPrevouts,
+                    network,
+                }),
+            };
+        } catch (err) {
+            if (!(err instanceof RbfPlanError)) throw err;
+            // Name why replacement was refused, on the CPFP plan and on its refusal alike.
+            try {
+                return { ...cpfp(), rbfRefusal: err.message };
+            } catch (cpfpErr) {
+                if (cpfpErr && typeof cpfpErr === 'object') cpfpErr.rbfRefusal = err.message;
+                throw cpfpErr;
+            }
+        }
+    }
+    return cpfp();
 }

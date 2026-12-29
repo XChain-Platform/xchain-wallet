@@ -11,7 +11,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { renderHook, act, cleanup, waitFor } from '@testing-library/react';
 import {
-    useConfirmAction, ConfirmActionBusyError, UserRejectedError,
+    useConfirmAction, ConfirmActionBusyError, UserRejectedError, canApproveWithReport,
 } from '../../../packages/core/src/shared/hooks/useConfirmAction.js';
 import { isAutoLockHeld } from '../../../packages/core/src/shared/hooks/autoLockGuard.js';
 
@@ -81,6 +81,78 @@ describe('useConfirmAction', () => {
         expect(preflight).toHaveBeenCalledWith(expect.objectContaining({ actionString: COMPOSED.actionString }));
     });
 
+    it.each([
+        ['contract call', 'EXECUTE|0|6441|fund'],
+        ['batch containing a contract call', 'BATCH|0|MINT|0|TOKEN|1;EXECUTE|0|6441|fund'],
+    ])('keeps an overridable %s finding behind Sign anyway after composing', async (_kind, actionString) => {
+        const { result } = renderHook(() => useConfirmAction());
+        const compose = vi.fn(async () => ({ ...COMPOSED, actionString }));
+        const onApprove = vi.fn(async () => 'ok');
+        const finding = {
+            code: 'ATTESTATION_BITCOIN_ONLY', severity: 'error', overridable: true,
+            message: 'An EXECUTE call emitted ATTEST on litecoin-mainnet.',
+        };
+        const preflightBeforeCompose = preflightWith({
+            verdict: 'fail', findings: [finding], unverified: [], stateHeight: 9,
+        });
+        let pending;
+        await act(async () => {
+            pending = settle(result.current.confirm({
+                compose, onApprove, chainId: 'ltc',
+                preflightBeforeCompose, preflight: preflightWith(),
+            }));
+        });
+        await waitFor(() => expect(result.current.phase).toBe('ready'));
+        expect(result.current.report.findings).toEqual([finding]);
+        expect(compose).toHaveBeenCalledTimes(1);
+        expect(result.current.canApprove).toBe(false);
+        await act(async () => { result.current.acknowledge('ATTESTATION_BITCOIN_ONLY'); });
+        expect(result.current.canApprove).toBe(true);
+        await act(async () => { await result.current.approve({}); });
+        expect(onApprove).toHaveBeenCalledTimes(1);
+        expect((await pending).ok).toBe('ok');
+    });
+
+    it('still composes after the pre-compose preflight returns a warning', async () => {
+        const { result } = renderHook(() => useConfirmAction());
+        const compose = vi.fn(async () => COMPOSED);
+        const preflightBeforeCompose = preflightWith({
+            verdict: 'warn',
+            findings: [{ code: 'EXECUTE_STATE', severity: 'warning', message: 'Review this call.' }],
+            unverified: [],
+            stateHeight: 9,
+        });
+        const preflight = preflightWith({ verdict: 'warn', findings: [], unverified: [], stateHeight: 10 });
+        let pending;
+        await act(async () => {
+            pending = settle(result.current.confirm({
+                compose, onApprove: async () => 'ok', chainId: 'ltc',
+                preflightBeforeCompose, preflight,
+            }));
+        });
+        await waitFor(() => expect(result.current.phase).toBe('ready'));
+        expect(preflightBeforeCompose).toHaveBeenCalledTimes(1);
+        expect(compose).toHaveBeenCalledTimes(1);
+        expect(preflight).toHaveBeenCalledTimes(1);
+        await act(async () => { result.current.reject(); await pending; });
+    });
+
+    it('still composes when the pre-compose preflight cannot answer', async () => {
+        const { result } = renderHook(() => useConfirmAction());
+        const compose = vi.fn(async () => COMPOSED);
+        let pending;
+        await act(async () => {
+            pending = settle(result.current.confirm({
+                compose, onApprove: async () => 'ok', chainId: 'ltc',
+                preflightBeforeCompose: vi.fn(async () => { throw new Error('offline'); }), preflight: preflightWith(),
+            }));
+        });
+        await waitFor(() => expect(result.current.phase).toBe('ready'));
+        expect(compose).toHaveBeenCalledTimes(1);
+        expect(result.current.canApprove).toBe(true);
+        await act(async () => { result.current.reject(); await pending; });
+    });
+
     it('goes ready with a null report when no preflight backend is supplied', async () => {
         const { result } = renderHook(() => useConfirmAction());
         await act(async () => {
@@ -98,6 +170,45 @@ describe('useConfirmAction', () => {
         await waitFor(() => expect(result.current.phase).toBe('ready'));
         await act(async () => { await result.current.approve({ password: 'pw' }); });
         await expect(p).resolves.toEqual({ txid: 'T' });
+    });
+
+    it('reports an acknowledged network refusal to the approval callback', async () => {
+        const refusal = {
+            verdict: 'fail',
+            findings: [{
+                code: 'DRYRUN_INVALID',
+                severity: 'error',
+                overridable: true,
+                message: 'The network expects this action to fail.',
+            }],
+            unverified: [],
+        };
+        const onApprove = vi.fn(async () => ({ txid: 'T' }));
+        const { result } = renderHook(() => useConfirmAction());
+        let pending;
+        await act(async () => {
+            pending = result.current.confirm({
+                compose: async () => COMPOSED,
+                onApprove,
+                chainId: 'btc',
+                preflight: preflightWith(refusal),
+            });
+        });
+        await waitFor(() => expect(result.current.phase).toBe('ready'));
+        await act(async () => { result.current.acknowledge('DRYRUN_INVALID'); });
+        await act(async () => { await result.current.approve({ password: 'pw' }); });
+        await pending;
+
+        expect(onApprove).toHaveBeenCalledWith(
+            { password: 'pw' },
+            COMPOSED,
+            {
+                acknowledgedRefusals: [{
+                    code: 'DRYRUN_INVALID',
+                    message: 'The network expects this action to fail.',
+                }],
+            },
+        );
     });
 
     it('holds auto-lock until an approved signing request settles', async () => {
@@ -383,6 +494,43 @@ describe('useConfirmAction', () => {
         let p;
         await act(async () => { p = settle(result.current.confirm({ compose: async () => COMPOSED, onApprove: async () => 'x', chainId: 'btc', preflight: hardFail })); });
         await waitFor(() => expect(result.current.phase).toBe('ready'));
+        expect(result.current.canApprove).toBe(false);
+        await act(async () => { result.current.reject(); await p; });
+    });
+
+    it('applies signature policy by severity to the new finding codes', () => {
+        const reportWithFinding = (finding) => ({ verdict: finding.severity === 'error' ? 'fail' : 'pass', findings: [finding] });
+        for (const code of ['DRYRUN_NATIVE_FEE_OWED', 'DRYRUN_COIN_PAYMENTS_OWED']) {
+            expect(canApproveWithReport(reportWithFinding({ code, severity: 'info' }), new Set())).toBe(true);
+        }
+        for (const code of ['ATTESTATION_BITCOIN_ONLY', 'ATTESTATION_UNANSWERED']) {
+            expect(canApproveWithReport(reportWithFinding({ code, severity: 'warning' }), new Set())).toBe(true);
+        }
+        expect(canApproveWithReport(reportWithFinding({
+            code: 'EXECUTE_NATIVE_GAS_UNSAFE', severity: 'error', overridable: true,
+        }), new Set(['EXECUTE_NATIVE_GAS_UNSAFE']))).toBe(true);
+    });
+
+    it('cannot acknowledge away an invalid destination format', async () => {
+        const { result } = renderHook(() => useConfirmAction());
+        const hardFail = preflightWith({
+            verdict: 'fail',
+            findings: [{
+                code: 'DRYRUN_INVALID', severity: 'error', source: 'dryrun', overridable: false,
+                message: 'The network reports this will fail: invalid: DESTINATION (format).',
+                data: { status: 'invalid: DESTINATION (format)', permanent: true },
+            }],
+            unverified: [],
+        });
+        let p;
+        await act(async () => {
+            p = settle(result.current.confirm({
+                compose: async () => COMPOSED, onApprove: async () => 'x', chainId: 'btc', preflight: hardFail,
+            }));
+        });
+        await waitFor(() => expect(result.current.phase).toBe('ready'));
+        expect(result.current.canApprove).toBe(false);
+        await act(async () => { result.current.acknowledge('DRYRUN_INVALID'); });
         expect(result.current.canApprove).toBe(false);
         await act(async () => { result.current.reject(); await p; });
     });

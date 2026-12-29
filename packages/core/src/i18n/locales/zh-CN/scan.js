@@ -1,6 +1,5 @@
 // Copyright © 2025–2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { addEnglish } from '../../store.js';
 const messages = {
     'scan.scannerAlt': '扫描 QR 码',
     'scan.routing': '已扫描，正在跳转…',
@@ -18,5 +17,4 @@ const messages = {
     'scan.error.pairingCode': '这是钱包配对代码。请依次打开“设置”、“高级”、“使用另一部手机提供签名”，然后在那里扫描。',
     'scan.error.unknown': '此 QR 码包含钱包无法使用的文本。请扫描受支持的付款或交易代码，或改为粘贴到下方。',
 };
-addEnglish(messages);
 export default messages;

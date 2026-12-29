@@ -51,6 +51,23 @@ describe('action.quoteProtocolFee', () => {
         );
     });
 
+    it.each([
+        ['the answer the SDK carries', { quote: { supported: false, action: 'BATCH', deniedSubAction: 'EXECUTE', error: 'not here' } }],
+        ['no answer', {}],
+    ])('says a batched contract call cannot be priced when the SDK refuses to quote it, with %s', async (_name, details) => {
+        const quoteNativeFee = vi.fn(async () => {
+            throw Object.assign(new Error('gas need could not be determined'), {
+                name: 'SDKConfigError', code: 'BATCH_EXECUTE_GAS_UNKNOWN', details,
+            });
+        });
+        const response = await hostFor({ quoteNativeFee }).handle(request({
+            actionData: { action: 'BATCH', params: { VERSION: '0', COMMAND: 'EXECUTE|0|12|run' } },
+        }));
+        expect(response).toEqual({
+            ok: true, result: expect.objectContaining({ supported: false, action: 'BATCH', deniedSubAction: 'EXECUTE' }),
+        });
+    });
+
     it('keeps the display quote outside the Approve-time fresh scope', async () => {
         const explorer = {};
         const scopes = [];
@@ -75,6 +92,45 @@ describe('action.quoteProtocolFee', () => {
         });
 
         expect(scopes).toEqual([false, true]);
+    });
+
+    it('selects the chosen start-up amount on the Approve-time re-quote', async () => {
+        const quoteNativeFee = vi.fn(async () => ({
+            supported: true,
+            valid: true,
+            xchainFee: '1',
+            requiredFeeSats: 1000,
+            requiredFeeSatsExact: '1000',
+            requiredFeeNative: '0.00001000',
+            constructorFees: {
+                chosenLimit: {
+                    gasLimit: 100000,
+                    gasCost: 200000,
+                    xchain: '2',
+                    native: '0.00002000',
+                    nativeSatsExact: '2000',
+                },
+            },
+        }));
+
+        const response = await hostFor({ quoteNativeFee }).handle({
+            type: 'action.requoteNativeFee',
+            request: {
+                chainId: 'bitcoin-regtest',
+                source: 'bcrt1qsource',
+                actionString: `DEPLOY|0|${btoa('module.exports = { initialize() {} };')}|100000`,
+            },
+        });
+
+        expect(response).toEqual({
+            ok: true,
+            result: expect.objectContaining({
+                xchainFee: '2',
+                requiredFeeSats: 2000,
+                requiredFeeSatsExact: '2000',
+                constructorFeeSelected: true,
+            }),
+        });
     });
 
     it.each([

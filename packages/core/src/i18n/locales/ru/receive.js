@@ -43,6 +43,7 @@ const messages = {
     "receive.copyMultisignatureReceiveAddress": "Копировать адрес получения с мультиподписью",
     "receive.peopleWhoCanSignCosigners": "Люди, которые могут подписывать (соподписанты):",
     "receive.receivePayment": "Получить оплату",
+    "receive.unlinkedDevice": "Этот адрес создан до появления привязки аппаратных устройств, поэтому он не может подписывать в этом кошельке. Чтобы перевести эти средства, используйте кошелёк производителя устройства.",
 };
 
 export default messages;

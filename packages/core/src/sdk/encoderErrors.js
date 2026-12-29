@@ -39,6 +39,7 @@
 // written twice: Home re-renders it once a second off a shrinking count, so a
 // second copy of the wording here would drift from the one on screen. Only the
 // subject differs ("The transaction service").
+import { t } from '../i18n/index.js';
 import { rateLimitRetryAfterSeconds, rateLimitedMessage } from './explorerErrors.js';
 import { encoderFieldError } from './encoderFieldErrors.js';
 import { ENCODER_CATCH_ALL_REASON } from './encoderCatchAll.js';
@@ -57,7 +58,8 @@ const UNKNOWN_ENCODER_FAILURE = `This transaction could not be built. ${NOTHING_
 const TEMPORARY_ENCODER_FAILURE = 'The transaction service could not complete this request. Nothing was signed or sent, '
     + 'so nothing was spent. Try again in a moment.';
 const UNINFORMATIVE_RPC_REASON = /^(?:internal encoder error|(?:(?:future )?internal|unknown|unexplained) (?:error|failure|refusal))\.?$/i;
-const INTERNAL_RPC_FAILURE = /^internal (?:server )?error\b/i;
+// A coin list the encoder will not read from is a service failure too, also when only its text is left.
+const INTERNAL_RPC_FAILURE = /^(?:internal (?:server )?error\b|utxo-tracker\b.*\brefusing to (?:fetch|select) utxos)/is;
 
 
 /**
@@ -204,10 +206,11 @@ export function encoderErrorMessage(err, { coinTicker, requiredNative } = {}) {
         return `This address needs ${need}; add ${coin} to this address and try again.`;
     }
 
-    if (code === 'UTXO_TRACKER_STALE') {
-        return 'The service that tracks your spendable balance is still catching up; this delay is on our '
+    if (code === 'UTXO_TRACKER_STALE' || code === 'UTXO_TRACKER_NOT_READY') {
+        return t('encoder.trackerNotReady', undefined,
+            'The service that tracks your spendable balance is still catching up; this delay is on our '
             + 'side, not a problem with your wallet or your address; nothing was signed or sent, and nothing was spent. '
-            + 'Wait a moment and try again.';
+            + 'Wait a moment and try again.');
     }
 
     if (WALLET_BUG_CODES.has(code)) {

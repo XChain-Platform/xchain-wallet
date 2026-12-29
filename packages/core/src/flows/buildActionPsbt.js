@@ -32,7 +32,8 @@
 
 import { normalizeSource } from './sendToken.js';
 import { logConsole } from '../shared/utils/logConsole.js';
-import { applyNativeFeePreflight } from '../sdk/nativeFeePreflight.js';
+import { applyNativeFeePreflight, quoteContractActionInXchain } from '../sdk/nativeFeePreflight.js';
+import { contractActionKind } from './feeQuoteRetry.js';
 import { annotateEncoderFeeRequirement } from '../sdk/encoderErrors.js';
 import { applyOracleFeePreflight } from '../sdk/oracleFeePreflight.js';
 import { isChunkEncoding } from './nativeFeeLane.js';
@@ -41,6 +42,12 @@ import { chunkLaneOpener } from '../shared/utils/chunkLaneCopy.js';
 import { assertSafeActionText } from '../shared/utils/actionTextSafety.js';
 import { withDefaultFeePerKb } from './feeEstimate.js';
 import { assertActionDataAllowedOnChain } from '../registry/actions.js';
+import { Psbt, Transaction } from 'bitcoinjs-lib';
+import { assertRevealSpendsCommitLegs } from '../sdk/p2shRevealInputs.js';
+import { assertRevealPaysApprovedOutputs } from '../sdk/p2shRevealOutputs.js';
+import { watcherBundleFromParts } from './watcherPsbtBundle.js';
+import { exactNetworkFeeSats, sumExactSats } from './psbtNetworkFee.js';
+import { applyWalletPreflightPolicy } from './walletPreflightPolicy.js';
 
 /**
  * Thrown when a watcher-composed action needs a second, revealing transaction
@@ -141,6 +148,34 @@ export async function buildActionPsbt(opts) {
 
     const createResult = sdk.actions.createAction(opts.actionData);
 
+    // A watch-only export is signed somewhere else, so its last wallet screen
+    // still needs the same local findings as an in-wallet confirm page. Stay in
+    // local mode here: exporting must not override the user's pre-flight privacy
+    // setting by making a new network request behind a different UI path.
+    let preflightReport = null;
+    if (typeof sdk.preflight === 'function') {
+        try {
+            preflightReport = await sdk.preflight(createResult.actionString, {
+                source: source.address,
+                chain: opts.chainId,
+                preflight: 'local',
+            });
+        } catch { /* wallet-owned findings below still run */ }
+    }
+    preflightReport = await applyWalletPreflightPolicy({
+        sdk,
+        chainId: opts.chainId,
+        actionString: createResult.actionString,
+        report: preflightReport,
+        allowHeightRequest: false,
+    });
+
+    // A contract action paid in XCHAIN gets the same final-refusal check as the
+    // confirm page. Paid in coin, the fee pre-flight below asks the same question.
+    if (!requestedEncoderOpts.payFeeInNativeCoin && contractActionKind(opts.actionData)) {
+        await quoteContractActionInXchain({ sdk, actionData: opts.actionData, source: source.address });
+    }
+
     // Native-coin fee pre-flight: size the FEE_DESTINATION output and refuse a doomed
     // (unpriceable) native-fee tx. No-op unless encoderOpts.payFeeInNativeCoin is set.
     const preflight = await applyNativeFeePreflight({
@@ -196,31 +231,105 @@ export async function buildActionPsbt(opts) {
         message: `createTx ok action=${opts.actionData.action} encoding=${encoded.encoding}`,
     });
 
-    // This whole flow is the WATCHER / air-gapped lane - all three of its
-    // callers are encode-only (`action.psbt`, buildCoinpayPsbtRequest,
-    // buildGatedPublishPsbtRequest) - and it can only ever produce ONE
-    // transaction. A P2SH/P2WSH encoding needs two: the commit this built, which
-    // carries no action at all, and a REVEAL that spends its script output and is
-    // the transaction the indexer actually reads. Nothing outside
-    // `submitWithSigner` builds a reveal (it holds the only `spendP2sh` call site
-    // in the wallet), so the hex handed to the signer here cannot be completed.
-    //
-    // Broadcasting it anyway is not a no-op: the encoder folds the payload's
-    // value AND every custom output's value (the native protocol fee, a Mode B
-    // dispenser's oracle usage fee, an ADS donation) into the script output, so
-    // the commit spends real coin into a script only the missing reveal can open,
-    // and the action never happens. Measured 2026-07-31: a Mode B dispenser is 90
-    // action bytes, over the 80-byte OP_RETURN limit, so it takes this lane every
-    // time and its commit carried 0.05005464 LTC.
-    //
-    // Refusing before the user signs is the same verdict DeployContractForm
-    // already reaches for the chunked-deploy lane, in the one place every
-    // watcher-composed action passes through rather than in one form.
-    if (isChunkEncoding(encoded.encoding)) {
-        throw new WatcherChunkLaneError({
-            action: opts.actionData.action,
-            encoding: encoded.encoding,
+    if (isChunkEncoding(encoded.encoding)
+        || String(encoded.encoding).toUpperCase() === 'TAPROOT'
+        || typeof encoded.revealPsbt === 'string') {
+        const carrier = String(encoded.encoding).toUpperCase();
+        const commit = Psbt.fromHex(encoded.psbt);
+        const unsignedCommit = Transaction.fromBuffer(commit.data.globalMap.unsignedTx.toBuffer());
+        const commitTxHex = unsignedCommit.toBuffer().toString('hex');
+        const commitTxid = unsignedCommit.getId();
+        const deferredOutputs = Array.isArray(oraclePreflight.encoderOpts.customOutputs)
+            ? oraclePreflight.encoderOpts.customOutputs
+            : [];
+        let revealPsbtHex = encoded.revealPsbt || null;
+        if (!revealPsbtHex) {
+            if (typeof encoder.spendP2sh !== 'function') {
+                throw new WatcherChunkLaneError({
+                    action: opts.actionData.action,
+                    encoding: encoded.encoding,
+                });
+            }
+            const reveal = await encoder.spendP2sh({
+                pubkey: source.publicKey,
+                p2shHash: commitTxid,
+                p2shHex: commitTxHex,
+                data: createResult.actionString,
+                encoding: carrier,
+                rawData: encoderOpts.rawData,
+                compress: encoderOpts.compress,
+                change: encoderOpts.change,
+                fee: encoderOpts.fee,
+                feePerKb: encoderOpts.feePerKb,
+                rbf: encoderOpts.rbf,
+                ...(deferredOutputs.length ? { customOutputs: deferredOutputs } : {}),
+            });
+            revealPsbtHex = reveal.psbt;
+        }
+
+        const commitDecomposed = sdk.wallet.decomposePsbt(encoded.psbt);
+        const revealDecomposed = sdk.wallet.decomposePsbt(revealPsbtHex);
+        if (carrier !== 'TAPROOT') {
+            const phase1Outputs = commitDecomposed.outputs;
+            assertRevealSpendsCommitLegs({
+                decomposePsbt: (hex) => sdk.wallet.decomposePsbt(hex),
+                revealPsbtHex,
+                phase1Outputs,
+                phase1Txid: commitTxid,
+                phase1TxHex: commitTxHex,
+                chainId: opts.chainId,
+                encoding: carrier,
+            });
+            assertRevealPaysApprovedOutputs({
+                decomposePsbt: (hex) => sdk.wallet.decomposePsbt(hex),
+                revealPsbtHex,
+                deferredOutputs,
+                ownAddresses: [source.address, encoderOpts.change],
+                phase1Txid: commitTxid,
+                phase1TxHex: commitTxHex,
+                chainId: opts.chainId,
+                encoding: carrier,
+            });
+        }
+
+        const recovery = carrier === 'TAPROOT'
+            ? { envelope: encoded.envelope }
+            : { change: encoderOpts.change, rawData: encoderOpts.rawData ?? null, deferredOutputs };
+        const commitFeeSats = exactNetworkFeeSats(commitDecomposed);
+        const revealFeeSats = exactNetworkFeeSats(revealDecomposed);
+        const carrierOutputSats = sumExactSats((revealDecomposed.inputs || []).map((input) => input.value));
+        if (commitFeeSats === null || revealFeeSats === null || carrierOutputSats === null) {
+            throw new Error('Watcher bundle fee details are unavailable.');
+        }
+        const bundle = watcherBundleFromParts({
+            carrier,
+            chainId: opts.chainId,
+            commitPsbtHex: encoded.psbt,
+            commitTxid,
+            revealPsbtHex,
+            commitFeeSats,
+            revealFeeSats,
+            carrierOutputSats: carrierOutputSats.toString(),
+            carrierScripts: encoded.carrierScripts || [],
+            recovery,
         });
+        return {
+            psbtHex: encoded.psbt,
+            encoding: carrier,
+            actionString: createResult.actionString,
+            action: createResult.action,
+            version: createResult.version,
+            chainId: opts.chainId,
+            fromAddress: source.address,
+            nativeFeeQuote: preflight.quote,
+            preflightReport,
+            bundle,
+            commitPsbtHex: encoded.psbt,
+            commitTxid,
+            revealPsbtHex,
+            carrierScripts: encoded.carrierScripts || [],
+            recovery,
+        };
     }
 
     return {
@@ -232,5 +341,6 @@ export async function buildActionPsbt(opts) {
         chainId: opts.chainId,
         fromAddress: source.address,
         nativeFeeQuote: preflight.quote,
+        preflightReport,
     };
 }

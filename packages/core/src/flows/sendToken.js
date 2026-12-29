@@ -83,6 +83,9 @@ export function assertValidDestination(fnName, address, chainRegistry, chainId) 
  * @property {number} [fee]                           absolute sats
  * @property {number} [feePerKb]
  * @property {boolean} [rbf]
+ * @property {boolean} [payFeeInNativeCoin]
+ * @property {string | number} [approvedNativeFeeSats]
+ * @property {Awaited<ReturnType<typeof prepareGatedSend>>} [preparedGatedPlan] gated rewrite already shown and quoted by a trusted caller
  * @property {string} [change]                        explicit wallet-owned change address
  * @property {unknown[]} [utxos]                      hand-selected funding outputs
  * @property {import('../sdk/submitWithSigner.js').PrebuiltPsbt} [prebuiltPsbt] single-encode pipeline: sign this exact composed PSBT byte-identically (the one the ConfirmActionModal previewed + tamper-checked) instead of rebuilding.
@@ -132,9 +135,9 @@ export async function sendToken(opts) {
     // it at compose time and these bytes must not be rebuilt. Multi-leg sends
     // never reach it (assertNoGatedLegs refused any gated tick above).
     let actionData = { action: 'SEND', params };
-    let gatedPlan = null;
+    let gatedPlan = opts.preparedGatedPlan || null;
     if (!opts.prebuiltPsbt && !isMulti) {
-        gatedPlan = await prepareGatedSend({
+        gatedPlan = gatedPlan || await prepareGatedSend({
             sdkRegistry: opts.sdkRegistry,
             chainRegistry: opts.chainRegistry,
             vault: opts.vault,
@@ -202,6 +205,8 @@ export async function sendToken(opts) {
             ...(opts.fee !== undefined && { fee: opts.fee }),
             ...(opts.feePerKb !== undefined && { feePerKb: opts.feePerKb }),
             ...(opts.rbf !== undefined && { rbf: opts.rbf }),
+            ...(opts.payFeeInNativeCoin !== undefined && { payFeeInNativeCoin: opts.payFeeInNativeCoin }),
+            ...(opts.approvedNativeFeeSats !== undefined && { approvedNativeFeeSats: opts.approvedNativeFeeSats }),
         },
         prebuiltPsbt: opts.prebuiltPsbt,
         signingPaths: [source.derivationPath

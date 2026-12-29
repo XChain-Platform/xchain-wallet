@@ -83,6 +83,13 @@ const messages = {
     'coSigner.detail.recoveryKey': 'Chave de recuperação',
     'coSigner.detail.activeHint': 'Todas as solicitações aguardam sua aprovação aqui; as regras recusam tudo que estiver fora delas.',
     'coSigner.detail.offHint': 'Esta conta está desativada. Todas as solicitações são recusadas até você ativá-la.',
+    'coSigner.pause.title': 'As aprovações estão pausadas por enquanto',
+    'coSigner.pause.why': 'O limite móvel desta conta foi adicionado ou alterado, e a primeira janela completa de atividade ainda está sendo registrada. As aprovações voltam em {time}. Até lá, nenhuma solicitação pode ser aprovada, nem manualmente.',
+    'coSigner.pause.beforeSave': 'Ao salvar, as aprovações deste agente ficam pausadas por {time}, enquanto a primeira janela completa é registrada.',
+    'coSigner.pause.minutes': '{count, plural, one {# minuto} other {# minutos}}',
+    'coSigner.pause.hours': '{count, plural, one {# hora} other {# horas}}',
+    'coSigner.pause.days': '{count, plural, one {# dia} other {# dias}}',
+    'coSigner.pause.pair': '{first} {second}',
 };
 
 export default messages;

@@ -402,6 +402,18 @@ describe('Confirm Standard, every mapped kind', () => {
         expect(getByTestId('confirm-status').getAttribute('data-tone')).toBe('danger');
     });
 
+    it.each([
+        ['DRYRUN_NATIVE_FEE_OWED', 'protocol fee', 'Owes 2500 in protocol fees.'],
+        ['DRYRUN_COIN_PAYMENTS_OWED', 'coin payments', 'Owes 4 to the recipient.'],
+    ])('shows the %s disclosure on a batch review without gating approval', (code, words, detail) => {
+        const report = { ...PASS, findings: [...PASS.findings, { code, severity: 'info', source: 'dryrun', message: detail }] };
+        const { getByTestId } = render(<ConfirmActionModal {...props('batch', { report })} />);
+        expect(getByTestId('confirm-status')).toHaveTextContent(words);
+        expect(getByTestId('confirm-status')).toHaveTextContent(detail);
+        expect(getByTestId('confirm-status')).toHaveAttribute('data-state', 'owedOutputs');
+        expect(getByTestId('confirm-approve')).toBeEnabled();
+    });
+
     it('lists a Taproot envelope commit and reveal, each with its own fee', () => {
         const composed = {
             chainId: CHAIN, action: 'FILE', networkFeeSats: 3000, xchainFee: '0.5',
@@ -749,6 +761,46 @@ describe('Confirm Standard status notice and short warning', () => {
             expect(status.tone).toBe('danger');
             expect(status.title).toBe('Only partly checked');
         }
+    });
+
+    it('an approved ballot reads as checked, and its line stays off a list the approval covered', () => {
+        const ballot = { check: 'VOTE_STATE', reason: 'poll state, ballot validity, and vote weight resolve server-side; re-voting is legal (overwrite)' };
+        const ballotLine = 'Whether the poll is open, your ballot is valid, and how much your vote counts';
+        expect(confirmStatus({ report: { ...PASS, unverified: [ballot] } }).state).toBe('pass');
+        const beside = confirmStatus({ report: { ...PASS, unverified: [ballot, { check: 'BALANCE_LOOKUP', reason: 'timeout' }] } });
+        expect(beside.state).toBe('partial');
+        expect(beside.points.map((p) => p.text)).not.toContain(ballotLine);
+        expect(beside.points.map((p) => p.text)).toContain("Your token balance, which couldn't be read");
+        // Keep the ballot line on a batch the network only partly judged.
+        const batch = confirmStatus({ report: { ...PARTIAL, unverified: [ballot] } });
+        expect(batch.state).toBe('partial');
+        expect(batch.points.map((p) => p.text)).toContain(ballotLine);
+    });
+
+    it.each([
+        ['poll', 'VOTE_CREATE_STATE', 'Whether you can create this poll and how its rules are applied'],
+        ['delegation', 'VOTE_DELEGATION_STATE', 'Whether this token can be used for voting and how much voting power your delegation moves'],
+        ['stake', 'STAKE_STATE', 'Whether the stake target accepts this stake'],
+        ['unstake', 'UNSTAKE_STATE', 'Whether you have an active stake to withdraw and its waiting period has passed'],
+        ['key delegation', 'DELEGATE_STATE', 'Whether you have an active stake to delegate'],
+        ['reward claim', 'COLLECT_STATE', 'Your unclaimed rewards, and whether the pool can pay them'],
+        ['deposit', 'DEPOSIT_STATE', "Whether the contract is active and the token's rules allow this deposit"],
+        ['withdrawal', 'WITHDRAW_STATE', "Whether you may withdraw from this contract and the token's rules allow it"],
+        ['file', 'FILE_STATE', 'Ownership and escrow of the gated content'],
+        ['address change', 'ADDRESS_STATE', 'Whether the contract can be bound to this address'],
+        ['pause', 'SLEEP_STATE', 'Ownership, locks and escrow on what this action pauses'],
+        ['order change', 'ORDER_REFERENCE', 'Whether the order this action changes exists'],
+        ['swap change', 'SWAP_REFERENCE', 'Whether the swap this action changes exists'],
+    ])('an approved %s reads as checked, and its line stays off a list the approval covered', (_kind, check, line) => {
+        const note = { check, reason: 'declared' };
+        expect(confirmStatus({ report: { ...PASS, unverified: [note] } }).state).toBe('pass');
+        const beside = confirmStatus({ report: { ...PASS, unverified: [note, { check: 'BALANCE_LOOKUP', reason: 'timeout' }] } });
+        expect(beside.state).toBe('partial');
+        expect(beside.points.map((p) => p.text)).not.toContain(line);
+        // Keep the line on a batch the network only partly judged.
+        const batch = confirmStatus({ report: { ...PARTIAL, unverified: [note] } });
+        expect(batch.state).toBe('partial');
+        expect(batch.points.map((p) => p.text)).toContain(line);
     });
 
     it('owed oracle fees keep a settle-time-only report red', () => {

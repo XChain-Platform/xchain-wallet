@@ -1158,8 +1158,9 @@ export function selectLabelSyncCandidates(rows, discoveryName, preferredSources 
         // they can never authenticate. Skip the round trip.
         if (row.gate_ticker) continue;
         // Anything the indexer explicitly rejected is not a payload. 'valid'
-        // and 'unverified' both stay in; only an outright 'invalid' is dropped.
-        if (String(row.status ?? '').toLowerCase() === 'invalid') continue;
+        // and 'unverified' both stay in; invalid statuses with a reason are dropped too.
+        const status = String(row.status ?? '').trim().toLowerCase();
+        if (status === 'invalid' || status.startsWith('invalid:')) continue;
         const blockIndex = Number(row.block_index);
         const source = typeof row.source === 'string' && row.source.trim()
             ? row.source.trim()

@@ -130,8 +130,12 @@ async function waitForIndexedAction(txid, timeoutMs = 300_000) {
         + 'reads, on a venue whose node is at the tip, is (see the campaign report).');
 }
 
-/** Waits until the form can see a prior quote for this pair, pending included. */
-async function waitForOracleRow(address, tick, timeoutMs = 180_000) {
+/**
+ * Waits until the form can see `value` as this pair's quote, pending included.
+ * The value matters on a republish: the first publish's row is already there, so
+ * a wait for any row returns before the hub mirror carries the new price.
+ */
+async function waitForOracleRow(address, tick, value, timeoutMs = 180_000) {
     const deadline = Date.now() + timeoutMs;
     // Retried on a refusal exactly as before, but the refusal is CARRIED to the
     // failure rather than discarded (see the sibling spec's note).
@@ -139,7 +143,8 @@ async function waitForOracleRow(address, tick, timeoutMs = 180_000) {
     while (Date.now() < deadline) {
         const body = await explorerJson(`oracle_prices/${address}/address`)
             .catch((err) => { refusal = err?.message || String(err); return null; });
-        const seen = (body?.data || []).find((r) => String(r.tick) === tick);
+        const seen = (body?.data || [])
+            .find((r) => String(r.tick) === tick && Number(r.value) === Number(value));
         if (seen) return seen;
         await mineIfPending();
         await new Promise((r) => setTimeout(r, 3_000));
@@ -147,7 +152,7 @@ async function waitForOracleRow(address, tick, timeoutMs = 180_000) {
     throw new Error(refusal
         ? `no oracle_prices row for ${address}/${tick} could be READ, and the venue is the `
           + `reason rather than the publish: ${refusal}`
-        : `no oracle_prices row for ${address}/${tick} ever reached the hub mirror`);
+        : `no oracle_prices row for ${address}/${tick} at ${value} ever reached the hub mirror`);
 }
 
 /** Fills the oracle form for this pair at `value` and opens the confirm screen. */
@@ -254,7 +259,7 @@ test.describe(`the PRICE v1 deviation gate on ${REGTEST_CHAIN_LABEL}`, () => {
                     // The gate reads the wallet's feed list, which is fed from
                     // the hub mirror - so the row has to exist before the next
                     // step means anything.
-                    await waitForOracleRow(oracle, TICK).catch((err) => {
+                    await waitForOracleRow(oracle, TICK, FIRST).catch((err) => {
                         mirrorGap = err?.message || String(err);
                     });
                 });
@@ -313,7 +318,7 @@ test.describe(`the PRICE v1 deviation gate on ${REGTEST_CHAIN_LABEL}`, () => {
                     'the chain rejected the republish, so this venue does not allow a second '
                     + 'quote on a pair inside the 24h window and the control below cannot run')
                     .toBe('valid');
-                await waitForOracleRow(oracle, TICK);
+                await waitForOracleRow(oracle, TICK, BIG_MOVE);
             });
 
             await test.step('a small move is NOT gated, so the gate is not a rubber stamp', async () => {

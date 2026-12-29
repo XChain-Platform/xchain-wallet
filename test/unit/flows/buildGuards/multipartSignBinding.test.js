@@ -75,8 +75,13 @@ function harness(t = {}) {
                 const outputs = opts.customOutputs.map((output, vout) => ({
                     vout, ...output, scriptPubKey: `script-${vout}`,
                 }));
+                const requestedTotal = outputs.reduce((sum, output) => sum + Number(output.value), 0);
                 decoded.set('funding-psbt', {
-                    inputs: [{ prevTxHash: 'aa'.repeat(32), prevTxIndex: 0 }],
+                    inputs: [{
+                        prevTxHash: 'aa'.repeat(32),
+                        prevTxIndex: 0,
+                        value: t.fundingInputValue ?? requestedTotal + 100,
+                    }],
                     outputs: t.fundingExtra ? [...outputs, ATTACKER] : outputs,
                 });
                 return { psbt: 'funding-psbt', outputs };
@@ -156,6 +161,18 @@ describe('multipart FILE funding and standard pieces are bound before signing', 
         const outcome = await failure(h);
         expect(outcome).toMatchObject({ name: 'TamperDetectedError' });
         expect(outcome.details.reason).toBe('pays-unrequested-output');
+        expect(signedPsbts(h)).not.toContain('funding-psbt');
+        expect(h.encoder.broadcastTx).not.toHaveBeenCalled();
+    });
+
+    it('refuses a no-change funding split whose input surplus would become miner fee', async () => {
+        const h = harness({ fundingInputValue: 100_000 });
+        const outcome = await failure(h);
+
+        expect(outcome).toMatchObject({
+            name: 'TamperDetectedError',
+            details: { reason: 'fee-over-ceiling' },
+        });
         expect(signedPsbts(h)).not.toContain('funding-psbt');
         expect(h.encoder.broadcastTx).not.toHaveBeenCalled();
     });

@@ -31,6 +31,7 @@ import {
     PROFILE_STAMP_FILE,
     profileStampFor,
 } from '../web/buildProfile.js';
+import { regtestSidecarPlugin } from '../web/regtestSidecar.js';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 
@@ -108,12 +109,18 @@ const sdkRequire = createRequire(shimRequire.resolve('xchain-sdk/package.json'))
 const uint8ArrayToolsCjs = createRequire(sdkRequire.resolve('bitcoinjs-lib'))
     .resolve('uint8array-tools');
 
+// Resolve the bare musig subpath from the SDK's context, as packages/web does.
+const musigBaseCrypto = sdkRequire.resolve('@brandonblack/musig/base_crypto');
+// Supply the Ed25519 createPublicKey and verify that crypto-browserify lacks.
+const cryptoBrowserShim = fileURLToPath(new URL('../core/src/shims/crypto-browser.js', import.meta.url));
+
 export default defineConfig({
     root: resolve(here, 'renderer'),
     resolve: {
         alias: [
             ...surfaceAliasesFor(RENDERER_PROFILE),
             { find: /^uint8array-tools$/, replacement: uint8ArrayToolsCjs },
+            { find: '@brandonblack/musig/base_crypto', replacement: musigBaseCrypto },
         ],
     },
     build: {
@@ -147,6 +154,7 @@ export default defineConfig({
     },
     plugins: [
         ...surfaceBuildPlugins(RENDERER_PROFILE),
+        regtestSidecarPlugin(RENDERER_PROFILE),
         profileStampPlugin,
         polyfillShimResolver,
         react(),
@@ -154,6 +162,7 @@ export default defineConfig({
             include: ['buffer', 'process', 'crypto', 'events', 'stream', 'util'],
             globals: { Buffer: true, process: true, global: true },
             protocolImports: true,
+            overrides: { crypto: cryptoBrowserShim },
         }),
     ],
     // Electron renderer runs under `file://` (via loadFile); no base

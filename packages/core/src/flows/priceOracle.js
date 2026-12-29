@@ -27,24 +27,28 @@
 //     xchain-wallet:price-oracle-spot:v1,
 //     xchain-wallet:price-oracle-sparkline:v1, and
 //     xchain-wallet:price-oracle-history:v1.
-//   - One batched spot call for all native chains. Optional chart tiers
-//     make one separately cached request per coin only when requested;
+//   - One batched spot call for all native coins, shared with the fiat-rate
+//     lookup (price/coingeckoClient.js). Optional chart tiers make one
+//     separately cached request per coin only when requested;
 //     daily-history calls are staggered by one second per coin.
+//   - A refused request pauses every CoinGecko call for 10 seconds, doubling
+//     up to 5 minutes. The last observation shows meanwhile.
 //   - Testnet / regtest chains return null (no price data). No request
 //     is made for them.
 //
 // The caller injects `fetch` and may inject `sleep` so this module is
 // testable without network access or real stagger waits. In production
-// the host wraps it with the global fetch from the browser / SW.
+// the host passes the global fetch itself, so every reader shares one client.
 
-import { COINGECKO_API_BASE } from '../branding/branding.js';
-
-import { fetchWithRetry } from '../shared/utils/fetchWithRetry.js';
+import { fetchCoingeckoChart, fetchCoingeckoSpot, resetCoingecko } from './price/coingeckoClient.js';
+import { isPlausibleNativeRate } from './price/ratePlausibility.js';
 
 const SPOT_TTL_MS = 5 * 60 * 1000;
 const SPARKLINE_TTL_MS = 60 * 60 * 1000;
 const HISTORY_TTL_MS = 6 * 60 * 60 * 1000;
 const HISTORY_STAGGER_MS = 1000;
+// Wait this long between refreshes of a stale observation, whatever its tier.
+const STALE_RETRY_MS = 5 * 60 * 1000;
 const PERSISTED_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 const PERSISTED_CACHE_MAX = 64;
 const PERSISTED_SPOT_KEY = 'xchain-wallet:price-oracle-spot:v1';
@@ -111,13 +115,20 @@ const COINGECKO_ID_BY_CHAIN = {
  * successful observations lazily, while Node and service-worker contexts
  * without localStorage continue to use only the in-memory cache.
  *
- * @param {{ fetch: typeof fetch, now?: () => number,
+ * A spot price under the wallet's floor (price/ratePlausibility.js) is treated
+ * as a missing price for that coin alone: nothing is stored, the last believable
+ * observation stays, and the result carries the missing-price error. Chart
+ * series are history, so they are not filtered. `allowLowPrices` turns the
+ * floor off for a caller that reports the price itself, such as price alerts.
+ *
+ * @param {{ fetch: typeof fetch, now?: () => number, allowLowPrices?: boolean,
  *           sleep?: (ms: number, signal?: AbortSignal) => Promise<void> }} deps
  */
 export function createPriceOracle({
     fetch,
     now = () => Date.now(),
     sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    allowLowPrices = false,
 }) {
     if (typeof fetch !== 'function') {
         throw new Error('createPriceOracle: fetch is required');
@@ -220,32 +231,33 @@ export function createPriceOracle({
 
     async function refreshSpot(lookups, vsCurrency, tNow, signal) {
         try {
-            const idsParam = lookups.map((s) => s.coingeckoId).join(',');
-            const url = `${COINGECKO_API_BASE}/simple/price?ids=${encodeURIComponent(idsParam)}&vs_currencies=${encodeURIComponent(vsCurrency)}&include_market_cap=true&include_24hr_change=true`;
-            const resp = await fetchWithRetry(fetch, url, { signal });
-            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-            const data = await resp.json();
-            const entries = lookups.map((lk) => {
+            const { data, fetchedAt } = await fetchCoingeckoSpot(fetch, vsCurrency, { now, signal });
+            let lowPriceError = null;
+            const entries = lookups.flatMap((lk) => {
                 const key = cacheKey(lk.chainId, vsCurrency);
                 const row = data?.[lk.coingeckoId];
                 const priceFiat = numOrNull(row?.[vsCurrency]);
                 if (priceFiat === null || priceFiat <= 0) {
-                    throw new Error(`CoinGecko returned no valid ${vsCurrency.toUpperCase()} price for ${lk.coingeckoId}`);
+                    throw new Error(noPriceMessage(lk.coingeckoId, vsCurrency));
                 }
-                return {
+                if (!allowLowPrices && !isPlausibleNativeRate(lk.coingeckoId, vsCurrency, priceFiat)) {
+                    lowPriceError ||= noPriceMessage(lk.coingeckoId, vsCurrency);
+                    return [];
+                }
+                return [{
                     key,
                     entry: {
                         priceFiat,
                         marketCapFiat: numOrNull(row?.[`${vsCurrency}_market_cap`]),
                         change24hPct: numOrNull(row?.[`${vsCurrency}_24h_change`]),
                         sparkline: null,
-                        fetchedAt: tNow,
+                        fetchedAt,
                     },
-                };
+                }];
             });
             for (const { key, entry } of entries) cache.set(key, entry);
-            persistSpotCache(cache, tNow);
-            return { error: null };
+            if (entries.length > 0) persistSpotCache(cache, tNow);
+            return { error: lowPriceError };
         } catch (err) {
             if (signal?.aborted) return { error: null, aborted: err };
             return { error: err && err.message ? String(err.message) : String(err) };
@@ -281,10 +293,11 @@ export function createPriceOracle({
 
     async function refreshSparkline(lk, vsCurrency, tNow, signal) {
         try {
-            const url = `${COINGECKO_API_BASE}/coins/${encodeURIComponent(lk.coingeckoId)}/market_chart?vs_currency=${encodeURIComponent(vsCurrency)}&days=7`;
-            const resp = await fetchWithRetry(fetch, url, { signal });
-            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-            const data = await resp.json();
+            const data = await fetchCoingeckoChart(
+                fetch,
+                { coinId: lk.coingeckoId, currency: vsCurrency, days: 7 },
+                { now, signal },
+            );
             const series = Array.isArray(data?.prices)
                 ? data.prices.map((pt) => Number(pt?.[1])).filter((price) => Number.isFinite(price) && price > 0)
                 : null;
@@ -324,10 +337,11 @@ export function createPriceOracle({
             if (signal?.aborted) throw abortError(signal);
             // CoinGecko's public API refuses days=max, so All uses the longest
             // window it serves: the complete 365-day daily series.
-            const url = `${COINGECKO_API_BASE}/coins/${encodeURIComponent(lk.coingeckoId)}/market_chart?vs_currency=${encodeURIComponent(vsCurrency)}&days=365`;
-            const resp = await fetchWithRetry(fetch, url, { signal });
-            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-            const data = await resp.json();
+            const data = await fetchCoingeckoChart(
+                fetch,
+                { coinId: lk.coingeckoId, currency: vsCurrency, days: 365 },
+                { now, signal },
+            );
             const points = normalizeHistoryPoints(data?.prices);
             if (points.length < 2) {
                 throw new Error(`CoinGecko returned no valid daily price history for ${lk.coingeckoId}`);
@@ -420,7 +434,7 @@ export function createPriceOracle({
             }
             out[lk.chainId] = entryFor(key, tNow, includeSparkline, includeHistory);
             if (!isFreshAge(tNow - cached.fetchedAt, SPOT_TTL_MS)
-                && refreshAllowed(spotRefreshAttemptAt.get(key), tNow, SPOT_TTL_MS)) {
+                && refreshAllowed(spotRefreshAttemptAt.get(key), tNow)) {
                 spotCandidates.push(lk);
             }
         }
@@ -456,7 +470,7 @@ export function createPriceOracle({
                     missingSparkline = true;
                     sparklineCandidates.push(lk);
                 } else if (!isFreshAge(tNow - chart.fetchedAt, SPARKLINE_TTL_MS)
-                    && refreshAllowed(sparklineRefreshAttemptAt.get(key), tNow, SPARKLINE_TTL_MS)) {
+                    && refreshAllowed(sparklineRefreshAttemptAt.get(key), tNow)) {
                     sparklineCandidates.push(lk);
                 }
             }
@@ -489,7 +503,7 @@ export function createPriceOracle({
                     missingHistory = true;
                     historyCandidates.push(lk);
                 } else if (!isFreshAge(tNow - history.fetchedAt, HISTORY_TTL_MS)
-                    && refreshAllowed(historyRefreshAttemptAt.get(key), tNow, HISTORY_TTL_MS)) {
+                    && refreshAllowed(historyRefreshAttemptAt.get(key), tNow)) {
                     historyCandidates.push(lk);
                 }
             }
@@ -523,6 +537,7 @@ export function createPriceOracle({
         sparklineRefreshAttemptAt.clear();
         historyRefreshAttemptAt.clear();
         historyRefreshErrors.clear();
+        resetCoingecko(fetch);
         const storage = localPriceStorage();
         if (!storage) return;
         try {
@@ -561,6 +576,15 @@ function validPersistedKey(key) {
     return Boolean(COINGECKO_ID_BY_CHAIN[chainId]) && /^[a-z]{3}$/.test(currency);
 }
 
+function isPlausibleSpot(key, priceFiat) {
+    const split = key.lastIndexOf('|');
+    return isPlausibleNativeRate(COINGECKO_ID_BY_CHAIN[key.slice(0, split)], key.slice(split + 1), priceFiat);
+}
+
+function noPriceMessage(coingeckoId, vsCurrency) {
+    return `CoinGecko returned no valid ${vsCurrency.toUpperCase()} price for ${coingeckoId}`;
+}
+
 function validFetchedAt(value, tNow) {
     return Number.isFinite(value) && value >= 0 && tNow - value <= PERSISTED_MAX_AGE_MS;
 }
@@ -571,6 +595,7 @@ function persistedSpotEntry(value, tNow) {
     const marketCapFiat = numOrNull(value.marketCapFiat);
     const change24hPct = numOrNull(value.change24hPct);
     if (priceFiat === null || priceFiat <= 0 || !validFetchedAt(value.fetchedAt, tNow)) return null;
+    if (!isPlausibleSpot(value.key, priceFiat)) return null;
     if (value.marketCapFiat != null && marketCapFiat === null) return null;
     if (value.change24hPct != null && change24hPct === null) return null;
     return {
@@ -626,8 +651,10 @@ function persistSpotCache(cache, tNow) {
     trimCache(cache, tNow);
     const storage = localPriceStorage();
     if (!storage) return;
+    // Every instance on the page shares this store, so one without the floor
+    // must not leave a low price in it.
     const entries = [...cache.entries()]
-        .filter(([, entry]) => entry.fetchedAt >= 0)
+        .filter(([key, entry]) => entry.fetchedAt >= 0 && isPlausibleSpot(key, entry.priceFiat))
         .map(([key, entry]) => ({
             key,
             priceFiat: entry.priceFiat,
@@ -674,10 +701,10 @@ function persistHistoryCache(cache, tNow) {
     }
 }
 
-function refreshAllowed(lastAttemptAt, tNow, ttlMs) {
+function refreshAllowed(lastAttemptAt, tNow) {
     if (lastAttemptAt === undefined) return true;
     const ageMs = tNow - lastAttemptAt;
-    return ageMs < 0 || ageMs >= ttlMs;
+    return ageMs < 0 || ageMs >= STALE_RETRY_MS;
 }
 
 function cacheKey(chainId, vsCurrency) {

@@ -18,6 +18,9 @@ const messages = {
     'composeMessage.encryptionLabel': "암호화",
     'composeMessage.fromHelp': "메시지를 보내고 네트워크 수수료를 지불하는 주소입니다. 답장도 이 주소로 옵니다. Dogecoin은 가장 빠르고 저렴하며, Bitcoin은 가장 느리지만 보안이 가장 강합니다.",
     'composeMessage.recipientHelp': "메시지를 받는 주소입니다. 아이콘이 있는 연락처 중 하나를 선택하거나 이 네트워크의 주소를 붙여넣으세요.",
+    'composeMessage.recipientNetworkLabel': "수신자 네트워크",
+    'composeMessage.recipientNetworkHelp': "Bitcoin과 Litecoin은 이 주소 형식을 함께 사용합니다. 수신자가 이 주소를 사용하는 네트워크를 선택하세요.",
+    'composeMessage.recipientNetworkPlaceholder': "Bitcoin 또는 Litecoin 선택",
     'composeMessage.messageHelp': "보낼 텍스트입니다. 일반 텍스트를 선택하지 않는 한 암호화되어 블록체인에 영원히 남습니다.",
     'composeMessage.sendMessage': "메시지 보내기",
     'composeMessage.preparingReview': "리뷰 준비 중…",
@@ -36,6 +39,7 @@ const messages = {
     'composeMessage.keyMissing': "이 주소로는 아직 암호화할 수 없습니다. 키는 이 주소가 XChain 거래를 보낸 후에야 알려지기 때문입니다. 아래에서 '일반 텍스트'를 선택하거나 상대방의 키를 요청하세요.",
     'composeMessage.requestSession': "암호화된 세션 요청(키 게시)",
     'composeMessage.keyRequestSent': "키 요청이 전송되었습니다. 수신자가 응답하거나 거래를 보내면 암호화된 메시지를 보낼 수 있습니다.",
+    'composeMessage.keyRequestRefused': '키 요청이 브로드캐스트되었지만 네트워크에서 거부될 것으로 예상됩니다. 기록에서 결과를 확인하세요.',
     'composeMessage.keyLookingUp': "수신자의 공개 키를 찾는 중…",
     'composeMessage.keyFound': "✓ 수신자 공개 키를 찾았습니다.",
     'composeMessage.keyUnavailable': "수신자의 암호화 키를 더 이상 사용할 수 없습니다. 새로고침하고 다시 시도하세요.",
@@ -47,6 +51,7 @@ const messages = {
     'composeMessage.loadFailed': "주소를 로드하지 못했습니다.",
     'composeMessage.noSigningAddress': "이 메시지 전달 네트워크에는 서명 주소가 없습니다.",
     'composeMessage.enterRecipient': "수신자 주소를 입력하세요.",
+    'composeMessage.chooseRecipientNetwork': "수신자 네트워크를 선택하세요.",
     'composeMessage.enterMessage': "보낼 메시지를 작성하세요.",
     'composeMessage.invalidAddress': "유효한 주소를 입력하세요.",
     'composeMessage.incorrectPassword': "비밀번호가 잘못되었습니다.",
@@ -61,7 +66,7 @@ const messages = {
     'composeMessage.whatMessage': "메시지",
 
     'composeMessage.feeSummary': "네트워크 수수료: {amount}",
-    'composeMessage.networkHelp': "메시지를 보내는 네트워크입니다. 보내는 주소, 받는 주소, 수수료가 모두 이 네트워크에 속합니다.",
+    'composeMessage.networkHelp': "메시지를 기록하고 수수료를 지불하는 네트워크입니다. 수신자는 지원되는 다른 네트워크를 사용할 수 있습니다.",
 };
 
 export default messages;

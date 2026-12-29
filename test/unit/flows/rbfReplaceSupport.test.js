@@ -9,7 +9,7 @@
 // contact legal@dankest.llc.
 
 import { describe, expect, it } from 'vitest';
-import { isReplaceCallAvailable } from '../../../packages/core/src/flows/rbfReplace.js';
+import { entryCarriesXChainAction, isReplaceCallAvailable } from '../../../packages/core/src/flows/rbfReplace.js';
 
 describe('isReplaceCallAvailable', () => {
     it.each([
@@ -32,5 +32,28 @@ describe('isReplaceCallAvailable', () => {
             getPendingTxsForAddress() {},
         };
         expect(isReplaceCallAvailable(messaging)).toBe(false);
+    });
+});
+
+describe('entryCarriesXChainAction native identity', () => {
+    const plain = { coin: 'bitcoin' };
+    const override = { coin: 'bitcoin', nativeTicker: 'tBTC' };
+    const entry = (tick) => ({ chainId: 'bitcoin-regtest', action: 'SEND', tick });
+
+    it('treats a coin-ticker send as native under a display ticker override', () => {
+        expect(entryCarriesXChainAction(entry('BTC'), { descriptor: override })).toBe(false);
+        expect(entryCarriesXChainAction(entry('btc'), { descriptor: override })).toBe(false);
+    });
+
+    it('still flags a token send whose tick matches the display override', () => {
+        expect(entryCarriesXChainAction(entry('tBTC'), { descriptor: override })).toBe(true);
+        expect(entryCarriesXChainAction(entry('XCP'), { descriptor: override })).toBe(true);
+    });
+
+    it('keeps the coin identity for descriptors without an override or without a descriptor', () => {
+        expect(entryCarriesXChainAction(entry('BTC'), { descriptor: plain })).toBe(false);
+        expect(entryCarriesXChainAction(entry('XCP'), { descriptor: plain })).toBe(true);
+        expect(entryCarriesXChainAction(entry('BTC'), { descriptor: null })).toBe(false);
+        expect(entryCarriesXChainAction(entry('XCP'))).toBe(true);
     });
 });

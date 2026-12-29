@@ -20,8 +20,13 @@ import {
     newestHdExternalId,
     newestDerivedExternalId,
     activeSourceId,
+    noSigningAddressMessage,
     preferredSourceId,
+    signingAddressesByChain,
+    WATCH_ONLY_SIGNING_MESSAGE,
 } from '../../../packages/core/src/shared/addressSelection.js';
+
+import { UNLINKED_DEVICE_ADDRESS_MESSAGE } from '../../../packages/core/src/schemas/constants.js';
 
 const hd = (id, derivationPath, over = {}) => ({
     id, address: `addr_${id}`, source: 'hd', derivationPath, ...over,
@@ -100,11 +105,34 @@ describe('preferredSourceId', () => {
 
     it('falls back to the newest device address on a hardware-only wallet', () => {
         const device = [
-            hd('tz0', "m/84'/0'/0'/0/0", { source: 'trezor' }),
-            hd('tz1', "m/84'/0'/0'/0/1", { source: 'trezor' }),
+            hd('tz0', "m/84'/0'/0'/0/0", { source: 'trezor', signerId: 'signer-1' }),
+            hd('tz1', "m/84'/0'/0'/0/1", { source: 'trezor', signerId: 'signer-1' }),
         ];
         expect(preferredSourceId(device, undefined)).toBe('tz1');
         expect(preferredSourceId(device, { id: 'tz0' })).toBe('tz0');
+    });
+});
+
+describe('device addresses with no linked device', () => {
+    const unlinked = { id: 'old', address: 'ltc1qold', source: 'ledger', signerId: null, derivationPath: "m/84'/2'/0'/0/5" };
+    const linked = { id: 'new', address: 'ltc1qnew', source: 'ledger', signerId: 'signer-1', derivationPath: "m/84'/2'/0'/0/1" };
+
+    it('leaves them out of the signing map, and a chain that holds only them with it', () => {
+        expect(signingAddressesByChain({ a: [unlinked, linked], b: [unlinked] })).toEqual({ a: [linked] });
+    });
+
+    it('keeps everything for a watch-only wallet, which signs nothing', () => {
+        expect(signingAddressesByChain({ a: [unlinked] }, 'watcher')).toEqual({ a: [unlinked] });
+    });
+
+    it('never defaults a source to one, even when it is the active address', () => {
+        expect(preferredSourceId([unlinked, linked], { id: 'old' })).toBe('new');
+    });
+
+    it('says why nothing can sign', () => {
+        expect(noSigningAddressMessage({ a: [unlinked] })).toBe(UNLINKED_DEVICE_ADDRESS_MESSAGE);
+        expect(noSigningAddressMessage({ a: [{ source: 'watch-only' }] })).toBe(WATCH_ONLY_SIGNING_MESSAGE);
+        expect(noSigningAddressMessage({ a: [unlinked, { source: 'watch-only' }] })).toBe(UNLINKED_DEVICE_ADDRESS_MESSAGE);
     });
 });
 

@@ -41,16 +41,17 @@ import {
 import { scan } from '../../fixtures/a11y.js';
 import {
     expectConfirmModal,
-    fundAddress,
+    fundAddressForNativeFee,
     readReceiveAddress,
     switchToRegtest,
     unlockAfterReload,
+    warmFeeQuote,
     warmPreflight,
 } from '../../fixtures/regtest.js';
 import { fieldByLabel } from '../../fixtures/fields.js';
+import { measureXchainFeeShortfall } from '../../fixtures/preflightFee.js';
 
 const PASSWORD = 'a11yconfirmpassword';
-const FUNDING_BTC = 0.0002;
 const EXPECTED_XCHAIN_BALANCE = 0;
 const ISSUE_SUPPLY = '100';
 const ISSUE_TICK = `A11YF${Date.now().toString().slice(-6)}`;
@@ -85,7 +86,7 @@ async function nativeFundedWallet(page) {
     await createWallet(page, { password: PASSWORD });
     await switchToRegtest(page, PASSWORD);
     const own = await readReceiveAddress(page);
-    await fundAddress(own, FUNDING_BTC);
+    await fundAddressForNativeFee(own, { action: 'ISSUE', params: ISSUE_PARAMS });
     await page.reload();
     await unlockAfterReload(page, PASSWORD);
     return own;
@@ -102,24 +103,23 @@ async function nativeFundedWallet(page) {
  * See `warmPreflight`.
  */
 async function warmIssue(source, expected, feeMode = 'xchain') {
+    const feeQuote = feeMode === 'xchain'
+        ? await warmFeeQuote({ action: 'ISSUE', params: ISSUE_PARAMS, source })
+        : null;
     const quote = await warmPreflight({
         action: 'ISSUE',
         params: ISSUE_PARAMS,
         source,
         ...(feeMode === 'native' ? { feeMode } : {}),
     });
-    if (feeMode === 'xchain') {
-        test.skip(Number(quote.xchainFee) === 0,
-            'this venue charges no XCHAIN fee for ISSUE, so the fee shortfall cannot be driven: '
-            + JSON.stringify(quote));
-    }
     expect(quote.valid, `the venue's own ${feeMode}-fee dry-run for ISSUE ${ISSUE_TICK} disagrees `
         + `with this spec's premise: ${JSON.stringify(quote)}`).toBe(expected);
     if (feeMode === 'xchain') {
-        expect(Number(quote.feeTokenBalance), `the venue measured a different XCHAIN balance: ${JSON.stringify(quote)}`)
+        const shortfall = measureXchainFeeShortfall(feeQuote, quote);
+        expect(shortfall.balance, `the venue measured a different XCHAIN balance: ${JSON.stringify(quote)}`)
             .toBe(EXPECTED_XCHAIN_BALANCE);
-        expect(quote.feeAffordable, `the venue considers the ISSUE fee affordable: ${JSON.stringify(quote)}`)
-            .toBe(false);
+        expect(shortfall.required, `the real ISSUE fee does not exceed the wallet's XCHAIN balance: ${JSON.stringify(shortfall)}`)
+            .toBeGreaterThan(shortfall.balance);
     }
 }
 

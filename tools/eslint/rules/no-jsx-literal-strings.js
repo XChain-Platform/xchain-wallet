@@ -56,11 +56,11 @@
 //     is a non-trivial string or template. Copy shipped as a default
 //     never appears in JSX, so the JSX visitors alone could not see it.
 //   - JSXAttribute template   <img alt={`QR for ${addr}`} />  → flagged
-//     for those same attribute names when any static chunk of the
-//     template is non-trivial. A `Literal`-only test read the static
-//     English in an interpolated aria-label as invisible, so that copy
-//     never reached the translator index. Pure-interpolation templates
-//     like {`${a}/${b}`} stay silent: every static chunk is trivial.
+//     for those same attribute names when any static chunk or direct
+//     interpolation branch is non-trivial. A string literal, nested
+//     template, ternary, `||` or `??` inside `${...}` is judged too.
+//     Templates whose chunks are trivial and whose interpolations hold
+//     only identifiers, member accesses or calls stay silent.
 //   - A ternary or `||` branch holding a literal or template wrapped in
 //     `.trim()`, `.trimStart()` or `.trimEnd()` is judged as the bare
 //     value:  feeText={fee ? `Network fee: ${fee}`.trim() : undefined}.
@@ -494,12 +494,15 @@ export function isTrivialString(value, allow = [], minLength = 2) {
 }
 
 /**
- * Return the first non-trivial static chunk of a TemplateLiteral, or null.
+ * Return the first non-trivial chunk or direct interpolation copy from a
+ * TemplateLiteral, or null.
  *
  * A template's static English lives in `quasis[].value.cooked`, so testing
  * only `Literal` nodes let interpolated copy through. Judging each chunk
  * with the same triviality filter keeps a pure-interpolation template such
- * as `${a}/${b}` silent for free: its chunks are "", "/" and "".
+ * as `${a}/${b}` silent for free: its chunks are "", "/" and "". Direct
+ * string literals, nested templates and branch expressions are judged,
+ * while identifiers, member accesses and calls stay silent.
  *
  * @param {object} node
  * @param {string[]} allow
@@ -511,6 +514,17 @@ export function templateCopy(node, allow = [], minLength = 2) {
     for (const quasi of node.quasis ?? []) {
         const text = quasi?.value?.cooked ?? quasi?.value?.raw ?? '';
         if (!isTrivialString(text, allow, minLength)) return text;
+    }
+    for (const raw of node.expressions ?? []) {
+        const expression = unwrapTrim(raw);
+        if (expression?.type === 'Literal' && typeof expression.value === 'string'
+            && !isTrivialString(expression.value, allow, minLength)) {
+            return expression.value;
+        }
+        const nestedTemplate = templateCopy(expression, allow, minLength);
+        if (nestedTemplate !== null) return nestedTemplate;
+        const nestedBranch = branchCopy(expression, allow, minLength);
+        if (nestedBranch !== null) return nestedBranch;
     }
     return null;
 }

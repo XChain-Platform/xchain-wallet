@@ -79,6 +79,7 @@ const messages = {
     "screen.OrderActionPanel.allowListHelp": "Solo las direcciones de esta lista pueden emparejarse con la orden. Elige una lista de tu propiedad; un campo que no modifiques conserva la lista actual.",
     "screen.OrderActionPanel.blockListHelp": "Las direcciones de esta lista no pueden emparejarse con la orden. Elige una lista de tu propiedad; un campo que no modifiques conserva la lista actual.",
     "screen.OrderActionPanel.cancelResultCopy": "La orden se cerrará y cualquier depósito en garantía se te devolverá cuando se confirme la cancelación.",
+    "screen.OrderActionPanel.cancelWaits": "Puedes cancelar cuando se resuelvan los pagos pendientes.",
     "screen.OrderActionPanel.editResultCopy": "La actualización de la orden entrará en vigor cuando se confirme.",
     "screen.OrderActionPanel.orderCancel": "cancelación de orden",
     "screen.OrderActionPanel.orderEdit": "modificación de orden",

@@ -305,6 +305,18 @@ jobs:
         run: pnpm -r --if-present build
         env:
           NODE_OPTIONS: --max-old-space-size=6144
+      # The same worker-start gate release.yml runs before it zips the
+      # extension: the built service worker links and runs, registers its
+      # runtime and alarm listeners, and the popup reaches its ready state.
+      - name: Install Playwright Chromium for the worker probe
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Extension service worker starts
+        env:
+          XCHAIN_REQUIRE_EXTENSION_DIST: "1"
+        run: |
+          node --import ./test/smoke/_english-source.mjs test/smoke/audits/sdk-wiring.smoke.js
+          node tools/build-reproduce/check-extension-worker.mjs --self-test
+          node tools/build-reproduce/check-extension-worker.mjs packages/extension/dist
       - name: Desktop renderer boots and reaches wired Settings
         run: xvfb-run --auto-servernum env XCHAIN_REQUIRE_DESKTOP_RENDER=1 node test/smoke/shells/desktop-renders.smoke.js
       # A shipped bundle must not be able to reach the dev-mock SDK: it serves
@@ -494,6 +506,8 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
       - name: Run custom-server E2E suite
         run: pnpm exec playwright test --config test/e2e/playwright.custom-servers.config.js
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@v4
@@ -547,6 +561,9 @@ jobs:
       # only live regtest chain on the CI venue; the repo variable XC_REGTEST_COIN
       # moves a run to another chain without a commit.
       XC_REGTEST_COIN: ${{ vars.XC_REGTEST_COIN || 'RBTC' }}
+      # Send the fewest rows that still outgrow one plain data action (170), because
+      # one 2,000-row block holds the shared venue's indexer for most of an hour.
+      XC_LARGE_MULTISEND_ROWS: '171'
       XC_REGTEST_SSH_KEY: ${{ secrets.XC_REGTEST_SSH_KEY }}
     steps:
       - uses: actions/checkout@v4
@@ -660,10 +677,10 @@ jobs:
           attempt=1
           while ! ssh -N -f -o ConnectTimeout=15 -o StrictHostKeyChecking=accept-new \
             -o ServerAliveInterval=30 -o ExitOnForwardFailure=yes -i ~/.ssh/regtest_key \
-            -L 18080:localhost:18080 -L 10000:localhost:10000 \
-            -L 3023:localhost:3023 -L 3025:localhost:3025 \
-            -L 3223:localhost:3223 -L 3225:localhost:3225 \
-            -L 3123:localhost:3123 -L 3125:localhost:3125 "$XC_REGTEST_SSH_HOST"; do
+            -L 18080:localhost:64000 -L 10000:localhost:64001 \
+            -L 3023:localhost:64013 -L 3025:localhost:64015 \
+            -L 3223:localhost:64023 -L 3225:localhost:64025 \
+            -L 3123:localhost:64033 -L 3125:localhost:64035 "$XC_REGTEST_SSH_HOST"; do
             if [ "$attempt" -ge 10 ]; then
               echo "::error::The regtest tunnel did not open after 10 attempts"
               exit 1

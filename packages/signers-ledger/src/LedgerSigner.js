@@ -416,7 +416,7 @@ export class LedgerSigner extends Signer {
      * @param {import('../../core/src/signers/Signer.js').SignPsbtParams} params
      * @returns {Promise<import('../../core/src/signers/Signer.js').SignPsbtReturn>}
      */
-    async signPsbt({ psbtHex, chainId, signingPaths, envelopeReveal }) {
+    async signPsbt({ psbtHex, chainId, signingPaths, changeOutputs, envelopeReveal }) {
         // The renderer registers THIS class as the live signer, so the
         // RemoteSigner backstop is not in the path on desktop or the popup.
         // Without this the flag was ignored and the request failed later at
@@ -435,7 +435,9 @@ export class LedgerSigner extends Signer {
         // All-or-refuse: a mixed-input (co-signed) PSBT gets the capability
         // message here, not the converter's `no signingPath for input index N`.
         assertFullInputCoverage(this._id, decomposed.inputs.length, signingPaths);
-        const payload = toLedgerCreatePayment({ decomposed, chainId, signingPaths });
+        const payload = toLedgerCreatePayment({
+            decomposed, chainId, signingPaths, changeOutputs,
+        });
         const app = this._appFor(currency);
 
         const splitInputs = payload.inputs.map((i) => {
@@ -465,6 +467,7 @@ export class LedgerSigner extends Signer {
                     lockTime: payload.lockTime,
                     segwit: payload.segwit,
                     additionals: payload.additionals,
+                    ...(payload.changePath ? { changePath: payload.changePath } : {}),
                 }),
             );
         });

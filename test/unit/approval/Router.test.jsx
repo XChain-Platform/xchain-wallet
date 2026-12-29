@@ -229,5 +229,11 @@ describe('approval messaging', () => {
                 name: 'ApprovalInterruptedError',
                 message: 'This approval was interrupted. Return to the site and try again.',
             });
+        // A signing approval carries the password, and what it signs may have been sent.
+        await expect(messaging.resolveApproval('lost-request', { approved: true, password: 'pw' }))
+            .rejects.toMatchObject({
+                name: 'ApprovalInterruptedError',
+                message: 'Check your activity first: it may already have gone through.',
+            });
     });
 });

@@ -76,6 +76,7 @@ const messages = {
     'components.leftNav.showSideMenu': 'إظهار القائمة الجانبية',
     'components.leftNav.resizeSideMenu': 'تغيير حجم القائمة الجانبية',
     'components.leftNav.resizeSideMenuHint': 'اسحب لتغيير الحجم، أو اضغط على مفتاح البداية لإعادة التعيين.',
+    'components.leftNav.unreadRow': '{label}، محادثات غير مقروءة: {count, plural, one {#} other {#}}',
     'components.bottomTabBar.bottomNavigation': 'التنقل السفلي',
     'components.bottomTabBar.switchWallet': 'تبديل المحفظة',
     'components.contactsPickerScreen.contacts': 'جهات الاتصال',

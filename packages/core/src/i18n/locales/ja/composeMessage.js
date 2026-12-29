@@ -12,6 +12,9 @@ const messages = {
     'composeMessage.encryptionLabel': '暗号化',
     'composeMessage.fromHelp': 'このメッセージを送信し、ネットワーク手数料を支払うアドレスです。返信もこのアドレスに届きます。送信速度と手数料は Dogecoin が最も速く安く、Bitcoin が最も遅く堅牢です。',
     'composeMessage.recipientHelp': 'メッセージを受け取るアドレスです。アイコンから連絡先を選ぶか、このネットワーク上の任意のアドレスを貼り付けてください。',
+    'composeMessage.recipientNetworkLabel': '受取人のネットワーク',
+    'composeMessage.recipientNetworkHelp': 'このアドレス形式は Bitcoin と Litecoin で共通です。受取人がこのアドレスを使うネットワークを選んでください。',
+    'composeMessage.recipientNetworkPlaceholder': 'Bitcoin か Litecoin を選択',
     'composeMessage.messageHelp': '送信する本文です。プレーンテキストを選ばない限り暗号化され、ブロックチェーン上に永久に残ります。',
     'composeMessage.sendMessage': 'メッセージを送信',
     'composeMessage.preparingReview': '確認の準備をしています…',
@@ -30,6 +33,7 @@ const messages = {
     'composeMessage.keyMissing': 'このアドレスにはまだ暗号化できません。キーは、このアドレスが XChain トランザクションを送信した後にはじめて判明します。下の「プレーンテキスト」を選択するか、相手のキーをリクエストしてください。',
     'composeMessage.requestSession': '暗号化セッションをリクエスト（自分の鍵を公開）',
     'composeMessage.keyRequestSent': '鍵のリクエストを送信しました。相手が応答するか、いずれかのトランザクションを送信すると、暗号化したメッセージを送れるようになります。',
+    'composeMessage.keyRequestRefused': '鍵のリクエストはブロードキャストされましたが、ネットワークに拒否される見込みです。結果は履歴で確認してください。',
     'composeMessage.keyLookingUp': '受取人の公開鍵を検索しています…',
     'composeMessage.keyFound': '✓ 受取人の公開鍵が見つかりました。',
     'composeMessage.keyUnavailable': '受取人の暗号鍵は利用できなくなりました。更新して、もう一度お試しください。',
@@ -41,6 +45,7 @@ const messages = {
     'composeMessage.loadFailed': 'アドレスを読み込めませんでした。',
     'composeMessage.noSigningAddress': 'この配信ネットワークでは、署名に使用できるアドレスがありません。',
     'composeMessage.enterRecipient': '受取人のアドレスを入力してください。',
+    'composeMessage.chooseRecipientNetwork': '受取人のネットワークを選んでください。',
     'composeMessage.enterMessage': '送信するメッセージを入力してください。',
     'composeMessage.invalidAddress': '有効なアドレスを入力してください',
     'composeMessage.incorrectPassword': 'パスワードが正しくありません。',
@@ -55,7 +60,7 @@ const messages = {
     'composeMessage.whatMessage': 'メッセージ',
 
     'composeMessage.feeSummary': 'ネットワーク手数料: {amount}',
-    'composeMessage.networkHelp': 'メッセージを送信するネットワークです。送信者、受取人、手数料はすべてこのネットワーク上のものです。',
+    'composeMessage.networkHelp': 'メッセージを記録し、手数料を支払うネットワークです。受取人は別の対応ネットワークを使用できます。',
 };
 
 export default messages;

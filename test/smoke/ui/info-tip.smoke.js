@@ -88,7 +88,7 @@ assert.ok(
 // InfoTip: the Send at row (the trigger threshold) names its help text, hands
 // it to the shared row frame, and that frame mounts the InfoTip with it.
 // The help interpolates the formatted release default into the shared copy.
-assert.ok(/help:\s*t\('settings\.help\.ads\.sendAt',\s*\{\s*sendAt:\s*money\(ADS_DEFAULT_SEND_AT, currency\)\s*\}\)/.test(adsSrc),
+assert.ok(/help:\s*t\('settings\.help\.ads\.sendAt',\s*\{\s*sendAt:\s*money\(amounts\.sendAt, currency\)\s*\}\)/.test(adsSrc),
     'AdsSection.jsx gives the Send at row its help text');
 assert.ok(/<InlineRowFrame\b[\s\S]*?help=\{row\.help\}/.test(adsSrc),
     'AdsSection.jsx hands row help to the shared InlineRowFrame');

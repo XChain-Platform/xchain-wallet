@@ -1,8 +1,6 @@
 // Copyright © 2025–2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { addEnglish } from '../../store.js';
-
 const messages = {
     'hardwareSign.title': '在 {vendor} 上签名',
     'hardwareSign.backToConfirm': '返回确认页',
@@ -21,5 +19,4 @@ const messages = {
     'hardwareSign.notConnected': '您的 {vendor} 尚未连接。请插入设备并解锁，然后选择“批准”进行连接。',
 };
 
-addEnglish(messages);
 export default messages;

@@ -82,7 +82,6 @@ describe('script-check broadcast rejects', () => {
                 chainRegistry: { get: () => ({ coin: 'bitcoin', networkKind: 'mainnet' }) },
                 sdkRegistry,
                 chainId: 'bitcoin-mainnet',
-                // A bare native payment: the one action a mainnet chain accepts before launch.
                 actionData: { action: 'SEND', params: { TICK: 'BTC', AMOUNT: '0.0009', DESTINATION: 'bc1qout' } },
                 encoderOpts: { pubkey: '02aa' },
                 signingPaths: [{ inputIndex: 0, path: "m/84'/0'/0'/0/0" }],

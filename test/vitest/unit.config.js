@@ -115,6 +115,7 @@ export default defineConfig({
         include: [
             'test/unit/**/*.test.{js,jsx}',
             'test/e2e/fixtures/fundingAmount.test.js',
+            'test/e2e/fixtures/preflightFee.test.js',
         ],
         exclude: [
             'test/**/*.smoke.js',

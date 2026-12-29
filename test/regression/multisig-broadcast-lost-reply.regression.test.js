@@ -18,6 +18,8 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { finalizeMultisigSigningSession } from '../../packages/core/src/flows/multisigSigning.js';
+import { bookQueuedDelivery } from '../../packages/core/src/flows/adsDelivery.js';
+import { rawTxid } from '../../packages/core/src/signers/verifySignedTx.js';
 import { signedTxFor } from '../helpers/signedTx.js';
 
 // Real finalized bytes and the prevouts their PSBT records: the broadcast
@@ -87,6 +89,14 @@ const broadcast = (vault, sdkRegistry, chainRegistry) => finalizeMultisigSigning
     vault, sdkRegistry, chainRegistry, sessionId: FINALIZED.id, broadcast: true,
 });
 
+const rawAdsCommit = (bookingKey) => ({
+    chainId: FINALIZED.chainId,
+    donationIncluded: false,
+    mainnet: true,
+    reservationId: null,
+    bookingKey,
+});
+
 describe('multisig broadcast after a lost reply', () => {
     it('accrues a mainnet session once after terminal persistence', async () => {
         const h = memoryVault(FINALIZED, true);
@@ -94,6 +104,30 @@ describe('multisig broadcast after a lost reply', () => {
         const chainRegistry = { get: () => ({ networkKind: 'mainnet' }) };
         await broadcast(h.vault, sdkRegistry, chainRegistry);
         await broadcast(h.vault, sdkRegistry, chainRegistry);
+        expect(h.ads().queued).toBe('0.05');
+    });
+
+    it('books one step when session broadcast precedes raw delivery', async () => {
+        const h = memoryVault(FINALIZED, true);
+        const chainRegistry = { get: () => ({ networkKind: 'mainnet' }) };
+        await broadcast(h.vault, sdkWith(vi.fn(async () => ({ txid: FINALIZED.txid }))), chainRegistry);
+        await bookQueuedDelivery({
+            vault: h.vault,
+            chainRegistry,
+            adsCommit: rawAdsCommit(rawTxid(SIGNED.txHex)),
+        });
+        expect(h.ads().queued).toBe('0.05');
+    });
+
+    it('books one step when raw delivery precedes session broadcast', async () => {
+        const h = memoryVault(FINALIZED, true);
+        const chainRegistry = { get: () => ({ networkKind: 'mainnet' }) };
+        await bookQueuedDelivery({
+            vault: h.vault,
+            chainRegistry,
+            adsCommit: rawAdsCommit(rawTxid(SIGNED.txHex)),
+        });
+        await broadcast(h.vault, sdkWith(vi.fn(async () => ({ txid: FINALIZED.txid }))), chainRegistry);
         expect(h.ads().queued).toBe('0.05');
     });
 

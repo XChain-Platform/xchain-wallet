@@ -49,6 +49,7 @@ export const PENDING_TX_STATUSES = /** @type {const} */ ([
 ]);
 
 export const CONFIRMED_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+const CARRIERS = /** @type {const} */ (['OP_RETURN', 'P2SH', 'P2WSH', 'MULTISIGN', 'TAPROOT']);
 
 /**
  * @typedef {Object} PendingTx
@@ -82,6 +83,11 @@ export const CONFIRMED_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
  *          replaceability (null when the send did not say). Additive and
  *          undefined-tolerant: a record written before it carries none, and
  *          the RBF/cancel UX must read that as "unknown", never as "off"
+ * @property {typeof CARRIERS[number]} [carrier]  action carrier used by the stored plan
+ * @property {object[]} [carrierOutputs]  imported PSBT outputs carrying the decoded action
+ * @property {object | null} [decodedAction]  decoded imported PSBT action shown before signing
+ * @property {string} [commitPsbtHex]  unsigned commit PSBT for a two-transaction carrier
+ * @property {string} [revealPsbtHex]  unsigned reveal PSBT for a two-transaction carrier
  * @property {boolean} [chainConfirmed]  the wallet itself proved a block
  *          carries this transaction (from the coin's UTXO set, the explorer's
  *          transaction record or a confirmed descendant), as opposed to an
@@ -95,8 +101,17 @@ export const CONFIRMED_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
  * @property {boolean} [commitLanded]  a queued reveal or phase-2 spend whose
  *          commit is already on the network, so no retry or discard may retire
  *          it as 'failed' or delete it. Additive and undefined-tolerant
+ * @property {boolean} [broadcastUnanswered]  true once an attempt to send these
+ *          bytes ended without the node's answer, so the network may hold them.
+ *          Only an explicit false says every attempt was refused; a record
+ *          written before the field carries none and counts as unanswered
  * @property {boolean} [revealRetired]  a commit-landed reveal that will not be
  *          retried, so reconciliation can end its donation claim by encoding
+ * @property {boolean} [revealKept]  a record the user removed that still holds a signed
+ *          reveal or match payment: it stays in the vault, and no list, queue or fee bump reads it
+ * @property {boolean} [revealLost]  another confirmed transaction took the commit coin the reveal needs
+ * @property {boolean} [commitConfirmed]  a block holds the commit of a pair whose reveal
+ *          is still awaited: its coins are settled, but the send is not confirmed
  * @property {string | null} [commitTxid]  that landed commit's txid, which
  *          the queued record's own txid (the reveal's) no longer names
  * @property {string | null} [revealTxHex]  the signed reveal or phase-2 spend of a
@@ -131,6 +146,12 @@ export const CONFIRMED_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
  * @param {object} [input.params]   v2: raw action params snapshot (optional)
  * @param {Array<{tick: string, amount: string}>} [input.balanceDebits]
  * @param {boolean} [input.rbf]     whether the send signalled replaceability (optional)
+ * @param {typeof CARRIERS[number]} [input.carrier]
+ * @param {object[]} [input.carrierOutputs]
+ * @param {object} [input.decodedAction]
+ * @param {string} [input.commitPsbtHex]
+ * @param {string} [input.commitTxid]
+ * @param {string} [input.revealPsbtHex]
  * @returns {PendingTx}
  */
 export function createPendingTx(input) {
@@ -170,6 +191,14 @@ export function createPendingTx(input) {
         // MEMPOOL_ACTION frame or the mempool poll).
         mempoolSeenAt: null,
         rbf: typeof input.rbf === 'boolean' ? input.rbf : null,
+        ...(input.carrier !== undefined ? { carrier: input.carrier } : {}),
+        ...(Array.isArray(input.carrierOutputs) ? { carrierOutputs: input.carrierOutputs } : {}),
+        ...(input.decodedAction && typeof input.decodedAction === 'object'
+            ? { decodedAction: input.decodedAction }
+            : {}),
+        ...(input.commitPsbtHex !== undefined ? { commitPsbtHex: input.commitPsbtHex } : {}),
+        ...(input.commitTxid !== undefined ? { commitTxid: input.commitTxid } : {}),
+        ...(input.revealPsbtHex !== undefined ? { revealPsbtHex: input.revealPsbtHex } : {}),
     };
 }
 
@@ -217,6 +246,9 @@ export function validatePendingTx(record) {
     check(errors, 'tick', r.tick === undefined || isNullableString(r.tick), 'must be null or a string');
     check(errors, 'amount', r.amount === undefined || isNullableString(r.amount), 'must be null or a string');
     check(errors, 'params', r.params === undefined || isNullableObject(r.params), 'must be null or an object');
+    check(errors, 'carrier', r.carrier === undefined || isNullableString(r.carrier), 'must be null or a string');
+    check(errors, 'carrierOutputs', r.carrierOutputs === undefined || Array.isArray(r.carrierOutputs), 'must be an array');
+    check(errors, 'decodedAction', r.decodedAction === undefined || isNullableObject(r.decodedAction), 'must be null or an object');
     check(
         errors,
         'balanceDebits',
@@ -247,6 +279,24 @@ export function validatePendingTx(record) {
         r.rbf === undefined || r.rbf === null || typeof r.rbf === 'boolean',
         'must be null or a boolean',
     );
+    check(
+        errors,
+        'carrier',
+        r.carrier === undefined || isOneOf(r.carrier, CARRIERS),
+        `must be one of ${CARRIERS.join(', ')}`,
+    );
+    check(
+        errors,
+        'commitPsbtHex',
+        r.commitPsbtHex === undefined || isNonEmptyString(r.commitPsbtHex),
+        'must be a non-empty string',
+    );
+    check(
+        errors,
+        'revealPsbtHex',
+        r.revealPsbtHex === undefined || isNonEmptyString(r.revealPsbtHex),
+        'must be a non-empty string',
+    );
     // Inclusion proof, written only by the reconcile that found it. Same
     // undefined-tolerance: no record carries either field until then.
     check(
@@ -271,8 +321,27 @@ export function validatePendingTx(record) {
     );
     check(
         errors,
+        'broadcastUnanswered',
+        r.broadcastUnanswered === undefined || typeof r.broadcastUnanswered === 'boolean',
+        'must be a boolean',
+    );
+    check(
+        errors,
         'revealRetired',
         r.revealRetired === undefined || typeof r.revealRetired === 'boolean',
+        'must be a boolean',
+    );
+    check(
+        errors,
+        'revealKept',
+        r.revealKept === undefined || typeof r.revealKept === 'boolean',
+        'must be a boolean',
+    );
+    check(errors, 'revealLost', r.revealLost === undefined || typeof r.revealLost === 'boolean', 'must be a boolean');
+    check(
+        errors,
+        'commitConfirmed',
+        r.commitConfirmed === undefined || typeof r.commitConfirmed === 'boolean',
         'must be a boolean',
     );
     check(
@@ -361,12 +430,57 @@ export function queuedRevealOf(record) {
 }
 
 /**
+ * Tell whether a record holds a signed reveal the network was never shown, so no
+ * path may delete it. A sent pair names its reveal in `txid`; an unsent one its commit.
+ *
+ * @param {object | null | undefined} record
+ * @returns {boolean}
+ */
+export function holdsUnsentReveal(record) {
+    if (!record) return false;
+    if (record.revealRetired === true) return true;
+    const lower = (value) => (typeof value === 'string' ? value.toLowerCase() : '');
+    const txid = lower(record.txid);
+    const commitTxid = lower(record.commitTxid);
+    const carriesReveal = record.commitLanded === true || isNonEmptyString(record.revealTxHex);
+    if (record.status !== 'broadcast' && record.status !== 'indexed') {
+        return carriesReveal || Boolean(commitTxid && txid && txid !== commitTxid);
+    }
+    if (!carriesReveal) return false;
+    if (commitTxid && txid === commitTxid) return true;
+    return record.commitLanded !== true && Boolean(record.revealTxid) && txid !== lower(record.revealTxid);
+}
+
+/**
+ * Tell whether a record the user removes must stay in the vault, out of every list:
+ * it holds an unsent reveal, or a signed match payment auto pay must not make again.
+ *
+ * @param {object | null | undefined} record
+ * @returns {boolean}
+ */
+export function keptWhenRemoved(record) {
+    return holdsUnsentReveal(record) || (record?.action === 'COINPAY' && isNonEmptyString(record.txHex));
+}
+
+/**
  * @param {{ status?: string, confirmedAt?: string | null } | null | undefined} record
  * @param {number} nowMs
  * @param {number} [retentionMs]
  * @returns {boolean}
  */
 export function isPrunableConfirmedPendingTx(record, nowMs, retentionMs = CONFIRMED_RETENTION_MS) {
+    return isExpiredConfirmedPendingTx(record, nowMs, retentionMs) && !holdsUnsentReveal(record);
+}
+
+/**
+ * Tell whether a confirmed record is past the time it stays listed.
+ *
+ * @param {{ status?: string, confirmedAt?: string | null } | null | undefined} record
+ * @param {number} nowMs
+ * @param {number} [retentionMs]
+ * @returns {boolean}
+ */
+export function isExpiredConfirmedPendingTx(record, nowMs, retentionMs = CONFIRMED_RETENTION_MS) {
     if (!record || record.status !== 'indexed') return false;
     if (!isIsoTimestamp(record.confirmedAt)) return false;
     return nowMs - Date.parse(record.confirmedAt) >= retentionMs;

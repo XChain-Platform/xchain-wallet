@@ -61,7 +61,8 @@ describe('ComposeMessage turns a failed send into a sentence', () => {
 
     it('builds both submit payloads in one place', () => {
         expect((SRC.match(/buildMessageRequest\(\)/g) || [])).toHaveLength(3);
-        expect((SRC.match(/broadcastChainId: chainId/g) || [])).toHaveLength(1);
+        expect((SRC.match(/broadcastChainId: chainId/g) || [])).toHaveLength(2);
+        expect(SRC).toMatch(/submitExtra:\s*\{\s*chainId: destChainId,\s*broadcastChainId: chainId,/);
         expect(SRC).not.toContain('await messaging.messageActionHw');
     });
 

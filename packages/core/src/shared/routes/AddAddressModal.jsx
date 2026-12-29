@@ -69,7 +69,7 @@ function signerUnavailableMessage(err) {
  * @param {string} [props.addressSource]           persisted derivation source when the caller already loaded it
  * @param {string} [props.initialChainId]         chain to pre-select (Receive passes its active chain)
  * @param {() => void} props.onClose
- * @param {(count: number) => void} [props.onGenerated]   called with the number persisted, including a partial batch
+ * @param {(count: number, chainId: string | null) => void} [props.onGenerated] called with the number persisted and the receive chain, including a partial batch
  */
 // Users recognize address formats by their leading characters, not by
 // script-type names, so each Type option carries a "starts with ..."
@@ -237,7 +237,7 @@ export function AddAddressModal({ walletId, accountId, chainIds, addressSource, 
                     addressType: effectiveAddressType,
                     derivationIndex: index,
                 });
-                onGenerated?.(1);
+                onGenerated?.(1, effectiveChainId);
                 onClose();
             } catch (err) {
                 setError(userFacingMessage(
@@ -275,12 +275,12 @@ export function AddAddressModal({ walletId, accountId, chainIds, addressSource, 
                 generated = i + 1;
                 setDone(generated);
             }
-            onGenerated?.(generated);
+            onGenerated?.(generated, purpose === 'receive' ? effectiveChainId : null);
             onClose();
         } catch (err) {
             // A completed iteration is already in the vault, so refresh the
             // parent list even though the modal stays open for the error.
-            if (generated > 0) onGenerated?.(generated);
+            if (generated > 0) onGenerated?.(generated, purpose === 'receive' ? effectiveChainId : null);
             setError(userFacingMessage(
                 err,
                 signerUnavailableMessage(err)

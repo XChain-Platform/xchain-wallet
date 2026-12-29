@@ -25,6 +25,7 @@ import {
 } from '../../../packages/core/src/flows/backupFile.js';
 import { createDefaultSettings } from '../../../packages/core/src/schemas/settings.js';
 import { deriveMasterKey, encrypt, bytesToBase64 } from '../../../packages/core/src/crypto/index.js';
+import { DuplicateWalletError } from '../../../packages/core/src/flows/_persistHdWallet.js';
 
 const KDF_PARAMS = {
     algorithm: 'argon2id',
@@ -153,17 +154,29 @@ describe('integration/flows/backup-add-mode', () => {
         expect(keep.walletId).toBe('keep');
     });
 
-    it('add mode lets the user import the same backup twice into the same vault', async () => {
+    it('add mode refuses the same HD wallet backup twice without changing the vault', async () => {
         const targetVault = makeVault();
         const first = await importBackupFile({
             vault: targetVault, fileContent: exported, password, mode: 'add',
         });
-        const second = await importBackupFile({
+        await expect(importBackupFile({
             vault: targetVault, fileContent: exported, password, mode: 'add',
-        });
-        expect(first.walletId).not.toBe(second.walletId);
-        const wallets = await targetVault.wallets.list();
-        expect(wallets).toHaveLength(2);
+        })).rejects.toMatchObject({ name: 'DuplicateWalletError' });
+        expect(await targetVault.wallets.list()).toHaveLength(1);
+        expect(await targetVault.accounts.list()).toHaveLength(1);
+        expect(await targetVault.addresses.list()).toHaveLength(2);
+        expect((await targetVault.wallets.list())[0].id).toBe(first.walletId);
+    });
+
+    it('serializes concurrent add-mode restores of the same HD wallet', async () => {
+        const targetVault = makeVault();
+        const settled = await Promise.allSettled([1, 2].map(() => importBackupFile({
+            vault: targetVault, fileContent: exported, password, mode: 'add',
+        })));
+        expect(settled.filter((entry) => entry.status === 'fulfilled')).toHaveLength(1);
+        const rejected = settled.find((entry) => entry.status === 'rejected');
+        expect(rejected?.reason).toBeInstanceOf(DuplicateWalletError);
+        expect(await targetVault.wallets.list()).toHaveLength(1);
     });
 
     it('remaps active-address overrides and drops stale address ids', async () => {

@@ -368,6 +368,10 @@ export function replaceTx(opts) {
     return /** @type {any} */ (sendMessage('tx.replace', opts));
 }
 
+export function cpfpTx(opts) {
+    return /** @type {any} */ (sendMessage('tx.cpfp', opts));
+}
+
 /**
  * §20 / G040: Watcher-mode encode-only helper.
  * @param {object} opts
@@ -408,7 +412,7 @@ export function quoteMaxSendable(opts) {
 
 /**
  * Run sdk.preflight host-side and return the report.
- * @param {{ chainId: string, actionString: string, source?: string, localDeltas?: Array<{tick:string,amount:string}>, bypassCache?: boolean, mode?: 'report'|'enforce'|'local' }} opts
+ * @param {{ chainId: string, actionString?: string, actionData?: { action: string, params: object }, source?: string, localDeltas?: Array<{tick:string,amount:string}>, bypassCache?: boolean, mode?: 'report'|'enforce'|'local' }} opts
  */
 export function preflight(opts) {
     return /** @type {any} */ (sendMessage('action.preflight', opts));
@@ -505,6 +509,10 @@ export function broadcastSignedTxRequest(opts) {
     return /** @type {any} */ (sendMessage('broadcast.signedTx', opts));
 }
 
+export function broadcastWatcherBundleRequest(opts) {
+    return /** @type {any} */ (sendMessage('broadcast.watcherBundle', opts));
+}
+
 /**
  * §20.5: export this wallet's pairing payload (account-level
  * PUBLIC key material only) for its watcher/signer partner to scan.
@@ -553,6 +561,10 @@ export function signPsbtUserInitiated(opts) {
  */
 export function signPsbtUserInitiatedHw(opts) {
     return /** @type {any} */ (sendMessage('auth.signPsbt.hw', opts));
+}
+
+export function signWatcherBundleRequest(opts) {
+    return /** @type {any} */ (sendMessage('auth.signWatcherBundle', opts));
 }
 
 /**
@@ -790,6 +802,14 @@ export function planDeploy(req) {
     return /** @type {any} */ (sendMessage('deploy.plan', req));
 }
 
+/**
+ * Has this address already used up the parts of this source? (read-only)
+ * @param {{ walletId: string, chainId: string, source: string, codeHash: string, savedId?: string }} req
+ */
+export function checkDeployParts(req) {
+    return /** @type {any} */ (sendMessage('deploy.checkParts', req));
+}
+
 /** PC-38: run or resume a chunked deploy (N+1 sequential signed legs). */
 export function deployChunked(opts) {
     return /** @type {any} */ (sendMessage('action.deployChunked', opts));
@@ -814,6 +834,11 @@ export async function fileMultipart(opts) {
     return /** @type {any} */ (sendMessage('action.fileMultipart', pickedRef
         ? { ...opts, fileRef: pickedRef }
         : opts));
+}
+
+/** Estimate a large multi-send job. */
+export function largeMultiSendEstimate(req) {
+    return /** @type {any} */ (sendMessage('largeMultiSend.estimate', req));
 }
 
 /** Start a large multi-send job. */
@@ -1394,7 +1419,7 @@ export function signMultisigLocally(req) {
     return /** @type {any} */ (sendMessage('multisigSign.signLocally', req));
 }
 
-/** @param {object} req */
+/** @param {{ chainId: string, code: string, targetHeight?: number, gasLimit?: string|number }} req */
 export function validateContractCode(req) {
     return /** @type {any} */ (sendMessage('contracts.validate', req));
 }
@@ -1409,7 +1434,7 @@ export function getContractExportedMeta(req) {
     return /** @type {any} */ (sendMessage('contracts.getExportedMeta', req));
 }
 
-/** @param {object} req */
+/** @param {{ chainId: string, code: string, targetHeight?: number }} req */
 export function suggestContractGasLimit(req) {
     return /** @type {any} */ (sendMessage('contracts.suggestGasLimit', req));
 }
@@ -1794,6 +1819,16 @@ export function getActionFormats(req) {
  */
 export function listAnyCoinItems(req) {
     return /** @type {any} */ (sendMessage('sdk.listAnyCoinItems', req));
+}
+
+/**
+ * Whether the chain can remove an address-list member stored in a form it no
+ * longer accepts. Answers false before the activation and on any failure.
+ *
+ * @param {{ chainId: string }} req
+ */
+export function isListRemoveByAddressIdActive(req) {
+    return /** @type {any} */ (sendMessage('sdk.isListRemoveByAddressIdActive', req));
 }
 
 /**

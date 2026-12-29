@@ -27,6 +27,7 @@
 // validation while supplying its own IO.
 
 import { BROADCAST_QUEUE_STORAGE_KEY } from '@xchain-wallet/core/shared/utils/wipeWalletStorage.js';
+import { byteFreeSettlement, hasSignedByteField, withoutSignedByteFields } from './broadcastQueueStore.js';
 
 const STORAGE_KEY = BROADCAST_QUEUE_STORAGE_KEY;
 export const BROADCAST_QUEUE_STORAGE_VERSION = 1;
@@ -36,7 +37,7 @@ export const BROADCAST_QUEUE_STORAGE_VERSION = 1;
  * `pendingTxId`, `resumedClaim` and `adsCommit` tie a stored entry to its vault
  * record and ADS verdict. `siblingPendingTxIds` is a live-only link rebuilt
  * from owned PendingTx records and is never authoritative storage data.
- * @typedef {{ id: string, chainId: string, signedTxHex: string, summary: string, signedAt: number, txid?: string, pendingTxId?: string, siblingPendingTxIds?: string[], soldNames?: string[], resumedClaim?: boolean, rbfReplacesPendingTxId?: string, commitLanded?: true, commitTxid?: string, revealTxHex?: string, revealTxid?: string, retryAttempt?: number, nextRetryAt?: number, adsCommit?: { chainId: string, donationIncluded: boolean, donatedFiat?: string, currency?: string, mainnet?: boolean, reservationId?: string, bookingKey?: string, encoding?: string } }} QueueEntry
+ * @typedef {{ id: string, chainId: string, signedTxHex: string, summary: string, signedAt: number, txid?: string, pendingTxId?: string, siblingPendingTxIds?: string[], soldNames?: string[], resumedClaim?: boolean, broadcastUnanswered?: boolean, rbfReplacesPendingTxId?: string, commitLanded?: true, commitTxid?: string, revealTxHex?: string, revealTxid?: string, retryAttempt?: number, nextRetryAt?: number, adsCommit?: { chainId: string, donationIncluded: boolean, donatedFiat?: string, currency?: string, mainnet?: boolean, reservationId?: string, bookingKey?: string, encoding?: string } }} QueueEntry
  */
 
 /**
@@ -334,18 +335,23 @@ function splitBlob(blob) {
 /**
  * Defensive parse for the journal. A record without the id it names or without
  * a write to apply cannot be replayed, so it is dropped rather than kept as a
- * permanent resident of the blob.
+ * permanent resident of the blob. A record an earlier build wrote with signed
+ * bytes loses only those bytes, so its write still applies.
  */
 function coerceSettlements(v) {
     if (!Array.isArray(v)) return [];
     return v.flatMap((s) => {
         if (!s || typeof s !== 'object' || typeof s.id !== 'string'
             || typeof s.pendingTxId !== 'string' || !s.pendingTxId) return [];
-        if (s.op === 'discard') return [s];
-        if (s.op === 'patch' && s.patch && typeof s.patch === 'object') return [s];
+        if (hasSignedByteField(s)) {
+            console.warn('broadcast.queue: removed signed bytes from a stored settlement record');
+        }
+        if (s.op === 'discard' || (s.op === 'patch' && s.patch && typeof s.patch === 'object')) {
+            const { quarantined: _marker, ...kept } = s;
+            return [withoutSignedByteFields(byteFreeSettlement(kept))];
+        }
         if (s.op !== 'reveal' || !s.reveal || typeof s.reveal !== 'object') return [];
-        const sourcePatch = s.patch && typeof s.patch === 'object' ? s.patch : {};
-        const { txHex: _tx, signedTxHex: _signed, revealTxHex: _reveal, ...patch } = sourcePatch;
+        const patch = s.patch && typeof s.patch === 'object' ? withoutSignedByteFields(s.patch) : {};
         return [{
             id: s.id,
             ...(typeof s.walletId === 'string' && s.walletId ? { walletId: s.walletId } : {}),

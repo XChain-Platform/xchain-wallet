@@ -42,4 +42,12 @@ describe('multipart signer capability copy', () => {
             { fallback: 'File upload failed.' },
         )).toBe(message);
     });
+
+    it('preserves the large-send software-wallet remedy ahead of a form fallback', () => {
+        const message = 'This signer cannot sign the second transaction each large send needs. Use a software wallet key.';
+        expect(submitFailureMessage(
+            { name: 'LargeMultiSendSignerCapabilityError', message },
+            { fallback: 'Large send failed.' },
+        )).toBe(message);
+    });
 });

@@ -79,6 +79,7 @@ const messages = {
     "screen.OrderActionPanel.allowListHelp": "이 목록에 있는 주소만 주문을 체결할 수 있습니다. 본인이 소유한 목록을 선택하세요. 변경하지 않은 필드에는 현재 목록이 유지됩니다.",
     "screen.OrderActionPanel.blockListHelp": "이 목록에 있는 주소는 주문을 체결할 수 없습니다. 본인이 소유한 목록을 선택하세요. 변경하지 않은 필드에는 현재 목록이 유지됩니다.",
     "screen.OrderActionPanel.cancelResultCopy": "주문 취소가 확인되면 주문이 종료되고 에스크로에 있는 자산이 모두 사용자에게 돌아옵니다.",
+    "screen.OrderActionPanel.cancelWaits": "진행 중인 결제가 모두 처리되면 취소할 수 있습니다.",
     "screen.OrderActionPanel.editResultCopy": "주문 수정이 확인되면 변경 사항이 적용됩니다.",
     "screen.OrderActionPanel.orderCancel": "주문 취소",
     "screen.OrderActionPanel.orderEdit": "주문 수정",

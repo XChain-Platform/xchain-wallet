@@ -14,6 +14,7 @@ const messages = {
     'screen.pinned03.notSelectedNetwork': '選択したネットワークに属していません。',
     'screen.pinned03.publishEdit': '編集を公開',
     'screen.pinned03.reconcileBlocked': '公開済みリストには、送信していないアドレスが {count, plural, one {1 件} other {# 件}}含まれています: {addresses}。このエアドロップは{count, plural, one {そのアドレス} other {それらのアドレス}}にも支払うため、署名をブロックしました。新しいエアドロップで修正済みリストを公開するか、「既存のリスト」で確認済みのリストを選択してください。',
+    'screen.pinned03.removalUnsupported': 'このリストは、現在のネットワークのルールでは削除できない形式でそのアドレスを保存しています。今署名すると、リストは変わらないまま手数料がかかります。',
     'screen.pinned03.repointInactiveWarning': 'リスト #{oldIndex} は、各参照元を手動で付け替えるまで、参照されているすべての場所で有効なままです。ウォレットでは完了を確認できないため、次の操作にかかわらずこの警告が表示されます。',
     'screen.pinned03.repointUnknownWarning': 'このネットワークでリスト編集の解決が有効でない限り、リスト #{oldIndex} は、各参照元を手動で付け替えるまで、参照されているすべての場所で有効なままです。',
     'screen.pinned03.reviewListEdit': 'リスト編集を確認',

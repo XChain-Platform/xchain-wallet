@@ -10,10 +10,12 @@
 
 // Unit tests for the native-coin fee pre-flight guardrail.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { XChainSDK } from 'xchain-sdk';
 import {
     applyNativeFeePreflight,
     NativeFeeForfeitError,
+    quoteContractActionInXchain,
     NATIVE_FEE_WARNING,
     nativeFeeErrorMessage,
     nativeFeeToggleLabel,
@@ -21,6 +23,7 @@ import {
     resolveDustThreshold,
 } from '../../../packages/core/src/sdk/nativeFeePreflight.js';
 import { protocolFeeRowCopy } from '../../../packages/core/src/flows/protocolFeeRow.js';
+import { submitFailureMessage } from '../../../packages/core/src/shared/utils/submitFailureMessage.js';
 
 const FEE_DESTINATIONS = Object.freeze({
     'bitcoin-mainnet': '1FeesxM9LTEjBYVTkynK6jfDBgvksuh2WL',
@@ -72,6 +75,72 @@ describe('applyNativeFeePreflight', () => {
         expect(sdk.seen.opts.source).toBe('src1');
     });
 
+    it('sizes a start-up deploy to the chosen gas limit and strips the internal flag', async () => {
+        const sdk = makeSdk({
+            requiredFeeSats: 1000,
+            requiredFeeSatsExact: '1000',
+            requiredFeeNative: '0.00001000',
+            xchainFee: '1',
+            constructorFees: {
+                chosenLimit: {
+                    gasLimit: 100000,
+                    gasCost: 200000,
+                    xchain: '2',
+                    native: '0.00002000',
+                    nativeSatsExact: '2000',
+                },
+            },
+        });
+        const out = await applyNativeFeePreflight({
+            sdk,
+            actionData: { action: 'DEPLOY', params: { CODE: 'source', GAS_LIMIT: '100000' } },
+            encoderOpts: {
+                payFeeInNativeCoin: true,
+                fundDeployConstructor: true,
+                approvedNativeFeeSats: '2000',
+            },
+        });
+
+        expect(out.quote).toMatchObject({
+            requiredFeeSats: 2000,
+            requiredFeeSatsExact: '2000',
+            constructorFeeSelected: true,
+        });
+        expect(out.encoderOpts.customOutputs).toEqual([{
+            address: FEE_DESTINATIONS['bitcoin-mainnet'], value: 2000,
+        }]);
+        expect(out.encoderOpts.fundDeployConstructor).toBeUndefined();
+        expect(out.encoderOpts.approvedNativeFeeSats).toBeUndefined();
+    });
+
+    it('keeps the approved amount as the upper bound for a start-up deploy', async () => {
+        const sdk = makeSdk({
+            requiredFeeSats: 1000,
+            requiredFeeSatsExact: '1000',
+            requiredFeeNative: '0.00001000',
+            xchainFee: '1',
+            constructorFees: {
+                chosenLimit: {
+                    gasLimit: 100000,
+                    gasCost: 200000,
+                    xchain: '2',
+                    native: '0.00002000',
+                    nativeSatsExact: '2000',
+                },
+            },
+        });
+
+        await expect(applyNativeFeePreflight({
+            sdk,
+            actionData: { action: 'DEPLOY', params: { CODE: 'source', GAS_LIMIT: '100000' } },
+            encoderOpts: {
+                payFeeInNativeCoin: true,
+                fundDeployConstructor: true,
+                approvedNativeFeeSats: '1999',
+            },
+        })).rejects.toMatchObject({ name: 'NativeFeeForfeitError', reason: 'increased' });
+    });
+
     it('merges the native output with caller-supplied customOutputs', async () => {
         const sdk = makeSdk();
         const out = await applyNativeFeePreflight({
@@ -107,6 +176,174 @@ describe('applyNativeFeePreflight', () => {
         expect(err).toBeInstanceOf(NativeFeeForfeitError);
         expect(err.reason).toBe('invalid');
         expect(err.quote.error).toMatch(/stale/);
+    });
+
+    const DEPLOY = { action: 'DEPLOY', params: { VERSION: '0', CODE: 'Y29kZQ==', GAS_LIMIT: '100000' } };
+    const CALL = { action: 'EXECUTE', params: { VERSION: '0', CONTRACT_ACTION_INDEX: '7', METHOD: 'run' } };
+    const CALL_BATCH = { action: 'BATCH', params: { VERSION: '0', COMMAND: 'EXECUTE|0|7|run' } };
+    const TOO_HEAVY = {
+        supported: true, staticQuote: true, validated: false, valid: false, xchainFee: null,
+        error: 'invalid: CODE_ENCODING (contract needs more than 250000 gas to load)',
+    };
+    const UNKNOWN_CONTRACT = {
+        supported: true, valid: false, status: 'invalid: CONTRACT_ACTION_INDEX (unknown)',
+        error: 'invalid: CONTRACT_ACTION_INDEX (unknown)', xchainFee: '0.01000000',
+    };
+    const BATCH_DENIED = {
+        supported: false, action: 'BATCH', denied: true, valid: false, deniedSubAction: 'EXECUTE',
+        error: 'native fee quote not supported for BATCH with a EXECUTE sub-command (the public quote cannot safely run it)',
+    };
+    const BUSY = {
+        supported: true, valid: false, busy: true, retryable: true,
+        error: 'fee quote busy (8 quotes already pending); retry shortly',
+    };
+    const NO_VERDICT = {
+        supported: true, valid: null, retryable: true, noVerdict: true, status: null, validated: false, xchainFee: null,
+        error: 'fee quote produced no verdict (the dry-run did not finish: handler threw: timeout); retry shortly',
+    };
+    const NETWORKS = ['bitcoin-mainnet', 'litecoin-mainnet', 'dogecoin-mainnet'];
+
+    it.each(NETWORKS.flatMap((network) => [
+        [network, DEPLOY, TOO_HEAVY, 'invalid'],
+        [network, CALL, UNKNOWN_CONTRACT, 'invalid'],
+        [network, CALL_BATCH, BATCH_DENIED, 'unsupported'],
+    ]))('stops a network-refused action on %s before adding an output', async (network, actionData, quote, reason) => {
+        const sdk = makeSdk({}, network);
+        sdk.quoteNativeFee = vi.fn().mockResolvedValue(quote);
+        await expect(applyNativeFeePreflight({
+            sdk, actionData, encoderOpts: { payFeeInNativeCoin: true },
+        })).rejects.toMatchObject({ name: 'NativeFeeForfeitError', reason });
+        expect(sdk.quoteNativeFee).toHaveBeenCalledOnce();
+    });
+
+    // The SDK itself, answering from a stubbed explorer, so its own busy retry counts.
+    function realSdk(network, ...answers) {
+        const sdk = new XChainSDK({ network, preflight: false });
+        const getFeeQuote = vi.fn(async () => ({ ...(answers.length > 1 ? answers.shift() : answers[0]) }));
+        sdk.explorer = { getFeeQuote };
+        return { sdk, getFeeQuote };
+    }
+    async function settled(promise) {
+        promise.catch(() => {});
+        await vi.runAllTimersAsync();
+        return promise;
+    }
+
+    it.each([
+        ['bitcoin-mainnet', 1_013],
+        ['litecoin-mainnet', 1_184_830],
+        ['dogecoin-mainnet', 1_184_830],
+    ])('waits out serial busy replies before sizing one output on %s', async (network, sats) => {
+        vi.useFakeTimers();
+        try {
+            const { sdk, getFeeQuote } = realSdk(network, BUSY, BUSY, {
+                supported: true, staticQuote: true, validated: false, valid: null, error: null,
+                requiredFeeSats: sats, requiredFeeSatsExact: String(sats),
+                xchainFee: '1.01303000', feeDestination: FEE_DESTINATIONS[network],
+            });
+            const out = await settled(applyNativeFeePreflight({
+                sdk, actionData: DEPLOY, encoderOpts: { payFeeInNativeCoin: true },
+            }));
+            expect(getFeeQuote).toHaveBeenCalledTimes(3);
+            expect(out.encoderOpts.customOutputs).toEqual([{ address: FEE_DESTINATIONS[network], value: sats }]);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it.each([['busy', BUSY, 4], ['no verdict', NO_VERDICT, 2]])(
+        'after the tries, %s stops a coin payment and returns to an XCHAIN payment',
+        async (_label, answer, requests) => {
+            vi.useFakeTimers();
+            try {
+                const coin = realSdk('litecoin-mainnet', answer);
+                await expect(settled(applyNativeFeePreflight({
+                    sdk: coin.sdk, actionData: DEPLOY, encoderOpts: { payFeeInNativeCoin: true },
+                }))).rejects.toMatchObject({ name: 'NativeFeeForfeitError', reason: 'invalid' });
+                expect(coin.getFeeQuote).toHaveBeenCalledTimes(requests);
+
+                const xchain = realSdk('bitcoin-mainnet', answer);
+                await expect(settled(quoteContractActionInXchain({ sdk: xchain.sdk, actionData: DEPLOY })))
+                    .resolves.toMatchObject({ error: answer.error });
+                expect(xchain.getFeeQuote).toHaveBeenCalledTimes(requests);
+            } finally {
+                vi.useRealTimers();
+            }
+        },
+    );
+
+    it('returns no quote to an XCHAIN payment when the service cannot be reached', async () => {
+        const sdk = { quoteNativeFee: vi.fn().mockRejectedValue(new Error('timeout')) };
+        await expect(quoteContractActionInXchain({ sdk, actionData: CALL })).resolves.toBeNull();
+        await expect(quoteContractActionInXchain({ sdk: {}, actionData: CALL })).resolves.toBeNull();
+    });
+
+    const PRICED_BATCH = { supported: true, valid: true, requiredFeeSats: 2000, feeDestination: FEE_DESTINATIONS['litecoin-mainnet'] };
+    const batchSdk = (...answers) => {
+        const sdk = makeSdk({}, 'litecoin-mainnet');
+        sdk.actions = { createAction: () => ({ actionString: 'BATCH|0|EXECUTE|0|7|run' }) };
+        sdk.quoteNativeFee = vi.fn();
+        answers.forEach((answer) => sdk.quoteNativeFee.mockResolvedValueOnce(answer));
+        return sdk;
+    };
+
+    it('asks about a batched call once, after one priced batch answer', async () => {
+        const sdk = batchSdk(PRICED_BATCH, { supported: true, valid: true, validated: true, estimatedGasCost: 1052 });
+        await applyNativeFeePreflight({
+            sdk, actionData: CALL_BATCH, encoderOpts: { payFeeInNativeCoin: true }, source: 'src',
+        });
+        expect(sdk.quoteNativeFee.mock.calls.map(([asked]) => asked)).toEqual([CALL_BATCH, 'EXECUTE|0|7|run']);
+    });
+
+    it('refuses a batched call that needs more gas than a batch gives it', async () => {
+        const sdk = batchSdk(PRICED_BATCH, { supported: true, valid: true, validated: true, estimatedGasCost: 50000 });
+        await expect(applyNativeFeePreflight({
+            sdk, actionData: CALL_BATCH, encoderOpts: { payFeeInNativeCoin: true }, source: 'src',
+        })).rejects.toMatchObject({ name: 'BatchExecuteGasError', reason: 'unsafe' });
+    });
+
+    it('asks nothing more about a batched call once the tries are used up', async () => {
+        const sdk = batchSdk({ ...BUSY, retryAfterMs: 0 }, PRICED_BATCH);
+        await expect(applyNativeFeePreflight({
+            sdk, actionData: CALL_BATCH, encoderOpts: { payFeeInNativeCoin: true }, source: 'src',
+        })).rejects.toMatchObject({ name: 'BatchExecuteGasError', reason: 'unavailable' });
+        expect(sdk.quoteNativeFee).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+        ['UNKNOWN', { quote: { supported: false, action: 'BATCH', deniedSubAction: 'EXECUTE', error: 'native fee quote not supported for BATCH with a EXECUTE sub-command' } }, 'NativeFeeForfeitError', 'unsupported'],
+        ['UNKNOWN', { cause: 'HTTP 400' }, 'NativeFeeForfeitError', 'unsupported'],
+        ['UNKNOWN', { quote: { supported: true, valid: false, error: 'invalid: SOURCE (sleeping)' } }, 'NativeFeeForfeitError', 'invalid'],
+        ['UNKNOWN', { quote: { supported: true, valid: true, subCommands: [] } }, 'BatchExecuteGasError', 'unavailable'],
+        ['UNSAFE', { quote: { supported: true, valid: true } }, 'BatchExecuteGasError', 'unsafe'],
+    ])('words the SDK refusal of a batched call for the user: %s %j', async (code, details, name, reason) => {
+        const sdk = batchSdk();
+        sdk.quoteNativeFee.mockRejectedValue(Object.assign(
+            new Error('BATCH command index 0 gas need could not be determined; send this call on its own'),
+            { name: 'SDKConfigError', code: `BATCH_EXECUTE_GAS_${code}`, details },
+        ));
+        const err = await applyNativeFeePreflight({
+            sdk, actionData: CALL_BATCH, encoderOpts: { payFeeInNativeCoin: true }, source: 'src',
+        }).catch((e) => e);
+        expect(err).toMatchObject({ name, reason });
+        const shown = submitFailureMessage({ name: err.name, code: err.code, message: err.message }, {
+            chainId: 'litecoin-mainnet', coinTicker: 'LTC', mandatory: true, action: 'EXECUTE', fallback: 'Batch failed.',
+        });
+        expect(shown).not.toMatch(/BATCH command|Batch failed|went wrong/);
+        if (reason === 'unsupported' || reason === 'unsafe') expect(shown).toContain('Send the contract call as its own transaction.');
+    });
+
+    it('does not retry busy for another action kind', async () => {
+        const sdk = makeSdk();
+        sdk.quoteNativeFee = vi.fn().mockResolvedValue({
+            valid: false, busy: true, retryable: true, retryAfterMs: 0,
+        });
+        await expect(applyNativeFeePreflight({
+            sdk,
+            actionData: ACTION,
+            encoderOpts: { payFeeInNativeCoin: true },
+        })).rejects.toMatchObject({ name: 'NativeFeeForfeitError' });
+        expect(sdk.quoteNativeFee).toHaveBeenCalledOnce();
     });
 
     it('adds no output when the required native fee is zero', async () => {
@@ -378,11 +615,7 @@ describe('nativeFeeErrorMessage', () => {
         });
     });
 
-    // `invalid` is two situations under one name, and only the price half is
-    // temporary. Found live (wallet E2E session 24): a stake larger than the balance
-    // answered `invalid: insufficient funds (AMOUNT)` and the wallet told the user the
-    // LTC fee price was temporarily unavailable and to try again in a moment. The price
-    // was fine, the stake was not, and waiting could never fix it.
+    // An insufficient balance is not a price failure and can change when funds arrive.
     it('reports a non-price rejection as itself instead of blaming the price feed', () => {
         const err = new NativeFeeForfeitError({
             reason: 'invalid',
@@ -396,7 +629,54 @@ describe('nativeFeeErrorMessage', () => {
         // The doubled "invalid:" the indexer prefixes its verdict with is not user copy.
         expect(msg).not.toMatch(/invalid: insufficient/);
         expect(msg).toMatch(/Nothing was signed or sent/);
-        expect(msg).toMatch(/Waiting will not change this/);
+        expect(msg).not.toMatch(/Waiting will not change this/);
+    });
+
+    it.each([
+        'invalid: MINT_START_BLOCK',
+        'MINT_START_BLOCK',
+        'invalid: CALLBACK_BLOCK (block index)',
+        'CALLBACK_BLOCK (block index)',
+        'invalid: not admitted before mainnet launch (only validator and seed-source transactions are indexed until then)',
+        'not admitted before mainnet launch (only validator and seed-source transactions are indexed until then)',
+        'invalid: ACTION is not yet activated',
+        'ACTION is not yet activated',
+        'invalid: SOURCE (sleeping)',
+        'invalid: ANCHOR before activation',
+        'invalid: CONTROLLER (not active)',
+        'invalid: no active stake',
+        'invalid: EPOCH_HEIGHT (in the future)',
+    ])('does not call the changeable network reason permanent: %s', (detail) => {
+        const err = new NativeFeeForfeitError({ reason: 'invalid', quote: { valid: false, error: detail } });
+        const msg = nativeFeeErrorMessage(err, { coinTicker: 'LTC', mandatory: true });
+
+        expect(msg).not.toMatch(/Waiting will not change this/i);
+    });
+
+    it.each([
+        'invalid: MINT_STOP_BLOCK',
+        'invalid: CALLBACK_BLOCK (format)',
+        'invalid: MINT_START_BLOCK < BLOCK_INDEX',
+    ])('keeps permanent advice for the submitted action: %s', (detail) => {
+        const err = new NativeFeeForfeitError({ reason: 'invalid', quote: { valid: false, error: detail } });
+        expect(nativeFeeErrorMessage(err, { coinTicker: 'LTC', mandatory: true }))
+            .toMatch(/Waiting will not change this/i);
+    });
+
+    it.each([
+        'fee quote busy (the indexer is processing a block; waited 1500ms for the database transaction lock); retry shortly',
+        'fee quote busy (12 quotes already pending); retry shortly',
+        'fee quote produced no verdict (dry run aborted); retry shortly',
+    ])('says to try again when the fee service is only busy: %s', (detail) => {
+        const err = new NativeFeeForfeitError({ reason: 'invalid', quote: { valid: false, error: detail } });
+        // The second form is what is left of the error after it crosses to the page.
+        for (const shown of [err, { name: err.name, message: err.message }]) {
+            for (const mandatory of [true, false]) {
+                expect(nativeFeeErrorMessage(shown, { coinTicker: 'LTC', mandatory })).toBe(
+                    "The network is busy and couldn't check this yet. Nothing was sent. Try again in a few seconds.",
+                );
+            }
+        }
     });
 
     it('keeps the temporary wording when the rejection really is the price feed', () => {

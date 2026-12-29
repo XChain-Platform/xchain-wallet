@@ -9,6 +9,7 @@
 // contact legal@dankest.llc.
 
 import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/preflightCopy.js';
 import '../../i18n/locales/en/screens/g16.js';
 import '../../i18n/locales/en/screens/pinned23.js';
 
@@ -49,6 +50,52 @@ const CONSENSUS_REFUSAL_COPY = [
 ];
 const UNINFORMATIVE_REFUSAL = /^(?:internal encoder error|(?:(?:future )?internal|unknown|unexplained) (?:error|failure|refusal|.* wording))$/i;
 
+export const BRIDGE_OUT_FINDING = 'BRIDGE_OUT_NOT_OPEN';
+/** The network's exact refusal of a new transfer to another chain. */
+export const BRIDGE_OUT_STATUS = 'invalid: XBRIDGE (new cross-chain transfers closed)';
+
+/** Whether a text is exactly that refusal, with or without its status prefix. */
+export function isBridgeOutRefusal(value) {
+    return typeof value === 'string'
+        && `invalid: ${value.trim().replace(/^invalid:\s*/, '')}` === BRIDGE_OUT_STATUS;
+}
+
+function isOffMainnet(f) {
+    const chainId = f?.data?.chainId;
+    const networkKind = String(f?.data?.networkKind || '').trim().toLowerCase();
+    return networkKind
+        ? networkKind !== 'mainnet'
+        : typeof chainId === 'string' && chainId.length > 0 && !chainId.endsWith('-mainnet');
+}
+
+export function bridgeOutNotOpenMessage(f) {
+    return isOffMainnet(f)
+        ? t(
+            'preflightCopy.bridgeOutNotOpen.network',
+            {},
+            "Sending tokens to another chain isn't open on this network yet. Tokens already on another chain can still be sent back.",
+        )
+        : t(
+            'preflightCopy.bridgeOutNotOpen.mainnet',
+            {},
+            "Sending tokens to another chain isn't open on mainnet yet. Tokens already on another chain can still be sent back.",
+        );
+}
+
+export function crossChainOffersNotOpenMessage(f) {
+    return isOffMainnet(f)
+        ? t(
+            'preflightCopy.error.crossChainOffersNotOpenNetwork',
+            {},
+            "Trades between two chains aren't open on this network yet.",
+        )
+        : t(
+            'preflightCopy.error.crossChainOffersNotOpen',
+            {},
+            "Trades between two chains aren't open on mainnet yet.",
+        );
+}
+
 /**
  * Return the reason supplied by a completed consensus validation, or null
  * when the finding only describes uncertainty or advice.
@@ -80,6 +127,9 @@ function consensusRefusalReason(f) {
 export function consensusRefusalMessage(f) {
     const reason = consensusRefusalReason(f);
     if (!reason) return null;
+    if (/^GET_COIN \(cross-chain not enabled\)$/i.test(reason)) {
+        return crossChainOffersNotOpenMessage(f);
+    }
     const mapped = CONSENSUS_REFUSAL_COPY.find((pattern) => pattern.test(reason));
     if (mapped) {
         return t(

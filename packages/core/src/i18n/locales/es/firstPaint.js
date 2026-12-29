@@ -70,6 +70,7 @@ const messages = {
     'components.leftNav.showSideMenu': 'Mostrar menú lateral',
     'components.leftNav.resizeSideMenu': 'Cambiar tamaño del menú lateral',
     'components.leftNav.resizeSideMenuHint': 'Arrastra para cambiar el tamaño o pulsa Inicio para restablecerlo.',
+    'components.leftNav.unreadRow': '{label}, {count, plural, one {# conversación sin leer} other {# conversaciones sin leer}}',
     'components.bottomTabBar.bottomNavigation': 'Navegación inferior',
     'components.bottomTabBar.switchWallet': 'Cambiar de cartera',
     'components.contactsPickerScreen.contacts': 'Contactos',

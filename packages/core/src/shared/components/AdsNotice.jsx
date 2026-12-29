@@ -12,7 +12,9 @@ import { forwardRef } from 'react';
 import { Button, FormPage, Icon, Notice } from '@xchain-wallet/core/ui';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/adsNotice.js';
-import { ADS_DEFAULT_PER_TRANSACTION, ADS_DEFAULT_SEND_AT } from '../../schemas/settings.js';
+import { adsAmountsFor } from '../../schemas/adsAmounts.js';
+import { adsSettingsInForce } from '../../flows/ads.js';
+import { useSettings } from '../hooks/useSettings.js';
 import { formatFiatAmount } from '../utils/fiatAmountFormat.js';
 import styles from './AdsNotice.module.css';
 
@@ -32,6 +34,9 @@ import styles from './AdsNotice.module.css';
  * @param {boolean} [props.busy]
  */
 export const AdsNotice = forwardRef(function AdsNotice({ onContinue, busy = false, status = null }, ref) {
+    const { settings } = useSettings();
+    const { currency } = adsSettingsInForce(settings);
+    const { perTransaction, sendAt } = adsAmountsFor(currency);
     return (
         <FormPage
             ref={ref}
@@ -57,8 +62,8 @@ export const AdsNotice = forwardRef(function AdsNotice({ onContinue, busy = fals
                 title={t('adsNotice.subtitle')}
             >
                 <p>{t('adsNotice.defaultBehavior', {
-                    perTransaction: formatFiatAmount(ADS_DEFAULT_PER_TRANSACTION, 'USD'),
-                    sendAt: formatFiatAmount(ADS_DEFAULT_SEND_AT, 'USD'),
+                    perTransaction: formatFiatAmount(perTransaction, currency),
+                    sendAt: formatFiatAmount(sendAt, currency),
                 })}</p>
                 <p>{t('adsNotice.optional')}</p>
                 <p>{t('adsNotice.settings')}</p>

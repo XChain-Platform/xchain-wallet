@@ -24,6 +24,10 @@ export function prebuiltPsbtFromComposed(composed) {
         encoding: composed.encoding,
         actionString: composed.actionString,
         version: composed.version,
+        // Recipient slots from the output-set check. The signer consumes this
+        // exact set before considering any wallet-owned output as change, so a
+        // payment to a wallet-owned address remains a payment on the device.
+        expectedOutputs: composed.expectedOutputs || null,
         // On the two-phase lane the protocol fee rides the reveal, not the
         // previewed PSBT; carry it so the submit path attaches it there.
         deferredFeeOutput: composed.deferredFeeOutput || null,

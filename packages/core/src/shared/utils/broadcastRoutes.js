@@ -75,7 +75,9 @@ export const BROADCAST_MESSAGE_TYPES = new Set([
     ...SIGNED_ACTION_ROUTES.map((type) => `${type}.hw`),
     'wallet.publishLabels',
     'tx.replace',
+    'tx.cpfp',
     'broadcast.signedTx',
+    'broadcast.watcherBundle',
     'broadcast.queue.broadcast',
     'multisigSign.finalize',
     // A multipart upload broadcasts its funding and every piece; software signers

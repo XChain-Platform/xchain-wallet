@@ -99,14 +99,22 @@ describe('protocolFeeRowCopy', () => {
         }
     });
 
-    it('keeps the definite wording, plus the figure, once a charge is known', () => {
+    it('keeps definite coin wording without presenting the XCHAIN lane as its price', () => {
         const copy = protocolFeeRowCopy({
             fee: { free: false, fee: '0.16500000' }, coinTicker: 'LTC', mandatory: true,
         });
         expect(copy.label).toBe('Protocol fee is paid in LTC');
-        expect(copy.hint).toContain("This action's protocol fee is 0.165 XCHAIN.");
+        expect(copy.hint).not.toContain('0.165 XCHAIN');
         expect(copy.hint).toContain("The fee is sent on-chain and isn't refunded");
         expect(copy.hint).not.toContain('If this action charges one');
+    });
+
+    it('shows the XCHAIN amount only while the XCHAIN lane is selected', () => {
+        const fee = { xchainFee: '0.16500000', requiredFeeSatsExact: '1234' };
+        const xchain = protocolFeeRowCopy({ fee, coinTicker: 'BTC', checked: false });
+        const coin = protocolFeeRowCopy({ fee, coinTicker: 'BTC', checked: true });
+        expect(xchain.hint).toContain("This action's protocol fee is 0.165 XCHAIN.");
+        expect(coin.hint).not.toContain('0.165 XCHAIN');
     });
 
     it('offers the payment-mode switch on a network that has both lanes', () => {

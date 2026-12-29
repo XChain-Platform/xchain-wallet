@@ -18,6 +18,10 @@ const desktop = join(here, '..', '..', '..', 'packages', 'desktop');
 const requireCjs = createRequire(import.meta.url);
 const config = requireCjs(join(desktop, 'electron-builder.config.cjs'));
 
+const builderLib = createRequire(
+    createRequire(join(desktop, 'package.json')).resolve('electron-builder/package.json'),
+);
+
 function trueEntitlements(name) {
     const xml = readFileSync(join(desktop, 'build', name), 'utf8');
     return [...xml.matchAll(/<key>([^<]+)<\/key>\s*<true\/>/g)].map((match) => match[1]);
@@ -38,6 +42,51 @@ describe('desktop Electron fuses', () => {
 describe('desktop runtime resources', () => {
     it('packages the icon used by the Windows and Linux tray', () => {
         expect(config.files).toContain('build/icon.png');
+    });
+});
+
+describe('desktop package contents', () => {
+    const { minimatch } = createRequire(builderLib.resolve('app-builder-lib/package.json'))('minimatch');
+    const patterns = config.files.filter((entry) => entry.startsWith('!')).map((entry) => entry.slice(1));
+    // An excluded folder takes everything below it, so each parent is asked too.
+    const excluded = (path) => path.split('/').some((_, i, parts) => patterns.some(
+        (pattern) => minimatch(parts.slice(0, i + 1).join('/'), pattern, { dot: true }),
+    ));
+
+    it.each([
+        'node_modules/zod/src/v4/classic/tests/string.test.ts',
+        'node_modules/@ledgerhq/hw-app-btc/node_modules/@ledgerhq/logs/src/__tests__/index.test.ts',
+        'node_modules/@xchain-wallet/extension/Dockerfile',
+        'node_modules/@xchain-wallet/extension/scripts/build.sh',
+    ])('leaves out %s', (path) => {
+        expect(excluded(path)).toBe(true);
+    });
+
+    it.each([
+        'node_modules/zod/v4/classic/schemas.js',
+        'node_modules/some-package/scripts/index.js',
+        'node_modules/some-package/lib/tests/index.js',
+        'node_modules/some-package/lib/speed.test.js',
+        'node_modules/@xchain-wallet/extension/src/background/createBackgroundHost.js',
+    ])('keeps %s', (path) => {
+        expect(excluded(path)).toBe(false);
+    });
+});
+
+describe('desktop deb dependencies', () => {
+    const FpmTarget = builderLib('app-builder-lib/out/targets/FpmTarget.js').default;
+    const defaults = FpmTarget.prototype.getDefaultDepends('deb');
+
+    it('keeps every default electron-builder would have declared', () => {
+        expect(defaults).toHaveLength(9);
+        expect(config.deb.depends).toEqual(expect.arrayContaining(defaults));
+    });
+
+    it('adds the graphics and sound libraries, under both names the sound one has', () => {
+        expect(config.deb.depends.filter((name) => !defaults.includes(name))).toEqual([
+            'libgbm1',
+            'libasound2t64 | libasound2',
+        ]);
     });
 });
 

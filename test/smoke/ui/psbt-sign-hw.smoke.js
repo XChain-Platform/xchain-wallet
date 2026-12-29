@@ -178,7 +178,7 @@ assert.doesNotMatch(
 );
 assert.match(
     formSrc,
-    /\{t\('screen\.psbtSignForm\.title', undefined, 'Sign Transaction'\)\}\s*<\/FormAction>/,
+    /<FormAction[\s\S]{0,300}\{watcherBundle\s*\?[\s\S]{0,180}:\s*t\('screen\.psbtSignForm\.title', undefined, 'Sign Transaction'\)\}\s*<\/FormAction>/,
     'submit button reads Sign Transaction on the hardware path too',
 );
 assert.match(

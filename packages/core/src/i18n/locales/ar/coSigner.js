@@ -90,6 +90,13 @@ const messages = {
     'coSigner.detail.recoveryKey': 'مفتاح الاسترداد',
     'coSigner.detail.activeHint': 'كل طلب ينتظر موافقتك هنا؛ القواعد ترفض أي شيء خارجها.',
     'coSigner.detail.offHint': 'تم إيقاف هذا الحساب. يتم رفض كل طلب حتى تقوم بتشغيله.',
+    'coSigner.pause.title': 'الموافقات متوقفة مؤقتًا',
+    'coSigner.pause.why': 'تمت إضافة الحد المتجدد لهذا الحساب أو تغييره، ولا يزال تسجيل أول فترة كاملة من النشاط جاريًا. تُستأنف الموافقات بعد {time}. حتى ذلك الحين لا يمكن الموافقة على أي طلب، ولا حتى يدويًا.',
+    'coSigner.pause.beforeSave': 'يؤدي الحفظ إلى إيقاف الموافقات لهذا الوكيل مؤقتًا لمدة {time}، ريثما تُسجَّل أول فترة كاملة.',
+    'coSigner.pause.minutes': '{count, plural, zero {# دقيقة} one {دقيقة واحدة} two {دقيقتين} few {# دقائق} many {# دقيقة} other {# دقيقة}}',
+    'coSigner.pause.hours': '{count, plural, zero {# ساعة} one {ساعة واحدة} two {ساعتين} few {# ساعات} many {# ساعة} other {# ساعة}}',
+    'coSigner.pause.days': '{count, plural, zero {# يوم} one {يوم واحد} two {يومين} few {# أيام} many {# يومًا} other {# يوم}}',
+    'coSigner.pause.pair': '{first} و{second}',
 };
 
 export default messages;

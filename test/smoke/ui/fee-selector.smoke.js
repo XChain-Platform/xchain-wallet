@@ -92,7 +92,12 @@ assert.match(
 assert.match(cmp, /const feeToDisplayRate = /, 'exact fee converts to a display rate');
 assert.match(
     cmp,
-    /customRate: Number\.isFinite\(n\) && n >= 0 \? feeToDisplayRate\(n\) : 0/,
+    /const customRate = Number\.isFinite\(n\) && n >= 0 \? feeToDisplayRate\(n\) : 0/,
+    'fee edit derives the custom rate',
+);
+assert.match(
+    cmp,
+    /onChange\(\{\s*mode: 'custom',\s*customRate,/,
     'fee edit emits custom mode with the derived rate',
 );
 assert.match(

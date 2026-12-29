@@ -13,6 +13,7 @@
 // type it targets.
 
 import { sendMessage } from '../shared/chromeMessaging.js';
+import { checkActivityFirst } from '@xchain-wallet/core/shared/alertCopy.js';
 import { interruptedApprovalMessage } from './interruptedMessage.js';
 import { injectApprovalAdapter } from '@xchain-wallet/core/shared/approval/index.js';
 
@@ -33,9 +34,9 @@ function isLostApproval(err) {
         || LOST_REQUEST_TEXT.test(String(err?.message || err || ''));
 }
 
-function normalizeInterruptedApproval(err) {
+function normalizeInterruptedApproval(err, maySend = false) {
     if (!isLostApproval(err)) throw err;
-    const interrupted = new Error(interruptedApprovalMessage());
+    const interrupted = new Error(maySend && err?.name !== 'ApprovalNotFoundError' ? checkActivityFirst() : interruptedApprovalMessage());
     interrupted.name = 'ApprovalInterruptedError';
     throw interrupted;
 }
@@ -80,7 +81,8 @@ export function resolveApproval(id, result) {
             normalizeInterruptedApproval({ name: 'ApprovalNotFoundError' });
         }
         return /** @type {{ resolved: boolean }} */ (response);
-    }).catch(normalizeInterruptedApproval);
+    // Only an approval that signs carries a password, and what it signs may have been sent.
+    }).catch((err) => normalizeInterruptedApproval(err, Boolean(/** @type {any} */ (result)?.password)));
 }
 
 /**
@@ -178,7 +180,7 @@ export function requoteNativeFee(opts) {
  * exists in the SDK repo and reaches here on the next release the pin moves to;
  * until then read it as intent, not as a checked binding.
  *
- * @param {{ chainId: string, actionString: string, source?: string, feeMode?: string, mode?: string }} opts
+ * @param {{ chainId: string, actionString?: string, actionData?: { action: string, params: object }, source?: string, feeMode?: string, mode?: string }} opts
  * @returns {Promise<import('xchain-sdk').PreflightReport>}
  */
 export function preflight(opts) {
@@ -216,6 +218,13 @@ export function parseCoSign(opts) {
     return /** @type {any} */ (sendMessage('coSign.parse', opts));
 }
 
+const dispenserDestinationMessaging = {
+    getDispensersForAddress: (req) => sendMessage('dispensers.forAddress', req),
+    getDispenserByActionIndex: (req) => sendMessage('dispensers.byActionIndex', req),
+    getListByActionIndex: (req) => sendMessage('lists.byActionIndex', req),
+    oracleFeeds: (req) => sendMessage('oracle.feeds', req),
+};
+
 injectApprovalAdapter({
     listWallets,
     fetchApproval,
@@ -229,4 +238,5 @@ injectApprovalAdapter({
     preflight,
     describeAction,
     parseCoSign,
+    getDispenserDestinationMessaging: () => dispenserDestinationMessaging,
 });

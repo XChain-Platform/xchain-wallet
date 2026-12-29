@@ -103,6 +103,7 @@ const messages = {
     'screen.projectRosterForm.newOfficialList': 'قائمة رسمية جديدة',
 
     'screen.psbtSignForm.parseFailed': 'لا يبدو هذا كمعاملة تستطيع هذه المحفظة قراءتها. تحقق من أنك لصقت المعاملة كاملة واخترت الشبكة الصحيحة.',
+    'screen.psbtSignForm.preflightSourceUnavailable': 'الفحص المسبق غير متاح لأنه تعذر اشتقاق عنوان الإدخال الأول لهذه الشبكة.',
     'screen.psbtSignForm.signUnavailable': 'لا يستطيع هذا الإصدار من المحفظة توقيع المعاملات على هذه الشاشة.',
     'screen.psbtSignForm.broadcastUnconfirmed': 'تعذر على المحفظة تأكيد وصول هذه المعاملة إلى الشبكة. راجع سجل معاملاتك قبل بثها مرة أخرى.',
     'screen.psbtSignForm.broadcastAction': 'بث هذه المعاملة',

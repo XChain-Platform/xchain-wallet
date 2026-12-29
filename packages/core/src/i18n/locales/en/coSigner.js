@@ -104,6 +104,13 @@ const messages = {
     'coSigner.detail.recoveryKey': 'Recovery key',
     'coSigner.detail.activeHint': 'Every request waits for your approval here; the rules refuse anything outside them.',
     'coSigner.detail.offHint': 'This account is turned off. Every request is refused until you turn it on.',
+    'coSigner.pause.title': 'Approvals are paused for now',
+    'coSigner.pause.why': 'The rolling limit on this account was added or changed, and its first full window of activity is still being recorded. Approvals start again in {time}. Until then no request can be approved, even by hand.',
+    'coSigner.pause.beforeSave': 'Saving this pauses approvals for this agent for {time}, while the first full window is recorded.',
+    'coSigner.pause.minutes': '{count, plural, one {# minute} other {# minutes}}',
+    'coSigner.pause.hours': '{count, plural, one {# hour} other {# hours}}',
+    'coSigner.pause.days': '{count, plural, one {# day} other {# days}}',
+    'coSigner.pause.pair': '{first} {second}',
 };
 
 addEnglish(messages);

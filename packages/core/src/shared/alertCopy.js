@@ -1,4 +1,5 @@
 import '../i18n/locales/en/screens/g16Boot.js';
+import '../i18n/locales/en/shell.js';
 import { t } from '../i18n/index.js';
 // Copyright © 2025–2026 Dankest, LLC
 // Based on XChain Platform by Dankest, LLC – https://dankest.llc
@@ -52,6 +53,17 @@ function firstSentence(text) {
     return (match ? match[0] : value).replace(/[.!?]+$/, '');
 }
 
+/** The sentence of the refusal text that says to check activity first. */
+export function checkActivityFirst() {
+    return t('shell.queuedBroadcastBanner.permanentFailureRemoved').replace(/^.*?[.。]\s*(?=\S)/, '');
+}
+
+/** A `{tick}` title inside the title budget, shortening only the ticker so the rest reads whole. */
+function tickTitle(tick, render) {
+    const room = ALERT_TITLE_MAX - render('').length;
+    return render(clip(tick, Math.max(1, room)));
+}
+
 /** The copy as the row stores it: every line inside its budget. */
 function fit({ label, title, message }) {
     return {
@@ -82,12 +94,13 @@ const MANUAL_COPY = {
     'match-unavailable': () => ({ title: t("screen.alertCopy.paymentNeedsAttention", {}, "Payment needs attention"), message: t("screen.alertCopy.paymentCouldNotBeVerified", {}, "Payment couldn't be verified") }),
     'balance-short': (_amount, title) => ({ title, message: t("screen.alertCopy.fundItsAddressOrOpenPayments", {}, "Fund its address or open Payments") }),
     'pay-failed': () => ({ title: t("screen.alertCopy.autoPayFailed", {}, "Auto pay failed"), message: t("screen.alertCopy.openPaymentsDueBeforeDeadline", {}, "Open Payments due before deadline") }),
+    // Keep the sentence that says what to do; the first one alone fills the line.
+    'maybe-sent': () => ({ title: t("screen.alertCopy.autoPayFailed", {}, "Auto pay failed"), message: checkActivityFirst() }),
     'past-arming-cutoff': (amount) => ({ title: amount
         ? t('screen.alertCopy.payAmount', { amount }, 'Pay {amount}')
         : t('screen.alertCopy.paymentIsDue', {}, 'Payment is due'), message: t("screen.alertCopy.autoPayIsOffPayByHand", {}, "Auto pay is off, pay by hand") }),
-    'past-retry-cutoff': (amount) => ({ title: amount
-        ? t('screen.alertCopy.payAmount', { amount }, 'Pay {amount}')
-        : t('screen.alertCopy.paymentIsDue', {}, 'Payment is due'), message: t("screen.alertCopy.autoPayIsOffPayByHand", {}, "Auto pay is off, pay by hand") }),
+    // Ask for no payment here: one was already signed for this match.
+    'past-retry-cutoff': () => ({ title: t("screen.alertCopy.paymentNeedsAttention", {}, "Payment needs attention"), message: checkActivityFirst() }),
 };
 
 /**
@@ -155,10 +168,15 @@ export function compactNotification(payload) {
         }
         case 'dispenser-escrow': {
             const left = Number(data.dispensesLeft);
-            const empty = /is empty$/.test(title);
+            const tick = String(data.giveTick || '').trim();
+            const empty = tick && data.dispensesLeft != null ? left === 0 : /is empty$/.test(title);
             return fit({
                 label: t("screen.actionDisplayLabel.DISPENSER", {}, "Dispenser"),
-                title,
+                title: tick
+                    ? tickTitle(tick, empty
+                        ? (value) => t('screen.alertCopy.tickIsEmpty', { tick: value }, '{tick} is empty')
+                        : (value) => t('screen.alertCopy.tickRunningLow', { tick: value }, '{tick} is running low'))
+                    : title,
                 message: empty
                     ? t('screen.alertCopy.topUpToResume', {}, 'Top it up to resume sales')
                     : Number.isFinite(left)

@@ -104,6 +104,8 @@ const messages = {
     'components.leftNav.showSideMenu': 'Show Side Menu',
     'components.leftNav.resizeSideMenu': 'Resize side menu',
     'components.leftNav.resizeSideMenuHint': 'Drag to resize, or press Home to reset.',
+    // Name a side or wallet menu row with its unread count, e.g. "Messaging, 3 unread conversations".
+    'components.leftNav.unreadRow': '{label}, {count, plural, one {# unread conversation} other {# unread conversations}}',
     'components.bottomTabBar.bottomNavigation': 'Bottom navigation',
     'components.bottomTabBar.switchWallet': 'Switch wallet',
     'components.contactsPickerScreen.contacts': 'Contacts',

@@ -26,7 +26,7 @@ const messages = {
     'actionsMenu.coinpayLabel': 'Pay for a matched order',
     'actionsMenu.contactsDescription': 'Local address book: label counterparties, quick-compose to saved recipients.',
     'actionsMenu.cosignerAccountsDescription': 'Share a 2-of-2 address with an automated agent. This wallet co-signs each request that fits the policy you set. Bitcoin only at launch.',
-    'actionsMenu.createOrderDescription': 'Place an order to trade at the price you set, token for token or token for coin (such as BTC), with an optional expiry and allow/block lists.',
+    'actionsMenu.createOrderDescription': 'Place an order to trade at the price you set or better, token for token or token for coin (such as BTC), with an optional expiry and allow/block lists.',
     'actionsMenu.crossChainOrderDescription': "Place a limit order that gives a token on one chain and gets a token on another. It waits on the network's order book and fills automatically, possibly in parts.",
     'actionsMenu.crossChainSwapDescription': 'Open a swap that gives a token on one chain and gets a token on another. Both sides settle together (all-or-nothing) when a counterparty fills the offer.',
     'actionsMenu.descriptionDescription': "Change a token's on-chain description.",

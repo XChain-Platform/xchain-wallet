@@ -74,7 +74,7 @@ const messages = {
     "palette.tradeSwap.title": "Обмен",
     "palette.tradeSwap.subtitle": "Обменять один токен на другой по принципу «все или ничего»",
     "palette.tradeOrder.title": "Создать ордер",
-    "palette.tradeOrder.subtitle": "Торговать по заданной вами цене",
+    "palette.tradeOrder.subtitle": "Торговать по вашей цене или выгоднее",
     "palette.tradeCoinpay.title": "Оплатить ордер",
     "palette.tradeCoinpay.subtitle": "Исполнить сопоставленный ордер",
     "palette.tradeXchainSwap.title": "Межсетевой обмен",

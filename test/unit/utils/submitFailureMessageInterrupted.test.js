@@ -13,7 +13,7 @@
 // instead of the generic line, so the user knows to look before retrying.
 
 import { describe, it, expect } from 'vitest';
-import { submitFailureMessage, MAINNET_PRELAUNCH_MESSAGE } from '../../../packages/core/src/shared/utils/submitFailureMessage.js';
+import { submitFailureMessage } from '../../../packages/core/src/shared/utils/submitFailureMessage.js';
 
 const SENTENCE = 'The wallet background restarted before this request finished. Please review and try again.';
 
@@ -34,22 +34,5 @@ describe('submitFailureMessage for an interrupted background', () => {
     it('does not take a plain error that only reuses the name', () => {
         const plain = Object.assign(new Error('boom'), { name: 'RuntimeConnectionError' });
         expect(submitFailureMessage(plain, { verb: 'send' })).not.toBe('boom');
-    });
-});
-
-describe('submitFailureMessage for a mainnet action before launch', () => {
-    it('names the refusal and says nothing was signed', () => {
-        const err = Object.assign(
-            new Error('XChain actions are not available on bitcoin-mainnet before mainnet launch'),
-            { name: 'MainnetPrelaunchError', code: 'MAINNET_PRELAUNCH' },
-        );
-        const message = submitFailureMessage(err, { verb: 'publish the price', fallback: err.message });
-        expect(message).toBe(MAINNET_PRELAUNCH_MESSAGE);
-        expect(message).toMatch(/Nothing was signed/);
-    });
-
-    it('takes the error rebuilt from its code alone', () => {
-        const err = Object.assign(new Error('refused'), { code: 'MAINNET_PRELAUNCH' });
-        expect(submitFailureMessage(err, { verb: 'send' })).toBe(MAINNET_PRELAUNCH_MESSAGE);
     });
 });

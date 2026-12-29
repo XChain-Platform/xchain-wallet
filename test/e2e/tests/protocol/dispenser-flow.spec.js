@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { createWallet, expect, test } from '../../fixtures/wallet.js';
-import { startAfterMainnetLaunch } from '../../fixtures/clock/afterMainnetLaunch.js';
 import {
     describeOffenders,
     documentOverflow,
@@ -159,7 +158,6 @@ for (const viewport of VIEWPORTS) {
         test.use({ viewport: { width: viewport.width, height: viewport.height } });
 
         test('keeps form, review and filtered list controls in bounds', async ({ page }) => {
-            await startAfterMainnetLaunch(page);
             await createWallet(page, { password: PASSWORD });
 
             await fillDispenserAndReject(page, viewport.name);

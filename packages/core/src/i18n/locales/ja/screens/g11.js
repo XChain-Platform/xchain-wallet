@@ -96,6 +96,7 @@ const messages = {
     'screen.projectRosterForm.newOfficialList': '新しい公式リスト',
 
     'screen.psbtSignForm.parseFailed': 'このウォレットで読み取れるトランザクションではないようです。全体を貼り付けたことと、正しいネットワークを選んだことを確認してください。',
+    'screen.psbtSignForm.preflightSourceUnavailable': 'このネットワークでは最初の入力のアドレスを導出できなかったため、事前チェックを利用できません。',
     'screen.psbtSignForm.signUnavailable': 'このバージョンのウォレットでは、この画面でトランザクションに署名できません。',
     'screen.psbtSignForm.broadcastUnconfirmed': 'このトランザクションがネットワークに届いたことをウォレットで確認できませんでした。再びブロードキャストする前にトランザクション履歴を確認してください。',
     'screen.psbtSignForm.broadcastAction': 'このトランザクションをブロードキャストする',

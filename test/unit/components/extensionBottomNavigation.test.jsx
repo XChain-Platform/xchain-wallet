@@ -61,7 +61,7 @@ describe('extension bottom navigation', () => {
         expect(props).toMatch(/onSelect=\{handleWalletMenuSelect\}/);
         expect(props).toMatch(/onLock=\{handleLock\}/);
         expect(props).toMatch(/onOpenSettings=\{openSettingsRoot\}/);
-        for (const gate of ['hasVmAddress', 'hasBtcAddress', 'hasGovernanceAddress', 'isSignerMode']) {
+        for (const gate of ['hasVmAddress', 'hasStakeAddress', 'hasBtcAddress', 'hasGovernanceAddress', 'isSignerMode']) {
             expect(props).toMatch(new RegExp(`${gate}=\\{${gate}\\}`));
         }
         expect(props).toMatch(/\bhasDexSurface\b/);

@@ -64,7 +64,7 @@ vi.mock('../../../packages/extension/src/background/sdkStatic.js', () => ({
 }));
 vi.mock('../../../packages/extension/src/background/signingSecretSession.js', () => ({
     SIGNING_SECRET_SESSION_KEY: 'signing-secret',
-    loadSigningCredentials: vi.fn(async () => null),
+    rehydrateSignerPoolFromSession: vi.fn(async () => null),
 }));
 vi.mock('../../../packages/extension/src/background/panicModeStorage.js', () => ({
     initPanicModePersistence: vi.fn(async () => {}),

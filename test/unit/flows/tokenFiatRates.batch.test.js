@@ -9,10 +9,11 @@
 // contact legal@dankest.llc.
 
 // refreshTokenFiatRates: Home's batch of token rates. Its reads follow the
-// chains, never the tokens: one oracle snapshot read and one paged read of
-// every market against the coin per coin family. Each token keeps the single
-// path's rules (its oracle pair first, else its market converted through the
-// coin rate, else no number), and only the asked-for ticks are written.
+// chains, never the tokens: one oracle snapshot read for all of them and one
+// paged read of every market against the coin per coin family. Each token
+// keeps the single path's rules (its oracle pair first, else its market
+// converted through the coin rate, else no number), and only the asked-for
+// ticks are written.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
@@ -44,11 +45,11 @@ function marketRow(tick, quote, price, { tsSec = FRESH_TS, reversed = false, cha
         : { tick1: tick, tick2: quote, tick1_price: String(price), tick2_price: String(1 / Number(price)), last_updated: tsSec, tick1_24hr_change: change };
 }
 
-/** `snapshots` per coin ticker; `pages` per coin ticker, each an array of market pages. */
-function venue({ snapshots = {}, pages = {}, totals = {} } = {}) {
+/** `snapshots` is the feed every coin serves; `pages` per coin ticker, each an array of market pages. */
+function venue({ snapshots = [], pages = {}, totals = {} } = {}) {
     return vi.fn(async (url) => {
         const snap = /\/(BTC|LTC)\/api\/price_snapshots\/FINALIZED\/status/.exec(url);
-        if (snap) return ok({ data: snapshots[snap[1]] || [] });
+        if (snap) return ok({ data: snapshots });
         // The explorer's getMarkets ignores ?page=, so the venue serves the
         // first page whatever is asked, as the real reader does.
         const markets = /\/(BTC|LTC)\/api\/markets\/([^/?]+)\?limit=(\d+)$/.exec(url);
@@ -75,7 +76,7 @@ afterEach(() => _resetPriceLookupForTests());
 describe('flows/priceLookup refreshTokenFiatRates', () => {
     it('prices oracle and market tokens from one snapshot and one markets read', async () => {
         const fetchImpl = venue({
-            snapshots: { BTC: [snapshotRow('BTC/USD', '100000'), snapshotRow('XCHAIN/USD', '0.42')] },
+            snapshots: [snapshotRow('BTC/USD', '100000'), snapshotRow('XCHAIN/USD', '0.42')],
             pages: { BTC: [[
                 marketRow('PEPECASH', 'BTC', '0.0000002', { change: '-3.5' }),
                 marketRow('RAREPEPE', 'BTC', '0.01', { reversed: true }),
@@ -107,7 +108,7 @@ describe('flows/priceLookup refreshTokenFiatRates', () => {
             _resetPriceLookupForTests();
             const ticks = Array.from({ length: n }, (_, i) => `T${i}`);
             const fetchImpl = venue({
-                snapshots: { BTC: [snapshotRow('BTC/USD', '100000')] },
+                snapshots: [snapshotRow('BTC/USD', '100000')],
                 pages: { BTC: [ticks.map((tick) => marketRow(tick, 'BTC', '0.000001'))] },
             });
             configureFiatRateSource({ now: () => NOW, fetch: fetchImpl, explorerUrlByCoin: EXPLORER });
@@ -118,9 +119,9 @@ describe('flows/priceLookup refreshTokenFiatRates', () => {
         expect(counts).toEqual([2, 2]);
     });
 
-    it('reads each chain once: two coin families cost two snapshot and two markets reads', async () => {
+    it('reads the feed once and each chain\'s markets once for two coin families', async () => {
         const fetchImpl = venue({
-            snapshots: { BTC: [snapshotRow('BTC/USD', '100000')], LTC: [snapshotRow('LTC/USD', '100')] },
+            snapshots: [snapshotRow('BTC/USD', '100000'), snapshotRow('LTC/USD', '100')],
             pages: {
                 BTC: [[marketRow('A', 'BTC', '0.000001'), marketRow('B', 'BTC', '0.000002')]],
                 LTC: [[marketRow('C', 'LTC', '0.5')]],
@@ -132,14 +133,14 @@ describe('flows/priceLookup refreshTokenFiatRates', () => {
             tokens: [token('A'), token('B'), token('C', 'litecoin', 'LTC')],
         });
 
-        expect(kinds(fetchImpl).sort()).toEqual(['markets', 'markets', 'snapshot', 'snapshot']);
+        expect(kinds(fetchImpl).sort()).toEqual(['markets', 'markets', 'snapshot']);
         expect(getTokenFiatRate({ chainCoin: 'litecoin', tick: 'C' })).toMatchObject({ rate: 50 });
     });
 
     it('reads one markets page however many markets the chain has, and leaves a tick past it unpriced', async () => {
         const full = Array.from({ length: 100 }, (_, i) => marketRow(`X${i}`, 'BTC', '0.000001'));
         const fetchImpl = venue({
-            snapshots: { BTC: [snapshotRow('BTC/USD', '100000')] },
+            snapshots: [snapshotRow('BTC/USD', '100000')],
             pages: { BTC: [full, [marketRow('OLDER', 'BTC', '0.000003')]] },
             totals: { BTC: 2000 },
         });
@@ -154,7 +155,7 @@ describe('flows/priceLookup refreshTokenFiatRates', () => {
 
     it('refuses a stale market row, as the single lookup does', async () => {
         const fetchImpl = venue({
-            snapshots: { BTC: [snapshotRow('BTC/USD', '100000')] },
+            snapshots: [snapshotRow('BTC/USD', '100000')],
             pages: { BTC: [[marketRow('OLD', 'BTC', '0.01', { tsSec: STALE_TS })]] },
         });
         configureFiatRateSource({ now: () => NOW, fetch: fetchImpl, explorerUrlByCoin: EXPLORER });
@@ -166,7 +167,7 @@ describe('flows/priceLookup refreshTokenFiatRates', () => {
 
     it('reads nothing again while the rates are fresh or a miss is remembered', async () => {
         const fetchImpl = venue({
-            snapshots: { BTC: [snapshotRow('BTC/USD', '100000')] },
+            snapshots: [snapshotRow('BTC/USD', '100000')],
             pages: { BTC: [[marketRow('A', 'BTC', '0.000001')]] },
         });
         configureFiatRateSource({ now: () => NOW, fetch: fetchImpl, explorerUrlByCoin: EXPLORER });
@@ -183,7 +184,7 @@ describe('flows/priceLookup refreshTokenFiatRates', () => {
     });
 
     it('skips the native tick, an unclassifiable tick and a tick carrying a path separator', async () => {
-        const fetchImpl = venue({ snapshots: { BTC: [snapshotRow('BTC/USD', '100000')] } });
+        const fetchImpl = venue({ snapshots: [snapshotRow('BTC/USD', '100000')] });
         configureFiatRateSource({ now: () => NOW, fetch: fetchImpl, explorerUrlByCoin: EXPLORER });
 
         const res = await refreshTokenFiatRates({
@@ -250,7 +251,7 @@ describe('flows/priceLookup refreshTokenFiatRates', () => {
 
     it('tells subscribers once per batch, not once per token', async () => {
         const fetchImpl = venue({
-            snapshots: { BTC: [snapshotRow('BTC/USD', '100000')] },
+            snapshots: [snapshotRow('BTC/USD', '100000')],
             pages: { BTC: [['A', 'B', 'C'].map((tick) => marketRow(tick, 'BTC', '0.000001'))] },
         });
         configureFiatRateSource({ now: () => NOW, fetch: fetchImpl, explorerUrlByCoin: EXPLORER });

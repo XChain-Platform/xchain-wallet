@@ -882,6 +882,7 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
             <OwnAddressPickerScreen
                 variant={variant}
                 title={t('screen.CreateOrderForm.receiveAtTitle', {}, 'Receive At')}
+                forReceiving
                 walletId={walletId}
                 chainId={chainId}
                 lockNetwork
@@ -1014,11 +1015,11 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
     const coin = coinTicker || t('screen.CreateOrderForm.coin', {}, 'coin');
     const giveHelp = {
         asset: t('screen.CreateOrderForm.giveAssetHelp', { networkCoin, coin }, "Offer a token this address holds, or {networkCoin}. Native {coin} isn't escrowed: when the order matches you pay it in a follow-up payment. A token is escrowed from this address when the order confirms and returns to you if the order expires or you cancel it."),
-        amount: t('screen.CreateOrderForm.giveAmountHelp', {}, 'How much you give in total. A match can fill part of it; the rest stays open until it fills, expires or you cancel.'),
+        amount: t('screen.CreateOrderForm.giveAmountHelp', {}, 'The most you give in total. A match can fill part of it; the rest stays open until the order fills, expires or you cancel.'),
     };
     const getHelp = {
         asset: t('screen.CreateOrderForm.getAssetHelp', { networkCoin, coin }, 'Ask for a token, or for {networkCoin}. Any holder of the token can match your order; when you ask for native {coin}, the matcher pays it to you within the expiration window.'),
-        amount: t('screen.CreateOrderForm.getAmountHelp', {}, 'How much you want in total for what you give; together with the give amount it sets your price.'),
+        amount: t('screen.CreateOrderForm.getAmountHelp', {}, 'The most you get in total; together with the give amount it sets the worst price you accept.'),
     };
     const fromHelp = t('screen.CreateOrderForm.fromHelp', {}, 'The address that posts this order and escrows what you give. Both sides of the order settle on this network; to get a token on another network, use Cross-Chain Order.');
     const receiveHelp = t('screen.CreateOrderForm.receiveHelp', {}, 'Address where you receive the get side. Defaults to your source address.');
@@ -1197,7 +1198,7 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
                                 {/* Notes sit in the shared warning card, never as loose paragraphs.
                                     G120: a static note with the field, there whether the
                                     switch is on or off. */}
-                                {exposure && Number.isFinite(Number(exposure.total)) ? (
+                                {exposure && Number.isFinite(Number(exposure[chainId])) ? (
                                     <WarningCard data-autopay-exposure-note="">
                                         <WarningLine>
                                             {t('screen.CreateOrderForm.autopayExposureBody', {}, 'Even if the service that reports matches were fully compromised, auto pay could send at most the combined amounts you give across all your orders with auto pay on.')}

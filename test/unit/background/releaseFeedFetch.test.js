@@ -16,7 +16,7 @@ import {
 import { WALLET_RELEASE_FEED_URL } from '../../../packages/core/src/branding/branding.js';
 import { chainRegistry, memCollection } from './_addressesByChainFixture.js';
 
-const FEED = '{"latest":"1.0.0","channels":{}}';
+const FEED = '{"latest":"900.0.0","channels":{}}';
 
 function streamOf(...chunks) {
     const encoder = new TextEncoder();

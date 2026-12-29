@@ -50,7 +50,7 @@ assert.match(policySrc, /DEFAULT_CONFIRM_DEPTH = 2/, 'depth-2 confirm gate pinne
 const watcherSrc = read('packages', 'core', 'src', 'notifications', 'CoinpayAutopayWatcher.js');
 assert.match(watcherSrc, /evaluateObligation\(\{/, 'watcher decides through the policy module');
 assert.match(watcherSrc, /coinpayAction/, 'payments ride the verified coinpayAction preamble');
-assert.match(watcherSrc, /_attempted\.add\(matchIndex\);/, 'attempt marked before signing');
+assert.match(watcherSrc, /_attempted\.add\(matchKey\);/, 'attempt marked per chain before signing');
 assert.match(watcherSrc, /pendingTxReferencesMatch/, 'own-pendingTx duplicate defense wired');
 assert.match(watcherSrc, /createAutopayLease\(/, 'payer lease claimed/renewed per cycle');
 const notifExports = read('packages', 'core', 'src', 'notifications', 'index.js');

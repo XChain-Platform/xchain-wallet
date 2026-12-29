@@ -56,6 +56,8 @@ const NO_HELP = {
         'The TokenField inside the local TokenFieldWithHelp wrapper, which draws the help tip itself.',
     'components/FeesCard.jsx|Switch|<span className={styles.visuallyHidden}> {t(\'flo':
         'The pay-in-coin switch has no visible label; its fee row names it.',
+    'components/FeesCard.jsx|Switch|t(\'flows.protocolFee.toggleLabel\', { ticker })':
+        'The locked pay-in-coin switch offers no choice to explain; its label says which coin pays.',
 };
 
 function walk(dir, out = []) {

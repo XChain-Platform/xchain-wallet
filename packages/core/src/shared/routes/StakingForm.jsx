@@ -98,7 +98,7 @@ import { userFacingMessage } from '../utils/userFacingMessage.js';
 import { titleCase } from '../utils/titleCase.js';
 import { isValidAddressForChain } from '../utils/addressValidation.js';
 import { bpsToPercent, permissionsToVerbs } from '../utils/contractConsentLabels.js';
-import { targetBlockSecondsForCoin } from '../utils/blockDateEstimate.js';
+import { recentBlockSeconds, targetBlockSecondsForCoin } from '../utils/blockDateEstimate.js';
 import { coinToFiatExact, fiatToCoin } from '../../flows/priceLookup.js';
 import {
     customFeeEstimate,
@@ -195,21 +195,21 @@ function extractRows(resp) {
 
 /**
  * The cooldown line under the Stake On field of a contract: how long an
- * unstake waits, in the chain's target block time and in blocks. Stake and
+ * unstake waits, at the chain's measured pace and in blocks. Stake and
  * Delegate say how long unstaking will take; Unstake says when the tokens
  * are free.
  *
  * @param {'stake' | 'unstake' | 'delegate'} mode
  * @param {number | null} cooldown   the contract's COOLDOWN_BLOCKS
- * @param {string | null | undefined} coin
+ * @param {number | null} blockSeconds
  * @returns {string | null}
  */
-export function contractCooldownHint(mode, cooldown, coin) {
+export function contractCooldownHint(mode, cooldown, blockSeconds) {
     if (!Number.isFinite(cooldown) || cooldown < 0) return null;
     const blocks = cooldown === 1
         ? t('screen.StakingForm.oneBlock', { blocks: formatWithThousands(String(cooldown)) }, '{blocks} block')
         : t('screen.StakingForm.multipleBlocks', { blocks: formatWithThousands(String(cooldown)) }, '{blocks} blocks');
-    const duration = blocksDurationText(cooldown, targetBlockSecondsForCoin(coin));
+    const duration = blocksDurationText(cooldown, blockSeconds);
     if (mode === 'unstake') {
         return duration
             ? t('screen.StakingForm.freeToUseInAbout', { duration, blocks }, 'Free to use in about {duration} ({blocks})')
@@ -745,7 +745,7 @@ export function StakingForm({
 
     // --- Contract target: metadata, token, staked balance, consent ---------
     const [contractMeta, setContractMeta] = useState(
-        /** @type {{ cooldown: number|null, slashDestination: string|null, valid: boolean, name: string } | null} */ (null),
+        /** @type {{ cooldown: number|null, slashDestination: string|null, valid: boolean, name: string, row?: any } | null} */ (null),
     );
     const [contractLoadError, setContractLoadError] = useState(/** @type {string | null} */ (null));
     useEffect(() => {
@@ -782,6 +782,7 @@ export function StakingForm({
                     valid: cooldown !== null && cooldown !== undefined,
                     // The same row's exported name, for the Stake On field.
                     name: contractFieldName(row),
+                    row,
                 });
             })
             .catch((err) => {
@@ -789,6 +790,18 @@ export function StakingForm({
             });
         return () => { cancelled = true; };
     }, [isContract, walletId, chainId, contractActionIndex, messaging]);
+
+    // Read the tip once, to time the cooldown at the pace since the contract's own block.
+    const [contractTip, setContractTip] = useState(/** @type {number | null} */ (null));
+    useEffect(() => {
+        setContractTip(null);
+        if (!isContract || isDemoWallet(walletId) || typeof messaging.getIndexerWatermark !== 'function') return undefined;
+        let cancelled = false;
+        Promise.resolve(messaging.getIndexerWatermark({ chainId }))
+            .then((result) => { if (!cancelled) setContractTip(Number.isFinite(result?.watermark) ? result.watermark : null); })
+            .catch(() => { /* the hint keeps the target interval */ });
+        return () => { cancelled = true; };
+    }, [isContract, walletId, chainId, messaging]);
 
     // Balance of the staked tick at the source address (Max + "available"):
     // XCHAIN for a validator stake, the contract's token on a contract.
@@ -2246,7 +2259,9 @@ export function StakingForm({
                         {...targetField}
                         targetName={contractMeta.name || t('screen.DeployContractForm.unnamedContract', undefined, 'Unnamed contract')}
                         detail={`#${contractActionIndex}`}
-                        hint={contractCooldownHint(currentAction, contractMeta.cooldown, descriptor?.coin)}
+                        hint={contractCooldownHint(currentAction, contractMeta.cooldown, recentBlockSeconds({
+                            rows: [contractMeta.row], height: contractTip, now: Date.now(), fallback: targetBlockSecondsForCoin(descriptor?.coin),
+                        }))}
                     />
                 ) : (
                     <TargetField

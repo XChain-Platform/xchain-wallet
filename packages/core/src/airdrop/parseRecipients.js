@@ -45,6 +45,9 @@ import {
 } from '../shared/utils/addressValidation.js';
 import { parseCsvRecords } from '../shared/utils/csv.js';
 import { generalCiAddressKey as indexAddressIdentity } from './generalCiFold.js';
+import { bech32IdentityKey } from './bech32IdentityKey.js';
+
+export { bech32IdentityKey };
 
 const BASE58_ALPHABET = /^[1-9A-HJ-NP-Za-km-z]+$/;
 // Bech32 shape per BIP173: a human-readable part, the last `1` as separator, then at
@@ -54,8 +57,6 @@ const BECH32_SHAPE = /^[0-9a-z]+1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{6,}$/;
 // canonical form the indexer accepts for a LIST address item. The wallet never
 // publishes one; it only names it so the form can say why it was skipped.
 const ADDRESS_REF = /^\^[1-9][0-9]*$/;
-// Human-readable prefixes of every bech32 address family the wallet pays.
-const BECH32_PREFIX = /^(?:bc1|tb1|bcrt1|ltc1|tltc1|rltc1)/i;
 
 /**
  * Split a paste-box string into raw candidate strings. Handles line-
@@ -401,20 +402,6 @@ function storedMemberMatches(submitted, gotByIdentity) {
 function storedSpellingMatches(stored, wantByIdentity) {
     const candidates = wantByIdentity.get(indexAddressIdentity(stored)) || [];
     return candidates.some((submitted) => sameStoredMember(submitted, stored));
-}
-
-/**
- * The key two spellings of one address share. Bech32 is case-insensitive
- * when the whole address uses one case, so a single-case bech32 address
- * folds to lowercase; mixed case and base58 come back unchanged.
- *
- * @param {unknown} value
- * @returns {string}
- */
-export function bech32IdentityKey(value) {
-    const s = String(value ?? '');
-    const singleCase = s === s.toLowerCase() || s === s.toUpperCase();
-    return singleCase && BECH32_PREFIX.test(s) ? s.toLowerCase() : s;
 }
 
 /**

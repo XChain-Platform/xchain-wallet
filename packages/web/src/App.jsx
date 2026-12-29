@@ -104,6 +104,7 @@ import { onDemandComponent, useIdlePreload } from '@xchain-wallet/core/shared/ut
 import { useFocusTrap } from '@xchain-wallet/core/shared/utils/focusTrap.js';
 import { useBtcAddressesPresent } from '@xchain-wallet/core/shared/hooks/useBtcAddressesPresent.js';
 import { useVmAddressesPresent } from '@xchain-wallet/core/shared/hooks/useVmAddressesPresent.js';
+import { useStakeAddressesPresent } from '@xchain-wallet/core/shared/hooks/useStakeAddressesPresent.js';
 import { useAccountList } from '@xchain-wallet/core/shared/hooks/useAccountList.js';
 import { useGovernanceAddressesPresent } from '@xchain-wallet/core/shared/hooks/useGovernanceAddressesPresent.js';
 import {
@@ -122,7 +123,7 @@ import { ExtensionBanner } from './components/ExtensionBanner.jsx';
 import { IosInstallHint, usePwaInstall } from './components/PwaInstall.jsx';
 import { useActiveVariant, shellForVariant } from './devVariant.js';
 import { deferNonCriticalWork } from './deferNonCriticalWork.js';
-import { lazyExport, lazyRoute } from './chunkRecovery.js';
+import { lazyExport, lazyRoute, requireRouteModule } from './chunkRecovery.js';
 import devShellStyles from './DevVariantShell.module.css';
 
 const messaging = startupMessaging.createMessagingFacade(startupMessaging);
@@ -184,7 +185,13 @@ const HardwareSignPage = lazyRoute(() => import('@xchain-wallet/core/shared/comp
 const Home = lazyRoute(() => import('@xchain-wallet/core/shared/routes/Home.jsx'), 'Home');
 const Settings = lazyRoute(() => import('@xchain-wallet/core/shared/routes/Settings.jsx'), 'Settings');
 const TokenDetail = lazyRoute(() => import('@xchain-wallet/core/shared/routes/TokenDetail.jsx'), 'TokenDetail');
-const Send = lazyRoute(() => import('@xchain-wallet/core/shared/routes/Send.jsx'), 'Send');
+// Send shows LargeMultiSendResumeBanner above its form. The two files load
+// together so a late or failed one can never replace a form already in use.
+// Each file is checked as it settles, so its own failure reaches the route card.
+const Send = lazyRoute(() => Promise.all([
+    import('@xchain-wallet/core/shared/routes/Send.jsx').then(requireRouteModule),
+    import('@xchain-wallet/core/shared/routes/LargeMultiSend.jsx').then(requireRouteModule),
+]).then(([send]) => send), 'Send');
 const LargeMultiSend = lazyRoute(() => import('@xchain-wallet/core/shared/routes/LargeMultiSend.jsx'), 'LargeMultiSend');
 const LargeMultiSendResumeBanner = lazyRoute(() => import('@xchain-wallet/core/shared/routes/LargeMultiSend.jsx'), 'LargeMultiSendResumeBanner');
 const SendPicker = lazyRoute(() => import('@xchain-wallet/core/shared/routes/SendPicker.jsx'), 'SendPicker');
@@ -1282,12 +1289,13 @@ function AppInner({ pwaInstall }) {
         else clearActiveAccount(activeWalletId);
     };
 
-    // Two gates, because the lanes stopped agreeing. Staking,
-    // multisig and co-signer accounts are still Bitcoin-exclusive; the §42.2
-    // Contracts nav follows the registry, which now advertises DEPLOY on
+    // Separate gates, because the lanes stopped agreeing. Multisig and
+    // co-signer accounts are still Bitcoin-exclusive; the §42.2 Contracts nav
+    // and Staking follow the registry, which advertises DEPLOY and STAKE on
     // LTC/DOGE as well. One shared hook would have opened all of them.
     const hasBtcAddress = useBtcAddressesPresent(activeWalletId);
     const hasVmAddress = useVmAddressesPresent(activeWalletId);
+    const hasStakeAddress = useStakeAddressesPresent(activeWalletId);
     const hasGovernanceAddress = useGovernanceAddressesPresent(activeWalletId);
     // The wallet-mode gate on the spend surfaces. An air-gapped signer
     // wallet hides Send / Receive, so the nav rails and the command palette
@@ -1579,10 +1587,12 @@ function AppInner({ pwaInstall }) {
                         onReceive={() => { setReceivePrefill(null); setUnlockedView('receive'); }}
                         onOpenSendList={() => setUnlockedView('send-list')}
                         formLead={(
-                            <LargeMultiSendResumeBanner
-                                walletId={activeWalletId}
-                                onOpen={() => setUnlockedView('send-list')}
-                            />
+                            <Suspense fallback={null}>
+                                <LargeMultiSendResumeBanner
+                                    walletId={activeWalletId}
+                                    onOpen={() => setUnlockedView('send-list')}
+                                />
+                            </Suspense>
                         )}
                         onDone={() => {
                             setSendPrefill(null);
@@ -3542,6 +3552,7 @@ function AppInner({ pwaInstall }) {
                 openHelp: () => setShortcutHelpOpen(true),
                 hasBtcAddress,
                 hasVmAddress,
+                hasStakeAddress,
                 hasGovernanceAddress,
                 // Compile-time, not a preference: false only in a build that
                 // dropped the DEX surface entirely, where a palette
@@ -3640,10 +3651,12 @@ function AppInner({ pwaInstall }) {
                             onLock={handleNavLock}
                             onOpenSettings={handleOpenSettings}
                             hasVmAddress={hasVmAddress}
+                            hasStakeAddress={hasStakeAddress}
                             hasBtcAddress={hasBtcAddress}
                             hasGovernanceAddress={hasGovernanceAddress}
                             hasDexSurface={DEX_SURFACE_ENABLED}
                             isSignerMode={isSignerMode}
+                            messagingUnread={messagingUnread}
                         />
                     }
                     bottomBar={
@@ -3806,11 +3819,13 @@ function AppInner({ pwaInstall }) {
                                         isSignerMode,
                                         hasDexSurface: DEX_SURFACE_ENABLED,
                                         hasVmAddress,
+                                        hasStakeAddress,
                                         hasBtcAddress,
                                         hasGovernanceAddress,
                                     },
                                     currentView: unlockedView,
                                     onSelect: handleMenuSelect,
+                                    messagingUnread,
                                     onOpenSettings: handleOpenSettings,
                                     onLock: handleNavLock,
                                     onInstall: pwaInstall.install,

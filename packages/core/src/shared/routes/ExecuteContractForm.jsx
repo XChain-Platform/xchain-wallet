@@ -25,10 +25,11 @@ import { NativeFeeToggle } from '../components/NativeFeeToggle.jsx';
 import { useNativeFee } from '../hooks/useNativeFee.js';
 import { protocolCoinTickerFor } from '../../registry/nativeFee.js';
 import {
+    batchFeeRefusal,
     NATIVE_FEE_WARNING,
     NATIVE_FEE_UNVERIFIED_NOTICE,
 } from '../../sdk/nativeFeePreflight.js';
-import { submitFailureMessage } from '../utils/submitFailureMessage.js';
+import { isNetworkRefusal, submitFailureMessage } from '../utils/submitFailureMessage.js';
 import { userFacingMessage } from '../utils/userFacingMessage.js';
 import { revealHiddenText } from '../utils/textHardening.js';
 import { useSignerReady } from '../hooks/useSignerReady.js';
@@ -303,6 +304,7 @@ export function ExecuteContractForm({
         setFormErrorSection(section);
     };
     const [submitError, setSubmitError] = useState(/** @type {string | null} */ (null));
+    const [networkRefused, setNetworkRefused] = useState(false);
     const [result, setResult] = useState(/** @type {any | null} */ (null));
     const passwordRef = useRef(/** @type {HTMLInputElement | null} */ (null));
     const submitInFlightRef = useRef(false);
@@ -491,7 +493,13 @@ export function ExecuteContractForm({
     // host-side and confirms it on the shared confirm page, hardware
     // included. Watcher mode still branches: it encodes, it
     // never signs.
-    const actionConfirm = useActionConfirmFlow({ messaging, walletId });
+    const actionConfirm = useActionConfirmFlow({
+        messaging,
+        walletId,
+        formKey: JSON.stringify([
+            chainId, fromAddressId, method, paramsText, abiParamValues, depositTick, depositQuantity, feePick, nativeFee.flag,
+        ]),
+    });
     const singleEncode = !isWatcherMode;
     // The confirm page's password field writes `password` state; the approve
     // callback reads the ref so it sees the latest keystrokes.
@@ -531,6 +539,11 @@ export function ExecuteContractForm({
         skip: !depositTick.trim(),
     });
     const depositDivisibility = depositTokenInfo?.divisibility ?? 8;
+    // Name the two-step route when the fee quote or the batched-call gas check refuses the deposit's BATCH.
+    const depositRefusal = (err) => (hasDeposit && nativeFee.mandatory
+        && (batchFeeRefusal(err) || err?.name === 'BatchExecuteGasError')
+        ? t('execute.depositWithCallUnavailable', { coin: coinTicker })
+        : null);
 
     // DEPOSIT first: the contract checks its balance rose when the call runs.
     async function composeBatchParams() {
@@ -609,10 +622,14 @@ export function ExecuteContractForm({
             setStage('done');
         } catch (err) {
             if (isUserRejection(err)) return;
+            const depositCopy = depositRefusal(err);
+            if (depositCopy) { failIn('deposit', depositCopy); return; }
             setFormError(submitFailureMessage(err, {
                 chainId,
                 coinTicker,
                 mandatory: nativeFee.mandatory,
+                contractFeePaidInNativeCoin: nativeFee.payFeeInNativeCoin,
+                action: 'EXECUTE',
                 fallback: t('screen.ExecuteContractForm.callFailed', undefined, 'Contract call failed.'),
             }));
         }
@@ -943,13 +960,16 @@ export function ExecuteContractForm({
             setStage('done');
         } catch (err) {
             const isBadPassword = err?.name === 'InvalidPasswordError';
+            setNetworkRefused(isNetworkRefusal(err));
             setSubmitError(
                 isBadPassword
                     ? t('composeMessage.incorrectPassword', undefined, 'Incorrect password.')
-                    : submitFailureMessage(err, {
+                    : depositRefusal(err) || submitFailureMessage(err, {
                         chainId,
                         coinTicker,
                         mandatory: nativeFee.mandatory,
+                        contractFeePaidInNativeCoin: nativeFee.payFeeInNativeCoin,
+                        action: 'EXECUTE',
                         fallback: t('screen.ExecuteContractForm.callFailed', undefined, 'Contract call failed.'),
                     }),
             );
@@ -1053,6 +1073,7 @@ export function ExecuteContractForm({
                 chainLabel={descriptor?.displayName || chainId}
                 screenVariant={variant}
                 error={submitError}
+                networkRefused={networkRefused}
                 sourceAddress={fromAddress?.address}
                 nativeTicker={coinTicker}
                 credentials={<p className={styles.hint}>{t('common.watcherBuildsUnsigned')}</p>}
@@ -1359,6 +1380,8 @@ export function ExecuteContractForm({
                             contract: contractActionIndex,
                             chain: t('send.rbf.thisChain', undefined, 'this network'),
                         })}
+                        // Batch steps settle one by one, so a failed call keeps the deposit.
+                        hint={t('execute.depositStaysIfCallFails')}
                         amount={depositQuantity}
                         tick={depositTick}
                         divisibility={depositDivisibility}

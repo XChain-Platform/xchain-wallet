@@ -22,14 +22,14 @@
 // The per-form part stays in the form: which wire-format actionData to
 // compose, and which messaging method to dispatch on Approve.
 
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { useSettings } from './useSettings.js';
 import { useConfirmAction, isConfirmOpenPhase } from './useConfirmAction.js';
 import {
     resolvePreflightPrivacy,
 } from '../../schemas/settings.js';
 import { prebuiltPsbtFromComposed } from '../../flows/prebuiltPsbtFromComposed.js';
-import { withAdvancedOptions } from '../components/formStandard/advancedOptions.js';
+import { watchArmedOptions, withAdvancedOptions } from '../components/formStandard/advancedOptions.js';
 
 /**
  * True for the calm "user pressed Reject" exit, which every form
@@ -39,6 +39,19 @@ import { withAdvancedOptions } from '../components/formStandard/advancedOptions.
  */
 export function isUserRejection(err) {
     return !!err && (err.reason === 'user-rejected' || err.name === 'UserRejectedError');
+}
+
+/**
+ * Tell whether an action is a contract call or a batch holding one.
+ *
+ * @param {{ action?: string, params?: { COMMAND?: unknown } } | null | undefined} actionData
+ * @returns {boolean}
+ */
+function holdsContractCall(actionData) {
+    if (actionData?.action === 'EXECUTE') return true;
+    if (actionData?.action !== 'BATCH') return false;
+    return String(actionData.params?.COMMAND ?? '').split(';')
+        .some((command) => /^\s*EXECUTE\|/i.test(command));
 }
 
 /**
@@ -76,10 +89,13 @@ export function useConfirmSubmit({ messaging, isHw, signerId, passwordRef, softw
  * @param {any} args.messaging                 the shell's messaging client (host boundary)
  * @param {string} args.walletId
  * @param {'send'|'actionForms'|'bespokeFlows'|'extensionApproval'} [args.slice]
+ * @param {string} [args.formKey]              the form's content as text; a change while the
+ *   wallet is still composing ends that run as a calm reject
  */
-export function useActionConfirmFlow({ messaging, walletId, slice = 'actionForms' }) {
+export function useActionConfirmFlow({ messaging, walletId, slice = 'actionForms', formKey }) {
     const { settings } = useSettings();
     const confirmAction = useConfirmAction();
+    const { composing, cancelCompose } = confirmAction;
     const open = isConfirmOpenPhase(confirmAction.phase);
 
     /**
@@ -100,7 +116,7 @@ export function useActionConfirmFlow({ messaging, walletId, slice = 'actionForms
      * @param {() => Promise<Error | string | null>} [args.recheckBeforeSign]
      *   the form's last re-check before signing (see useConfirmAction); a
      *   non-null answer interrupts Approve with that message.
-     * @param {(prebuiltPsbt: import('../../sdk/submitWithSigner.js').PrebuiltPsbt, composed: object) => Promise<any>} args.onApprove
+     * @param {(prebuiltPsbt: import('../../sdk/submitWithSigner.js').PrebuiltPsbt, composed: object, approval: { acknowledgedRefusals: Array<{ code: string, message: string }> }) => Promise<any>} args.onApprove
      * @returns {Promise<any>}   resolves with onApprove's return value; rejects with the
      *   documented reasons from useConfirmAction (`busy`, `user-rejected`).
      */
@@ -133,6 +149,15 @@ export function useActionConfirmFlow({ messaging, walletId, slice = 'actionForms
                 actionData,
                 ...(encoderOpts && Object.keys(encoderOpts).length > 0 ? { encoderOpts } : {}),
             }))),
+            // Check a contract call before composing it, in the fee lane compose will use.
+            ...(holdsContractCall(actionData) ? {
+                preflightBeforeCompose: (o) => messaging.preflight({
+                    chainId,
+                    actionData,
+                    ...o,
+                    ...(encoderOpts?.payFeeInNativeCoin ? { feeMode: 'native' } : {}),
+                }),
+            } : {}),
             preflight: (o) => messaging.preflight({ chainId, ...o }),
             // §4.7: the host-shared reservation ledger, passed for
             // EVERY migrated form. What to reserve is derived from the compose
@@ -148,7 +173,12 @@ export function useActionConfirmFlow({ messaging, walletId, slice = 'actionForms
             // the deferred fee outputs, reveal PSBT, recovery envelope, donation verdict
             // and compression report so the submit path signs exactly what was previewed.
             // Each field is explained on the shared helper.
-            onApprove: (_creds, composed) => onApprove(prebuiltPsbtFromComposed(composed), composed),
+            onApprove: async (_creds, composed, approval) => {
+                const value = await onApprove(prebuiltPsbtFromComposed(composed), composed, approval);
+                if (!approval?.acknowledgedRefusals?.length
+                    || !value || typeof value !== 'object' || Array.isArray(value)) return value;
+                return { ...value, acknowledgedRefusals: approval.acknowledgedRefusals };
+            },
         })
     ), [confirmAction, messaging, settings, walletId]);
 
@@ -157,21 +187,28 @@ export function useActionConfirmFlow({ messaging, walletId, slice = 'actionForms
     // would be refused as busy and surface as a failure of an action that is
     // proceeding normally.
     const inFlightRef = useRef(null);
+    const runKeyRef = useRef(formKey);
     const run = useCallback((args) => {
         if (inFlightRef.current) return inFlightRef.current;
+        runKeyRef.current = formKey;
+        const unwatch = watchArmedOptions({ chainId: args.chainId, address: args.from?.address }, cancelCompose);
         const pending = Promise.resolve(start(args)).finally(() => {
+            unwatch();
             if (inFlightRef.current === pending) inFlightRef.current = null;
         });
         inFlightRef.current = pending;
         return pending;
-    }, [start]);
+    }, [start, formKey, cancelCompose]);
+    useEffect(() => {
+        if (composing && runKeyRef.current !== formKey) cancelCompose();
+    }, [composing, formKey, cancelCompose]);
 
     return {
         /** slice flag: is the single-encode confirm pipeline on for this surface? */
         /** is the confirm page currently rendered in place of the form? */
         open,
         /** pre-open compose is in flight (drives the action button's spinner) */
-        composing: confirmAction.composing,
+        composing,
         confirmAction,
         run,
     };

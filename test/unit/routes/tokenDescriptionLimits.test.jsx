@@ -188,7 +188,7 @@ describe('collectible image URL', () => {
         // The Collectible template on the one Issue Token form.
         fireEvent.click(await screen.findByRole('button', { name: /^Select template/ }));
         fireEvent.click(screen.getByRole('option', { name: /Collectible/ }));
-        fireEvent.change(screen.getByLabelText('Ticker'), { target: { value: 'ART' } });
+        fireEvent.change(screen.getByLabelText('Ticker'), { target: { value: 'ARTWORK' } });
         fireEvent.change(screen.getByLabelText('Image URL'), { target: { value: url } });
         fireEvent.click(screen.getByRole('button', { name: 'Issue Token' }));
         return composeForConfirm;

@@ -1045,6 +1045,10 @@ function friendlyRateLimitError(err, pausedSeconds = 0) {
 function wrapExplorerClient(explorer, limiter) {
     if (!explorer || typeof explorer !== 'object' || explorer.__xcRateLimited) return false;
     if (!explorer.client || typeof explorer.client.get !== 'function') return false;
+    // SDK 1.0.2+ joins identical GETs before the transport wrapper sees them.
+    // This layer must own joining so fresh and single-attempt reads keep their
+    // separate cache and retry policies while ordinary reads still share here.
+    if ('dedupeInFlight' in explorer) explorer.dedupeInFlight = false;
     const maxRetries = retryCount(explorer.retry);
     const initialClient = explorer.client;
     wrapExplorerAxios(initialClient, limiter, maxRetries, () => explorer.client === initialClient);
@@ -1107,6 +1111,20 @@ const IDEMPOTENT_ENCODER_METHODS = new Set([
     'estimate_fee', 'get_tx_block', 'get_utxos', 'health', 'ping',
 ]);
 
+/**
+ * Longest a broadcast may wait for the encoder. The encoder gives its node 30 s,
+ * so a shorter limit here abandons sends that are still being delivered.
+ */
+export const BROADCAST_TIMEOUT_MS = 45_000;
+
+function broadcastConfig(client, body, config) {
+    if (body?.method !== 'broadcast_tx') return config;
+    const shared = Number(client.defaults?.timeout);
+    // Keep a shared limit that is already longer; axios reads 0 as no limit at all.
+    if (shared === 0 || shared > BROADCAST_TIMEOUT_MS) return config;
+    return { ...config, timeout: BROADCAST_TIMEOUT_MS };
+}
+
 function encoderRequestKey(base, body) {
     try {
         return `ENCODER ${base} ${body.method} ${JSON.stringify(body.params ?? {})}`;
@@ -1121,7 +1139,8 @@ function wrapEncoderAxios(client, limiter, maxRetries, isCurrent = () => true) {
     const host = hostOf(client);
     const base = client.defaults ? client.defaults.baseURL || '' : '';
     const post = client.post.bind(client);
-    client.post = (url, body, config = {}) => {
+    client.post = (url, body, callConfig = {}) => {
+        const config = broadcastConfig(client, body, callConfig);
         const isRead = IDEMPOTENT_ENCODER_METHODS.has(body?.method);
         const key = isRead ? encoderRequestKey(base, body) : null;
         return limiter.request(
@@ -1161,6 +1180,18 @@ function isTransientHubError(err) {
         || /\b(?:network error|socket hang up|timed?\s*out|timeout of \d+ms exceeded)\b/i.test(detail);
 }
 
+// Restore the SDK method while entering its shared cache so its fetch cannot call
+// this wrapper again and wait on the pending entry it is responsible for settling.
+function sharedDiscovery(hub, discover, args) {
+    const wrapped = hub.getDiscoveryConfig;
+    hub.getDiscoveryConfig = discover;
+    try {
+        return discover.apply(hub, args);
+    } finally {
+        hub.getDiscoveryConfig = wrapped;
+    }
+}
+
 /** Hub discovery is a read even though keyed deployments use JSON-RPC POST. */
 function wrapHubClient(hub, limiter, maxRetries) {
     if (!hub || typeof hub !== 'object' || hub.__xcNetworkPolicy) return false;
@@ -1177,7 +1208,7 @@ function wrapHubClient(hub, limiter, maxRetries) {
             host = String(activeUrl || 'unknown');
         }
         return limiter.request(
-            host, null, () => discover.apply(this, args), () => new Error('Hub is paused.'),
+            host, null, () => sharedDiscovery(this, discover, args), () => new Error('Hub is paused.'),
             maxRetries, undefined, isTransientHubError,
         );
     };
@@ -1201,6 +1232,15 @@ function wrapAssignableClient(sdk, property, wrap) {
     });
 }
 
+// Skip background discovery from explorer reads whose endpoint is already pinned.
+// Encoder readiness still discovers and applies every endpoint that was not pinned.
+function skipPinnedExplorerDiscovery(sdk) {
+    if (!sdk.options?.explorerUrl) return;
+    for (const explorer of [sdk.explorer, sdk.exactQuoteExplorer]) {
+        if (explorer && '_readyHook' in explorer) explorer._readyHook = null;
+    }
+}
+
 /**
  * Put an SDK instance's indexer, encoder and hub traffic behind the shared gate.
  *
@@ -1214,6 +1254,7 @@ function wrapAssignableClient(sdk, property, wrap) {
  */
 export function installSdkNetworkPolicy(sdk, limiter = sharedExplorerLimiter) {
     if (!sdk || typeof sdk !== 'object' || sdk.__xcExplorerRateLimit) return sdk;
+    skipPinnedExplorerDiscovery(sdk);
     wrapAssignableClient(sdk, 'explorer', (client) => wrapExplorerClient(client, limiter));
     wrapAssignableClient(sdk, 'encoder', (client) => wrapEncoderClient(client, limiter));
     const hubRetries = retryCount(sdk.options?.retry, limiter.opts.maxRetries);

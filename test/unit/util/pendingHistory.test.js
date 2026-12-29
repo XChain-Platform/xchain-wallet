@@ -30,6 +30,7 @@ import {
     applyHistoryFilters,
     classifyEntryStatus,
 } from '../../../packages/core/src/shared/utils/historyFilter.js';
+import { normalizeHistoryRow } from '../../../packages/core/src/shared/utils/historyRow.js';
 import { isEntryReplaceable } from '../../../packages/core/src/flows/rbfReplace.js';
 
 const CHAIN = 'litecoin-regtest';
@@ -214,6 +215,27 @@ describe('mergePendingEntries', () => {
         expect(out.pending).toHaveLength(0);
     });
 
+    it('replaces a local pending row with a reason-qualified invalid explorer row as Failed', () => {
+        const explorerRow = normalizeHistoryRow({
+            action_index: 17,
+            action: 'ISSUE',
+            status: 'invalid: TICK (length)',
+            block_index: 7707,
+            tx_hash: 'DDEEFF',
+        }, { chainId: CHAIN, address: OURS });
+        const out = mergePendingEntries({
+            confirmed: [explorerRow],
+            pending: [fromLocal()],
+        });
+
+        expect(out.pending).toHaveLength(0);
+        expect(out.entries).toHaveLength(1);
+        expect(out.entries[0]).toBe(explorerRow);
+        expect(classifyEntryStatus(out.entries[0])).toBe('failed');
+        expect(isInFlightEntry(out.entries[0])).toBe(false);
+        expect(classifyEntryStatus(out.entries[0])).not.toBe('confirmed');
+    });
+
     it('deduplicates one confirmed action returned for two wallet addresses', () => {
         const out = mergePendingEntries({
             confirmed: [
@@ -279,6 +301,26 @@ describe('mergePendingEntries', () => {
     });
 });
 
+describe('the own addresses an entry was read for', () => {
+    const SECOND = 'mtkx2FQsecondOwnAddress';
+
+    it('names the address each row was asked for, in its own spelling', () => {
+        expect(fromMempool().pending.ownAddresses).toEqual([OURS]);
+        expect(fromLocal().pending.ownAddresses).toEqual([OURS]);
+    });
+
+    it('keeps both when one transaction is read for two of them', () => {
+        const second = mempoolRowToEntry({
+            chainId: CHAIN, address: SECOND, row: mempoolRow(), ownAddresses: OWN, observedAtMs: NOW,
+        });
+        const { pending: [entry, ...more] } = mergePendingEntries({
+            confirmed: [], pending: [fromMempool(), second],
+        });
+        expect(more).toEqual([]);
+        expect(entry.pending.ownAddresses).toEqual([OURS, SECOND]);
+    });
+});
+
 describe('a merged pending entry satisfies the contracts History already has', () => {
     it('classifies as pending', () => {
         expect(classifyEntryStatus(fromMempool())).toBe('pending');
@@ -303,11 +345,25 @@ describe('a merged pending entry satisfies the contracts History already has', (
         const descriptor = { displayName: 'Bitcoin', feeStrategy: { rbfSupported: true } };
         const merged = mergePendingEntries({
             confirmed: [],
-            pending: [fromMempool(), fromLocal({ txid: 'AABBCC', rbf: true })],
+            pending: [fromMempool(), fromLocal({
+                txid: 'AABBCC',
+                rbf: true,
+                hasStoredPlan: true,
+            })],
+        }).pending[0];
+        const disabled = mergePendingEntries({
+            confirmed: [],
+            pending: [fromMempool(), fromLocal({
+                txid: 'AABBCC',
+                rbf: false,
+                hasStoredPlan: true,
+            })],
         }).pending[0];
         expect(isEntryReplaceable(merged, { descriptor }).ok).toBe(true);
-        expect(isEntryReplaceable(fromMempool(), { descriptor })).toEqual({
+        expect(isEntryReplaceable(disabled, { descriptor })).toEqual({
             ok: false,
+            canSpeedUp: false,
+            canCancel: false,
             reason: 'This transaction did not allow fee replacement.',
         });
     });
@@ -546,7 +602,12 @@ describe('a chain-confirmed local record', () => {
     it('classifies as confirmed and is not offered for replacement', () => {
         const e = settled();
         expect(classifyEntryStatus(e)).toBe('confirmed');
-        expect(isEntryReplaceable(e)).toEqual({ ok: false, reason: 'Already confirmed.' });
+        expect(isEntryReplaceable(e)).toEqual({
+            ok: false,
+            canSpeedUp: false,
+            canCancel: false,
+            reason: 'Already confirmed.',
+        });
         expect(applyHistoryFilters([e], { statusSet: new Set(['confirmed']) })).toHaveLength(1);
         expect(applyHistoryFilters([e], { statusSet: new Set(['pending']) })).toHaveLength(0);
     });
@@ -683,6 +744,12 @@ describe('isInFlightEntry and the settled order', () => {
             ['proved into a block', proved(new Date(NOW).toISOString()), NOW],
             ['indexed', indexed(SEC), NOW],
             ['indexed but rejected', indexed(SEC, { raw: { status: 'invalid' } }), NOW],
+            ['blockless reason-qualified rejection', {
+                chainId: CHAIN,
+                blockIndex: 0,
+                timestamp: NOW,
+                raw: { status: '  InVaLiD: TICK (length)  ' },
+            }, NOW],
             ['blockless with no meta', { chainId: CHAIN, blockIndex: 0, timestamp: NOW, raw: {} }, NOW],
         ];
         for (const [name, entry, at] of cases) {

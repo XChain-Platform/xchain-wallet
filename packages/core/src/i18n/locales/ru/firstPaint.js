@@ -69,6 +69,7 @@ const messages = {
     'components.leftNav.showSideMenu': 'Показать боковое меню',
     'components.leftNav.resizeSideMenu': 'Изменить ширину бокового меню',
     'components.leftNav.resizeSideMenuHint': 'Перетащите, чтобы изменить размер, или нажмите клавишу перехода в начало для сброса.',
+    'components.leftNav.unreadRow': '{label}, непрочитанных бесед: {count, plural, one {#} other {#}}',
     'components.bottomTabBar.bottomNavigation': 'Нижняя навигация',
     'components.bottomTabBar.switchWallet': 'Сменить кошелёк',
     'components.contactsPickerScreen.contacts': 'Контакты',

@@ -69,7 +69,7 @@ const messages = {
     'palette.tradeSwap.title': 'Intercambio',
     'palette.tradeSwap.subtitle': 'Intercambiar un token por otro, todo o nada',
     'palette.tradeOrder.title': 'Crear orden',
-    'palette.tradeOrder.subtitle': 'Operar al precio que establezcas',
+    'palette.tradeOrder.subtitle': 'Opera a tu precio o uno mejor',
     'palette.tradeCoinpay.title': 'Pagar una orden',
     'palette.tradeCoinpay.subtitle': 'Liquidar una orden coincidente',
     'palette.tradeXchainSwap.title': 'Intercambio entre cadenas',

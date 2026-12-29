@@ -149,7 +149,7 @@ async function expectReceiveContentFits(page, label) {
     const address = page.getByRole('main').locator('input[readonly][title]').first();
     await expect(address).toBeVisible();
     await expect(address).toHaveValue(addressValue);
-    const copy = page.getByRole('main').getByRole('button', { name: /^Copy (QR code|payment link)$/ });
+    const copy = page.getByRole('main').getByRole('button', { name: /^Copy (QR code|payment link)/ });
     await expect(copy).toBeVisible();
     await page.getByRole('main').evaluate((main) => { main.scrollTop = 0; });
     await settle(page);

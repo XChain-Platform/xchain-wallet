@@ -42,6 +42,10 @@
 //     it covers the common shape of the problem: the change (and, for a send
 //     between our own addresses, the payment) is spent by a later send.
 //
+// A two-part send is confirmed by its reveal, so a record still named by its
+// commit is asked about under both hashes: the commit's block only marks the
+// commit as mined, and the record stays pending until the reveal has a block.
+//
 // Nothing here retires a record on a silence. A tracker that refuses, an
 // explorer that errors or answers with no block, and a hash no sibling spends
 // all leave the record exactly as it was.
@@ -50,6 +54,7 @@ import { markPendingTxIndexed, markPendingTxMempoolSeen } from '../notifications
 import { isLivePendingStatus, NETWORK_SEEN_WINDOW_MS } from '../shared/utils/pendingHistory.js';
 import { tickerForCoin } from '../registry/coinTicker.js';
 import { parseRawTx } from '../signers/verifySignedTx.js';
+import { awaitedRevealOf } from './twoPartConfirmation.js';
 import { probeTxInclusion, utxoListOf } from './txInclusionProbe.js';
 
 /**
@@ -239,7 +244,7 @@ export async function reconcileNativePendingTxs({ vault, sdkRegistry, chainRegis
         chainRecords.push(r);
         if (!r.txid || !isLivePendingStatus(r.status)) continue;
         if (wanted && lower(r.fromAddress) !== wanted) continue;
-        if (isNativePendingTx(r, descriptor)) natives.push(r);
+        if (isNativePendingTx(r, descriptor) && !awaitedRevealOf(r)) natives.push(r);
         else actions.push(r);
     }
     if (natives.length === 0 && actions.length === 0) return { seenNow, confirmed, replaced };
@@ -298,7 +303,23 @@ export async function reconcileNativePendingTxs({ vault, sdkRegistry, chainRegis
 
     const memo = opts.probeMemo instanceof Map ? opts.probeMemo : lastProbedAt;
     const intervalMs = Number(opts.probeIntervalMs) >= 0 ? Number(opts.probeIntervalMs) : INCLUSION_PROBE_INTERVAL_MS;
-    const agedByKey = new Map(aged.map((r) => [lower(r.txid), r]));
+    const agedByKey = new Map();
+    const commitKeys = new Set();
+    for (const r of aged) {
+        const reveal = awaitedRevealOf(r);
+        if (reveal) agedByKey.set(reveal.txid, r);
+        if (reveal && r.commitConfirmed === true) continue;
+        if (reveal) commitKeys.add(lower(r.txid));
+        agedByKey.set(lower(r.txid), r);
+    }
+    const minedCommits = new Set();
+    // Retire the record a hash proves; a commit's hash only stamps its record.
+    const settle = async (key, inclusion) => {
+        const own = agedByKey.get(key)?.txid;
+        await markPendingTxIndexed(vault, lower(own) === key ? own : key, { ...stampOpts, inclusion });
+        (commitKeys.has(key) ? minedCommits : confirmed).add(key);
+        memo.delete(key);
+    };
     const canProbe = typeof sdk?.encoder?.getTxBlock === 'function' || typeof sdk?.getTransaction === 'function';
     const due = canProbe ? [...agedByKey.keys()].filter((key) => {
         const last = memo.get(key);
@@ -307,29 +328,29 @@ export async function reconcileNativePendingTxs({ vault, sdkRegistry, chainRegis
 
     const inBlock = await probeTxInclusion({ sdk, txids: due });
     for (const [key, hit] of inBlock) {
-        const r = agedByKey.get(key);
-        const inclusion = hit.actionRecorded ? undefined : { blockIndex: hit.blockIndex };
-        await markPendingTxIndexed(vault, r ? r.txid : key, { ...stampOpts, inclusion });
-        confirmed.add(key);
-        memo.delete(key);
+        await settle(key, hit.actionRecorded ? undefined : { blockIndex: hit.blockIndex });
     }
 
     // The records the outputs settled a moment ago are in-memory copies
     // still reading `broadcast`; they count as the confirmed evidence they
     // now are, so a send whose change they spent retires in this same pass.
-    const unincluded = [...agedByKey.keys()].filter((key) => !confirmed.has(key));
-    const siblings = chainRecords.map((s) => (confirmed.has(lower(s.txid)) ? { ...s, status: 'indexed' } : s));
+    const unincluded = [...agedByKey.keys()].filter((key) => !confirmed.has(key) && !minedCommits.has(key));
+    const holdsMinedCommit = (s) => {
+        if (s.commitConfirmed !== true && !minedCommits.has(lower(s.txid))) return false;
+        const reveal = awaitedRevealOf(s);
+        return reveal !== null && reveal.txHex !== s.txHex;
+    };
+    const siblings = chainRecords.map((s) => (
+        confirmed.has(lower(s.txid)) || holdsMinedCommit(s) ? { ...s, status: 'indexed' } : s
+    ));
     const byChild = spentByConfirmedSibling({ txids: unincluded, siblings });
     for (const key of unincluded) {
         if (!byChild.has(key)) continue;
-        const r = agedByKey.get(key);
-        await markPendingTxIndexed(vault, r ? r.txid : key, { ...stampOpts, inclusion: { blockIndex: null } });
-        confirmed.add(key);
-        memo.delete(key);
+        await settle(key, { blockIndex: null });
     }
 
     for (const key of due) {
-        if (!confirmed.has(key)) memo.set(key, nowMs);
+        if (!confirmed.has(key) && !minedCommits.has(key)) memo.set(key, nowMs);
     }
 
     // A native send that no output, mempool or block shows, and whose own

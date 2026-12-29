@@ -109,6 +109,8 @@ describe('Price Alerts list reads', () => {
         );
         const { rerender } = render(tree);
         await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(40));
+        // Count from after the alerts' own price read: the rows can paint before that effect runs.
+        await waitFor(() => expect(lookup.refreshFiatRates).toHaveBeenCalledTimes(1));
         const before = lookup.refreshFiatRates.mock.calls.length;
         rerender(tree);
         rerender(tree);

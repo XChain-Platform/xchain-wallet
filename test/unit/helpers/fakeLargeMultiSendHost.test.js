@@ -87,6 +87,8 @@ describe('fake large multi-send host', () => {
                 batchCount: 1,
                 batches: [{ index: 0, state: 'stopped', txids: ['seeded-txid'] }],
                 stoppedReason: 'approval needed',
+                failedReason: null,
+                attentionReason: null,
             }],
         });
         expect(await host.messaging.largeMultiSendList({ walletId: 'wallet-b' }))

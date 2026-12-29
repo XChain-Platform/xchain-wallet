@@ -21,6 +21,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { submitWithSigner } from '../../../packages/core/src/sdk/submitWithSigner.js';
+import { faithfulAtomicBuilds } from '../../helpers/atomicBuild/faithfulBuild.js';
 
 const DESCRIPTOR = { id: 'bitcoin-regtest', coin: 'bitcoin', networkKind: 'regtest' };
 const DEST = 'bcrt1qdest';
@@ -38,6 +39,7 @@ function makeHarness({ params, encoderOpts }) {
         actions: { createAction },
         wallet: { decomposePsbt: () => ({ inputs: [{}], outputs: [] }) },
     };
+    faithfulAtomicBuilds(sdk);
     const signer = {
         kind: 'software',
         signPsbt: vi.fn(async ({ psbtHex }) => ({ txHex: `TX(${psbtHex})`, txid: `txid-${psbtHex}` })),

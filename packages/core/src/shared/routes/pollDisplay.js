@@ -245,15 +245,23 @@ export function headerVoterCount({ finalVoters, liveVoters, tally }) {
 }
 
 /**
- * "in 3 days","in 4 h", "in 20 min" for a block count at the chain's
- * target block interval; null when either is unknown or the span passes a year.
+ * "in 3 days","in 4 h", "in 20 min" for a block count at the given
+ * seconds per block; null when either is unknown or the span passes a year.
  *
  * @param {number | null} blocks
  * @param {number | null} blockSeconds
  */
 export function blocksDurationText(blocks, blockSeconds) {
     if (!Number.isFinite(blocks) || !Number.isFinite(blockSeconds) || blockSeconds <= 0) return null;
-    const secs = Math.max(0, blocks) * blockSeconds;
+    return secondsDurationText(Math.max(0, blocks) * blockSeconds);
+}
+
+/**
+ * Say "3 days", "4 h" or "20 min" for a span in seconds; null if unknown or over a year.
+ * @param {number | null} secs
+ */
+export function secondsDurationText(secs) {
+    if (!Number.isFinite(secs) || secs < 0) return null;
     if (secs < 3600) return `${Math.max(1, Math.round(secs / 60))} min`;
     if (secs < 86400) return `${Math.round(secs / 3600)} h`;
     const days = Math.round(secs / 86400);
@@ -270,6 +278,32 @@ function actionIndex(row) {
     }
     const raw = String(value ?? '').trim();
     return /^\d+$/.test(raw) ? BigInt(raw) : null;
+}
+
+/** A ballot the chain accepted; a rejected one counts for nobody. */
+export function isAcceptedBallot(row) {
+    return !(typeof row?.status === 'string' && /^invalid/i.test(row.status));
+}
+
+/**
+ * Keep each voter's standing ballot: accepted rows at the highest action index,
+ * since a later valid ballot replaces the earlier one and an invalid one does not.
+ *
+ * @param {any[] | null | undefined} rows  a poll's ballot rows, any order
+ * @returns {any[]}  the standing rows, in their original order
+ */
+export function currentBallotRows(rows) {
+    const accepted = (Array.isArray(rows) ? rows : []).filter(isAcceptedBallot);
+    const latest = new Map();
+    for (const row of accepted) {
+        const voter = String(row?.source ?? '');
+        const index = actionIndex(row);
+        if (index !== null && (!latest.has(voter) || index > latest.get(voter))) latest.set(voter, index);
+    }
+    return accepted.filter((row) => {
+        const voter = String(row?.source ?? '');
+        return !latest.has(voter) || actionIndex(row) === latest.get(voter);
+    });
 }
 
 /** Return the latest complete ballot set cast directly by one address. */

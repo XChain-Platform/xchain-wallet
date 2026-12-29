@@ -23,6 +23,7 @@ const messages = {
     'confirmStandard.change': "거스름돈",
     'confirmStandard.changeNone': "없음, {amount} {ticker} 미만의 금액은 수수료에 포함됨",
     'confirmStandard.notRefunded': "{value}, 거부 시 환불되지 않음",
+    'confirmStandard.minerCountedSize': '이 유형의 데이터 출력은 채굴자가 계산하는 방식으로 크기를 계산합니다.',
 
     'confirmStandard.sentence.sendTo': "{amount} {tick}를 다음 주소로 보내기",
     'confirmStandard.sentence.sendMany': "{totals}를 {count} 수신자에게 보내기",
@@ -75,6 +76,7 @@ const messages = {
     'confirmStandard.blocked.wallet': "승인할 지갑을 선택하세요.",
     'confirmStandard.blocked.signInAddress': "로그인할 주소를 선택하세요.",
     'confirmStandard.blocked.confirmStep': "승인 위의 단계를 완료한 후 승인하세요.",
+    'confirmStandard.unreadable': '작성된 트랜잭션에서 이 작업을 읽을 수 없습니다. 승인할 수 없습니다. 뒤로 돌아가 다시 시도하세요.',
 };
 
 export default messages;

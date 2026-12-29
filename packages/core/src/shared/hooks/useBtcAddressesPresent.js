@@ -15,8 +15,8 @@ import { useMessaging } from '../useMessaging.js';
 const chainRegistry = defaultRegistry();
 
 // BTC chain IDs, resolved once from the registry. This is the gate for the
-// surfaces that are still Bitcoin-exclusive: VALIDATOR staking, multisig and
-// co-signer accounts. Contracts (DEPLOY / EXECUTE / DEPOSIT / WITHDRAW) are
+// surfaces that are still Bitcoin-exclusive: multisig and co-signer accounts.
+// Staking asks useStakeAddressesPresent. Contracts (DEPLOY / EXECUTE / DEPOSIT / WITHDRAW) are
 // NOT gated here any more: registry/actions.js carries DEPLOY in
 // COMMON_ACTIONS, so the contract lane covers BTC, LTC and DOGE and its nav
 // entry asks the sibling hook useVmAddressesPresent instead.

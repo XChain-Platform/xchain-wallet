@@ -170,8 +170,13 @@ assert.doesNotMatch(signSrc, /total=\{confirmationTotal\}|confirmTotal\(/,
     'SignApproval renders no Total block');
 assert.match(signSrc, /facts=\{confirmationFacts\}/,
     'SignApproval renders the facts card');
-assert.match(signSrc, /<ConfirmStandard\b[\s\S]{0,2400}?status=\{confirmationStatus\}[\s\S]{0,2400}?warning=\{confirmationWarning\}/,
-    'SignApproval renders the check verdict in the status notice and safety findings in the short warning');
+{
+    const confirmStart = signSrc.indexOf('<ConfirmStandard');
+    const statusAt = signSrc.indexOf('status={confirmationStatus}', confirmStart);
+    const warningAt = signSrc.indexOf('warning={confirmationWarning}', confirmStart);
+    assert.ok(confirmStart >= 0 && statusAt > confirmStart && warningAt > statusAt,
+        'SignApproval renders the check verdict before safety findings in the short warning');
+}
 assert.doesNotMatch(signSrc, /<PsbtIntentPanel\b/,
     'PSBT approvals use the shared decoded confirmation model');
 assert.doesNotMatch(signSrc, /<ActionIntentSummary\b|<PreflightPanel\b/,

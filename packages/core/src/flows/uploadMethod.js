@@ -31,6 +31,7 @@ import {
     AES_GCM_ENVELOPE_BYTES,
     compiledCeilingFor,
     gatedBatchActionString,
+    OP_RETURN_MAX_PAYLOAD_BYTES,
     publicFileActionString,
 } from './fileSizeLimits.js';
 import { compiledPayloadByteLen, envelopeAvailableFor } from './envelopeSelection.js';
@@ -157,13 +158,18 @@ export function uploadMethodEncoderOpts(method, fromAddress) {
 // and the confirm screen shows the exact fee of the composed transactions.
 
 const MAGIC_BYTES = 4;             // "XCHN"
-const OP_RETURN_SIZE = 80;         // encoder OP_RETURN_SIZE
 const CHUNK_DATA_BYTES = 476;      // encoder P2SH_SIZE 520 minus its 44-byte reservation
 const ENVELOPE_PUSH_BYTES = 520;   // encoder TAPROOT_ENVELOPE_CHUNK_SIZE
 const P2SH_GATE_TRAILER = 26;      // OP_DROP OP_DUP OP_HASH160 <20> OP_EQUALVERIFY OP_CHECKSIG
 const P2SH_OUTPUT_BYTES = 32;
 const P2TR_OUTPUT_BYTES = 43;
 const MARKER_OUTPUT_BYTES = 19;    // the reveal's OP_RETURN "XCHN" + lane tag
+
+/** Return the encoding the encoder's default Standard lane selects for this payload. */
+export function automaticEncodingForPayload(compiledBytes) {
+    if (!Number.isFinite(compiledBytes) || compiledBytes <= 0) return null;
+    return compiledBytes + MAGIC_BYTES <= OP_RETURN_MAX_PAYLOAD_BYTES ? 'OP_RETURN' : 'P2SH';
+}
 
 function compactSizeLen(n) {
     if (n < 0xfd) return 1;
@@ -198,8 +204,8 @@ function opReturnTxBytes(compiledBytes, shape) {
     return shape.overhead + shape.input + (8 + compactSizeLen(script) + script) + shape.change;
 }
 
-/** Commit plus reveal of the P2SH chunk lane (Standard above 80 bytes). */
-function standardPairBytes(compiledBytes, shape) {
+/** Size the commit and the reveal of the P2SH chunk lane (Standard above 80 bytes). */
+export function standardPairParts(compiledBytes, shape) {
     const chunks = pieces(compiledBytes + MAGIC_BYTES, CHUNK_DATA_BYTES);
     const commit = shape.overhead + shape.input + chunks.length * P2SH_OUTPUT_BYTES + shape.change;
     let revealInputs = 0;
@@ -210,6 +216,11 @@ function standardPairBytes(compiledBytes, shape) {
         revealInputs += 40 + (scriptSig < 253 ? 1 : 3) + scriptSig + 8;
     }
     const reveal = 10 + revealInputs + MARKER_OUTPUT_BYTES + shape.change;
+    return { commit, reveal };
+}
+
+function standardPairBytes(compiledBytes, shape) {
+    const { commit, reveal } = standardPairParts(compiledBytes, shape);
     return commit + reveal;
 }
 
@@ -227,6 +238,21 @@ function envelopePairVbytes(compiledBytes, shape) {
     return commit + reveal;
 }
 
+/** Return explicit P2SH and Taproot pair sizes even when Automatic would use OP_RETURN. */
+export function explicitEncodingPairSizes({ compiledBytes, descriptor }) {
+    if (!Number.isFinite(compiledBytes) || compiledBytes <= 0) return { p2sh: null, taproot: null };
+    const shape = walletShape(descriptor);
+    return {
+        p2sh: compiledBytes <= compiledCeilingFor(undefined)
+            ? standardPairBytes(compiledBytes, shape)
+            : null,
+        taproot: envelopeAvailableFor(descriptor, ENVELOPE_CAPABLE_SOURCE)
+            && compiledBytes <= compiledCeilingFor('TAPROOT')
+            ? envelopePairVbytes(compiledBytes, shape)
+            : null,
+    };
+}
+
 /**
  * Transaction size, in vbytes (raw bytes on a chain without segwit), of each
  * method for a compiled payload of `compiledBytes` (the action push plus the
@@ -238,18 +264,19 @@ function envelopePairVbytes(compiledBytes, shape) {
 export function uploadMethodSizes({ compiledBytes, descriptor }) {
     if (!Number.isFinite(compiledBytes) || compiledBytes <= 0) return { taproot: null, standard: null };
     const shape = walletShape(descriptor);
+    const pairs = explicitEncodingPairSizes({ compiledBytes, descriptor });
     // Both lanes put a payload this small in one OP_RETURN output: AUTO and the
     // no-encoding default make the same choice there.
-    const tiny = compiledBytes + MAGIC_BYTES <= OP_RETURN_SIZE;
+    const automaticEncoding = automaticEncodingForPayload(compiledBytes);
     const taprootChain = envelopeAvailableFor(descriptor, ENVELOPE_CAPABLE_SOURCE);
     const standardFits = compiledBytes <= compiledCeilingFor(undefined);
     const taprootFits = compiledBytes <= compiledCeilingFor('TAPROOT');
     return {
         taproot: taprootChain && taprootFits
-            ? (tiny ? opReturnTxBytes(compiledBytes, shape) : envelopePairVbytes(compiledBytes, shape))
+            ? (automaticEncoding === 'OP_RETURN' ? opReturnTxBytes(compiledBytes, shape) : pairs.taproot)
             : null,
         standard: standardFits
-            ? (tiny ? opReturnTxBytes(compiledBytes, shape) : standardPairBytes(compiledBytes, shape))
+            ? (automaticEncoding === 'OP_RETURN' ? opReturnTxBytes(compiledBytes, shape) : pairs.p2sh)
             : null,
     };
 }

@@ -3,7 +3,11 @@
 
 import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex } from '@noble/hashes/utils';
+import { parse } from 'xchain-sdk/src/decoder/parse.js';
+import { bech32IdentityKey } from '../../airdrop/parseRecipients.js';
 import { defaultRegistry } from '../../registry/index.js';
+import { isValidAddressForChain } from '../../shared/utils/addressValidation.js';
+import { sumDecimalStrings, trimAmountTail } from '../../shared/utils/amountFormat.js';
 import { compiledPayloadByteLen } from '../envelopeSelection.js';
 import { quoteMultipartFile } from '../multipartFilePlan.js';
 import { multipartQuoteLanes } from '../multipartQuoteLanes.js';
@@ -11,18 +15,27 @@ import { legsThatFit } from '../sendBatchCapacity.js';
 import { buildSendParams } from '../sendLegs.js';
 import { multipartPairSizes } from '../uploadMethod.js';
 import { variadicActionString } from '../variadicActionSize.js';
+import { dustThresholdForCoin } from '../../sdk/nativeFeePreflight.js';
+import {
+    batchCost,
+    fundingWaveFees,
+    isSingleTransaction,
+    legacySourceVbytes,
+} from './jobCost.js';
 
 const textEncoder = new TextEncoder();
-const FUNDING_TX_BASE_VBYTES = 192;
-const FUNDING_OUTPUT_VBYTES = 34;
-const STANDARD_CHUNK_BYTES = 476;
-const FEE_MARGIN = 1.25;
-
-export const MAX_RECIPIENTS_PER_BLOCK = 8_000;
 
 function chainIdOf(chain) {
     if (typeof chain === 'string') return chain.trim();
     return typeof chain?.id === 'string' ? chain.id.trim() : '';
+}
+
+function sumOf(values) {
+    return values.reduce((sum, value) => sum + value, 0);
+}
+
+function digest(text) {
+    return bytesToHex(sha256(textEncoder.encode(text)));
 }
 
 function rowLeg(row, index) {
@@ -38,6 +51,89 @@ function rowLeg(row, index) {
 function canonicalJobInput(rows, chain, from) {
     const lines = rows.map((row) => `${row.to},${row.tick},${row.amount}`).join('\n');
     return `${chain}\n${from}\n${lines}`;
+}
+
+function sendLegsOf(actionString) {
+    let decoded;
+    try { decoded = parse(actionString, { validate: false }); } catch { return null; }
+    if (!decoded?.ok || decoded.action !== 'SEND') return null;
+    const params = decoded.params && typeof decoded.params === 'object' ? decoded.params : {};
+    const rawLegs = Array.isArray(decoded.legs) && decoded.legs.length > 0
+        ? decoded.legs : [params];
+    const legs = [];
+    for (const raw of rawLegs) {
+        const address = raw?.DESTINATION ?? params.DESTINATION;
+        const tick = raw?.TICK ?? params.TICK;
+        const amount = raw?.AMOUNT ?? params.AMOUNT;
+        if (typeof address !== 'string' || !address.trim()
+            || typeof tick !== 'string' || !tick.trim()
+            || typeof amount !== 'string' || !/^\d+(?:\.\d+)?$/.test(amount.trim())) return null;
+        legs.push({ address: address.trim(), tick: tick.trim(), amount: amount.trim() });
+    }
+    return legs;
+}
+
+function addressIdentity(address, descriptor) {
+    if (!descriptor || !isValidAddressForChain(
+        address,
+        descriptor.coin,
+        descriptor.networkKind,
+    )) return address;
+    return bech32IdentityKey(address);
+}
+
+function comparisonId(plan) {
+    const chain = chainIdOf(plan.chain);
+    const batches = Array.isArray(plan.batches) ? plan.batches : [];
+    if (!chain || batches.length === 0) return null;
+    const descriptor = defaultRegistry().get(chain);
+    const grouped = new Map();
+    for (const batch of batches) {
+        if (typeof batch?.actionString !== 'string' || !batch.actionString) return null;
+        const legs = sendLegsOf(batch.actionString);
+        if (!legs) return null;
+        for (const leg of legs) {
+            const address = addressIdentity(leg.address, descriptor);
+            const key = JSON.stringify([address, leg.tick]);
+            const entry = grouped.get(key) ?? { address, tick: leg.tick, amounts: [] };
+            entry.amounts.push(leg.amount);
+            grouped.set(key, entry);
+        }
+    }
+    const recipients = [...grouped.values()].map(({ address, tick, amounts }) => ([
+        address,
+        tick,
+        trimAmountTail(sumDecimalStrings(amounts)),
+    ])).sort((left, right) => {
+        for (let index = 0; index < left.length; index += 1) {
+            if (left[index] < right[index]) return -1;
+            if (left[index] > right[index]) return 1;
+        }
+        return 0;
+    });
+    return digest(JSON.stringify([chain, recipients]));
+}
+
+/**
+ * Count the addresses a stored SEND action pays, each one once.
+ *
+ * @param {string} actionString
+ * @param {string} chainId
+ * @returns {number|null} null when the action cannot be read
+ */
+export function largeMultiSendPeopleCount(actionString, chainId) {
+    const legs = sendLegsOf(actionString);
+    if (!legs) return null;
+    const descriptor = defaultRegistry().get(chainId);
+    return new Set(legs.map((leg) => addressIdentity(leg.address, descriptor))).size;
+}
+
+/** Sender-independent identifiers that recognize an unfinished job by the
+ * recipients, tokens and exact totals its stored SEND actions deliver. */
+export function largeMultiSendComparisonIds(plan) {
+    if (!plan || typeof plan !== 'object') return [];
+    const id = comparisonId(plan);
+    return id ? [id] : [];
 }
 
 /**
@@ -68,7 +164,7 @@ export function planBatches({ rows, chain, from, capacity } = {}) {
     const legs = rows.map(rowLeg);
     const batches = [];
     for (let firstRow = 0; firstRow < legs.length;) {
-        const candidates = legs.slice(firstRow, firstRow + MAX_RECIPIENTS_PER_BLOCK);
+        const candidates = legs.slice(firstRow);
         const rowCount = legsThatFit(candidates, capacity);
         if (rowCount === 0) {
             throw new RangeError(`planBatches: rows[${firstRow}] does not fit capacity.maxBytes`);
@@ -84,7 +180,7 @@ export function planBatches({ rows, chain, from, capacity } = {}) {
     }
 
     return {
-        jobId: bytesToHex(sha256(textEncoder.encode(canonicalJobInput(legs, chainId, sender)))),
+        jobId: digest(canonicalJobInput(legs, chainId, sender)),
         chain: chainId,
         from: sender,
         carrier: capacity.carrier,
@@ -92,36 +188,30 @@ export function planBatches({ rows, chain, from, capacity } = {}) {
     };
 }
 
-function floorCount(compiledBytes, lane) {
-    if (lane.type === 'standard') return Math.ceil(compiledBytes / STANDARD_CHUNK_BYTES) + 1;
-    return 2 + (lane.revealPad ? 1 : 0);
-}
-
-function quoteBatches(plan, rate, descriptor) {
-    const sizes = multipartPairSizes(descriptor);
+function quoteBatches(plan, compiledBytes, rate, descriptor) {
+    const pair = multipartPairSizes(descriptor);
+    const legacyVbytes = legacySourceVbytes(plan.from, descriptor);
+    const sizes = {
+        envelopePairVbytes: (bytes) => pair.envelopePairVbytes(bytes) + legacyVbytes,
+        standardPairBytes: (bytes) => pair.standardPairBytes(bytes) + legacyVbytes,
+    };
     const lanes = multipartQuoteLanes({ descriptor });
     const lane = plan.carrier === 'envelope' ? lanes.envelope : lanes.standard;
-    const compiledBytes = plan.batches.map(({ actionString }) => (
-        compiledPayloadByteLen(actionString, null, null)
-    ));
     const multipart = quoteMultipartFile({
         parts: compiledBytes.map((byteLength) => ({ byteLength })),
         totalParts: compiledBytes.length,
     }, rate, lane, sizes);
-    const outputs = multipart.outputs.slice(1);
-    const batchFees = outputs.map((output, index) => (
-        output - floorCount(compiledBytes[index], lane) * lane.outputFloor
-    ));
-    return { outputs, batchFees };
+    return { outputs: multipart.outputs.slice(1), lane };
 }
 
 /**
- * Estimate carrier fees and the fan-out funding transaction for a plan.
+ * Bound what a plan spends across its funding, commits and reveals. `coinNeeded`
+ * adds the carrier value a reveal later returns, since funding comes first.
  *
  * @param {ReturnType<typeof planBatches>} plan
  * @param {number} feeRate smallest units per vbyte, or per raw byte on Dogecoin
  * @returns {{parts: number, transactions: number, outputs: number[], fundingTotal: number,
- *   fee: number, fundingFee: number, batchFees: number[]}}
+ *   fee: number, fundingFee: number, batchFees: number[], coinNeeded: number}}
  */
 export function estimateJobFee(plan, feeRate) {
     if (!plan || !Array.isArray(plan.batches) || plan.batches.length === 0) {
@@ -137,17 +227,34 @@ export function estimateJobFee(plan, feeRate) {
     const descriptor = defaultRegistry().get(chainIdOf(plan.chain));
     if (!descriptor) throw new TypeError('estimateJobFee: plan.chain is not registered');
 
-    const { outputs, batchFees } = quoteBatches(plan, rate, descriptor);
-    const fundingTotal = outputs.reduce((sum, value) => sum + value, 0);
-    const fundingVbytes = FUNDING_TX_BASE_VBYTES + FUNDING_OUTPUT_VBYTES * outputs.length;
-    const fundingFee = Math.ceil(FEE_MARGIN * rate * fundingVbytes);
+    const { carrier, from } = plan;
+    const compiledBytes = plan.batches.map(({ actionString }) => (
+        compiledPayloadByteLen(actionString, null, null)
+    ));
+    const { outputs, lane } = quoteBatches(plan, compiledBytes, rate, descriptor);
+    const { outputFloor } = lane;
+    const priced = { from, descriptor, rate, feeFloor: dustThresholdForCoin(descriptor.coin) };
+    const batchFees = compiledBytes.map((bytes, index) => batchCost({
+        ...priced,
+        carrier,
+        compiledBytes: bytes,
+        output: outputs[index],
+        outputFloor,
+        returned: outputFloor * (lane.revealPad ? 2 : 1),
+    }));
+    const waveFees = fundingWaveFees({ ...priced, batchCount: outputs.length });
+    const fundingTotal = sumOf(outputs);
+    const fundingFee = sumOf(waveFees);
+    const carriers = compiledBytes.map((bytes) => (isSingleTransaction(carrier, bytes) ? 1 : 2));
     return {
         parts: outputs.length,
-        transactions: 1 + 2 * outputs.length,
+        transactions: waveFees.length + sumOf(carriers),
         outputs,
         fundingTotal,
-        fee: batchFees.reduce((sum, value) => sum + value, fundingFee),
+        fee: fundingFee + sumOf(batchFees),
         fundingFee,
         batchFees,
+        // Keep one output floor over, so the last funding change is never lost to the fee.
+        coinNeeded: fundingTotal + fundingFee + outputFloor,
     };
 }

@@ -37,7 +37,7 @@ const HAND_BUILT = [/psbtHex:\s*[A-Za-z_$][\w$]*\.psbt\b/, /adsDonation:/];
 
 const KEYS = [
     'psbtHex', 'encoding', 'actionString', 'version', 'deferredFeeOutput', 'deferredOutputs',
-    'revealOpts', 'revealPsbt', 'envelope', 'adsDonation', 'compression',
+    'revealOpts', 'revealPsbt', 'envelope', 'adsDonation', 'compression', 'expectedOutputs',
 ];
 
 function walk(dir) {
@@ -68,6 +68,7 @@ const TAPROOT_COMPOSED = {
         commitAddress: 'bcrt1pcommit', tapleafHash: 'cd'.repeat(32),
     },
     compression: { compressed: true },
+    expectedOutputs: { addressed: [{ address: 'recipient', value: 1000 }] },
     adsPlan: { canSubmit: true },
 };
 
@@ -81,6 +82,7 @@ describe('prebuiltPsbtFromComposed', () => {
             deferredFeeOutput: TAPROOT_COMPOSED.deferredFeeOutput,
             deferredOutputs: TAPROOT_COMPOSED.deferredOutputs,
             revealOpts: { change: 'chg' }, adsDonation: { included: true },
+            expectedOutputs: TAPROOT_COMPOSED.expectedOutputs,
         });
         expect(() => assertCompleteEnvelope(out, 'LIST')).not.toThrow();
     });
@@ -90,6 +92,7 @@ describe('prebuiltPsbtFromComposed', () => {
         expect(out).toMatchObject({
             revealPsbt: null, envelope: null, compression: null, revealOpts: null,
             deferredFeeOutput: null, deferredOutputs: [], adsDonation: { included: false },
+            expectedOutputs: null,
         });
         expect(isEnvelopePair(out)).toBe(false);
     });

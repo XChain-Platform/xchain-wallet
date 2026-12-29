@@ -60,6 +60,7 @@ async function createWalletOffline(page) {
     await page.getByRole('button', { name: 'Verify recovery phrase' }).click();
     await completeRecoveryPhraseChallenge(page, words);
     await page.getByRole('button', { name: 'Create wallet' }).click();
+    await page.getByRole('button', { name: 'Continue', exact: true }).click({ timeout: 180_000 });
     await expect(unlockedAnyScreen(page)).toBeVisible({ timeout: 180_000 });
 }
 
@@ -93,7 +94,11 @@ async function openConfirm(page) {
     await page.getByRole('textbox', { name: /^Amount/ }).fill(SEND_BTC);
     await mainButton(page, 'Send').click();
     await expectConfirmModal(page, 'this action', 30_000);
-    await expect(page.getByTestId('confirm-approve')).toBeEnabled({ timeout: 60_000 });
+    const approve = page.getByTestId('confirm-approve');
+    await expect(page.getByTestId('confirm-checking')).toHaveCount(0, { timeout: 60_000 });
+    await expect(approve).toBeEnabled({ timeout: 60_000 });
+    // A tap before the review settles is dropped by design, and these tests tap once.
+    await expect(approve).toHaveAttribute('data-settled', 'true', { timeout: 60_000 });
 }
 
 async function pressApprove(page) {
@@ -106,7 +111,7 @@ async function reopen(context, extensionId) {
     const page = await context.newPage();
     await page.goto(`chrome-extension://${extensionId}/popup.html`);
     await unlockAfterReload(page, PASSWORD);
-    await expect(page.getByLabel('To', { exact: true })).toBeVisible();
+    await expect(unlockedAnyScreen(page)).toBeVisible();
     return page;
 }
 

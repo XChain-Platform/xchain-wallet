@@ -38,7 +38,7 @@ function goodTheme() {
     return {
         id: 'safe-theme',
         name: 'Safe theme',
-        version: '1.0.0',
+        version: '900.0.0',
         author: 'Theme Author',
         license: 'MIT',
         modes: {

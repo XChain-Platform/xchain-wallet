@@ -8,6 +8,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { submitWithSigner } from '../../../packages/core/src/sdk/submitWithSigner.js';
+import { faithfulRegistry } from '../../helpers/atomicBuild/faithfulBuild.js';
 
 const PUBKEY = `02${'11'.repeat(32)}`;
 const TAPROOT_CHAIN = {
@@ -23,18 +24,16 @@ async function submit({ actionString, rawData, signerKind = 'software', encoding
         signPsbt: vi.fn(async () => ({ txHex: 'signed', txid: 'txid' })),
     };
     await submitWithSigner({
-        sdkRegistry: {
-            get: () => ({
-                encoder: { createTx, broadcastTx: vi.fn(async () => ({})) },
-                actions: {
-                    createAction: vi.fn(() => ({
-                        actionString,
-                        action: 'BROADCAST',
-                        version: 0,
-                    })),
-                },
-            }),
-        },
+        sdkRegistry: faithfulRegistry({
+            encoder: { createTx, broadcastTx: vi.fn(async () => ({})) },
+            actions: {
+                createAction: vi.fn(() => ({
+                    actionString,
+                    action: 'BROADCAST',
+                    version: 0,
+                })),
+            },
+        }),
         chainRegistry: { get: () => TAPROOT_CHAIN },
         chainId: TAPROOT_CHAIN.id,
         actionData: { action: 'BROADCAST', params: {} },

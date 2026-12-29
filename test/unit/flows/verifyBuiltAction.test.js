@@ -88,3 +88,62 @@ describe('assertBuiltActionMatchesIntent fails closed', () => {
             .toThrow(/does not match what you approved/);
     });
 });
+
+// The encoder deflates a FILE payload by default and reports the string it wrote.
+const FILE_ACTION = 'FILE|0|a.txt|text/plain';
+const FILE_WRITTEN = 'FILE|0|a.txt|text/plain|||||||1';
+const FILE_PAYLOAD = 'row\n'.repeat(64);
+const fileIntent = (sdk, compression) => ({
+    sdk,
+    encoded: { psbt: 'BUILT', encoding: 'P2SH', carrierScripts: ['51'], compression },
+    actionString: FILE_ACTION,
+    bareNativePayment: false,
+    customOutputs: [],
+    ownAddresses: [SOURCE],
+    rawData: FILE_PAYLOAD,
+});
+
+describe('assertBuiltActionMatchesIntent on a payload the encoder compressed', () => {
+    it('accepts a verified report and checks the carriers against the written string', () => {
+        const sdk = sdkWith([P2SH_CARRIER, CHANGE]);
+        const report = { compressed: true, data: FILE_WRITTEN, rawData: 'deflated' };
+        expect(() => assertBuiltActionMatchesIntent(fileIntent(sdk, report))).not.toThrow();
+        expect(sdk.decoder.verifyCarrierScripts).toHaveBeenCalledWith(expect.objectContaining({
+            actionString: FILE_WRITTEN, rawData: FILE_PAYLOAD, rawDataCompressed: true,
+        }));
+    });
+
+    it('refuses a report that rewrote any field but COMPRESSION', () => {
+        const sdk = sdkWith([P2SH_CARRIER, CHANGE]);
+        const report = { compressed: true, data: 'FILE|0|b.txt|text/plain|||||||1', rawData: 'deflated' };
+        expect(() => assertBuiltActionMatchesIntent(fileIntent(sdk, report)))
+            .toThrow(/does not match what you approved/);
+        expect(sdk.decoder.verifyCarrierScripts).not.toHaveBeenCalled();
+    });
+
+    it('refuses a stored payload larger than the one the wallet handed over', () => {
+        const sdk = sdkWith([P2SH_CARRIER, CHANGE]);
+        const report = { compressed: true, data: FILE_WRITTEN, rawData: 'x'.repeat(FILE_PAYLOAD.length + 1) };
+        expect(() => assertBuiltActionMatchesIntent(fileIntent(sdk, report)))
+            .toThrow(/does not match what you approved/);
+    });
+
+    it('refuses a compressed chunk build that withheld the stored bytes', () => {
+        const sdk = sdkWith([P2SH_CARRIER, CHANGE]);
+        const report = { compressed: true, data: FILE_WRITTEN };
+        expect(() => assertBuiltActionMatchesIntent(fileIntent(sdk, report)))
+            .toThrow(/does not match what you approved/);
+    });
+
+    it('refuses a compression report on a bare payment', () => {
+        const sdk = sdkWith([{ ...CHANGE, address: DEST, value: 5000 }, CHANGE]);
+        expect(() => assertBuiltActionMatchesIntent({
+            sdk,
+            encoded: { psbt: 'BUILT', encoding: 'OP_RETURN', compression: { compressed: true, data: FILE_WRITTEN } },
+            actionString: null,
+            bareNativePayment: true,
+            customOutputs: [{ address: DEST, value: 5000 }],
+            ownAddresses: [SOURCE],
+        })).toThrow(/does not match what you approved/);
+    });
+});

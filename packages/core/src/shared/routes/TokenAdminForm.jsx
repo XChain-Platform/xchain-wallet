@@ -122,6 +122,29 @@ function isPositiveDecimal(value) {
     const text = String(value || '').trim();
     return /^\d+(?:\.\d+)?$/.test(text) && compareDecimalStrings(text, '0') === 1;
 }
+
+// Before a token's record arrives there is no recorded value to compare with.
+const NO_RECORDED_VALUES = Object.freeze({});
+
+// The same number, however it is written: 1000 and 1000.00000000 are equal.
+// Text that is not a plain number equals only itself.
+function sameNumber(a, b) {
+    const left = String(a ?? '').trim();
+    const right = String(b ?? '').trim();
+    return left === right || compareDecimalStrings(left, right) === 0;
+}
+
+// A settings field as the action carries it: blank, so left out, while it
+// still holds the token's recorded value.
+function changedNumber(value, recorded) {
+    return sameNumber(value, recorded) ? '' : value;
+}
+
+// A settings field once a record arrives: one the owner has not changed takes
+// the new record's value, and one they typed in or cleared stays as it is.
+function followRecordedNumber(value, before, after) {
+    return sameNumber(value, before) ? after : value;
+}
 const PROTOCOL_COIN_TICKER = {
     bitcoin: 'BTC',
     litecoin: 'LTC',
@@ -532,49 +555,16 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
     const lockStateUnknown = mode === 'lock' && !!chainId && !!ticker
         && (!currentAssetInfo || !!currentAssetInfo.loadError);
 
-    // Prefill the four persisted mint-config fields from the token's
-    // current record, once, so re-fetches (or the user editing a field
-    // to empty) don't clobber their in-progress edit. MINT_SUPPLY /
-    // TRANSFER_SUPPLY have no current value to prefill: they're a
-    // one-shot "mint more now" action bundled into the same edit, not
-    // persisted token state. A field the owner already typed into before
-    // the token record arrived keeps that text; only empty fields prefill.
-    const [mintPrefilled, setMintPrefilled] = useState(false);
-    useEffect(() => {
-        if (mode !== 'mint-settings' || !assetInfo || mintPrefilled) return;
-        setMaxMint((current) => current || assetInfo.mintMax || '');
-        setMintAddressMax((current) => current || assetInfo.mintAddressMax || '');
-        setMintStartBlock((current) => current || assetInfo.mintStartBlock || '');
-        setMintStopBlock((current) => current || assetInfo.mintStopBlock || '');
-        setMintPrefilled(true);
-    }, [mode, assetInfo, mintPrefilled]);
-
-    // Prefill the three callback-config fields once from the token record
-    // (PC-03). Same once-only guard as the mint prefill so a re-fetch (or
-    // the owner clearing a field) doesn't clobber an in-progress edit.
-    const [callbackPrefilled, setCallbackPrefilled] = useState(false);
-    useEffect(() => {
-        if (mode !== 'callback-settings' || !assetInfo || callbackPrefilled) return;
-        setCallbackBlock(assetInfo.callbackBlock || '');
-        setCallbackTick(assetInfo.callbackTick || '');
-        setCallbackAmount(assetInfo.callbackAmount || '');
-        setCallbackPrefilled(true);
-    }, [mode, assetInfo, callbackPrefilled]);
-
-    // Prefill the current allow/block list action indexes once (PC-04).
+    // What each record filled in, or whether it has been read into the fields.
+    const [recordedMint, setRecordedMint] = useState(/** @type {Record<string, string>} */ (NO_RECORDED_VALUES));
+    const [recordedCallback, setRecordedCallback] = useState(/** @type {Record<string, string>} */ (NO_RECORDED_VALUES));
     const [listsPrefilled, setListsPrefilled] = useState(false);
-    useEffect(() => {
-        if (mode !== 'access-lists' || !assetInfo || listsPrefilled) return;
-        setAllowListIdx(assetInfo.allowList || null);
-        if (!blockListTouched.current) setBlockListIdx(assetInfo.blockList || null);
-        setListsPrefilled(true);
-    }, [mode, assetInfo, listsPrefilled]);
 
-    // The once-only prefills above belong to one token. When the owner moves
-    // from one chosen token to another, the next token's record prefills
-    // afresh: list bindings, the edited-block-list mark and the mint and
-    // callback fields from the first token never carry into an action
-    // composed for the second, where they would read as changes to it.
+    // Every field below belongs to one token. When the owner moves from one
+    // chosen token to another, on this network or the next, nothing typed,
+    // picked or read for the first may end up in an action for the second.
+    // This runs before the prefills, so a record already at hand when the
+    // owner comes back to a token still fills its fields.
     const prefillSelection = useRef(/** @type {string | null} */ (null));
     useEffect(() => {
         const selection = chainId && ticker ? `${chainId}:${ticker}` : null;
@@ -585,22 +575,85 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
         // token never carry to the next, which reloads its own.
         setLockChecks({});
         if (!previous) return;
-        blockListTouched.current = false;
-        setAllowListIdx(null);
-        setBlockListIdx(null);
-        setSharedAllowListLabel(null);
-        setSharedBlockListLabel(null);
-        setListsPrefilled(false);
+        setTypedConfirm('');
+        setDescription('');
+        setTransferTo('');
         setMaxMint('');
         setMintAddressMax('');
         setMintStartBlock('');
         setMintStopBlock('');
-        setMintPrefilled(false);
+        setMintSupply('');
+        setTransferSupply('');
+        setRecordedMint(NO_RECORDED_VALUES);
         setCallbackBlock('');
         setCallbackTick('');
         setCallbackAmount('');
-        setCallbackPrefilled(false);
+        setRecordedCallback(NO_RECORDED_VALUES);
+        setDistribution(null);
+        blockListTouched.current = false;
+        setAllowListIdx(null);
+        setBlockListIdx(null);
+        setAllowListCount(null);
+        setBlockListCount(null);
+        setAllowListName(null);
+        setBlockListName(null);
+        setSharedAllowListLabel(null);
+        setSharedBlockListLabel(null);
+        setListsPrefilled(false);
+        setBridgeChainPicks({});
+        setBridgeMinDepth('');
+        setBridgeLock(false);
+        setBridgePrefilled(false);
+        form.reset();
     }, [chainId, ticker]);
+
+    // Prefill the four persisted mint-config fields from the token's
+    // current record. MINT_SUPPLY / TRANSFER_SUPPLY have no current value
+    // to prefill: they're a one-shot "mint more now" action bundled into
+    // the same edit, not persisted token state. A field the owner typed
+    // into or cleared keeps that edit, whenever a record arrives. The
+    // recorded values stay beside the fields, so the action can leave out
+    // every field that still matches them; a failed read has none.
+    useEffect(() => {
+        if (mode !== 'mint-settings' || !assetInfo || assetInfo.loadError) return;
+        const next = {
+            maxMint: assetInfo.mintMax || '',
+            mintAddressMax: assetInfo.mintAddressMax || '',
+            mintStartBlock: assetInfo.mintStartBlock || '',
+            mintStopBlock: assetInfo.mintStopBlock || '',
+        };
+        setMaxMint((current) => followRecordedNumber(current, recordedMint.maxMint, next.maxMint));
+        setMintAddressMax((current) => followRecordedNumber(current, recordedMint.mintAddressMax, next.mintAddressMax));
+        setMintStartBlock((current) => followRecordedNumber(current, recordedMint.mintStartBlock, next.mintStartBlock));
+        setMintStopBlock((current) => followRecordedNumber(current, recordedMint.mintStopBlock, next.mintStopBlock));
+        setRecordedMint(next);
+    }, [mode, assetInfo]);
+
+    // Prefill the three callback-config fields the same way. A ticker
+    // is compared as text, since a ticker can be made of digits.
+    useEffect(() => {
+        if (mode !== 'callback-settings' || !assetInfo || assetInfo.loadError) return;
+        const next = {
+            callbackBlock: assetInfo.callbackBlock || '',
+            callbackTick: assetInfo.callbackTick || '',
+            callbackAmount: assetInfo.callbackAmount || '',
+        };
+        setCallbackBlock((current) => followRecordedNumber(current, recordedCallback.callbackBlock, next.callbackBlock));
+        setCallbackTick((current) => (current === (recordedCallback.callbackTick || '') ? next.callbackTick : current));
+        setCallbackAmount((current) => padCallbackAmount(
+            followRecordedNumber(current, recordedCallback.callbackAmount, next.callbackAmount),
+            callbackTokenDivisibility,
+        ));
+        setRecordedCallback(next);
+    }, [mode, assetInfo]);
+
+    // Prefill the current allow/block list action indexes once (PC-04).
+    useEffect(() => {
+        if (mode !== 'access-lists' || !assetInfo || assetInfo.loadError || listsPrefilled) return;
+        setAllowListIdx(assetInfo.allowList || null);
+        if (!blockListTouched.current) setBlockListIdx(assetInfo.blockList || null);
+        setListsPrefilled(true);
+    }, [mode, assetInfo, listsPrefilled]);
 
     // Member counts for whichever allow/block lists are currently set
     // (display only; one detail read each, tolerant of failure).
@@ -622,7 +675,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
                 }
             });
         return () => { cancelled = true; };
-    }, [mode, chainId, allowListIdx, messaging]);
+    }, [mode, chainId, ticker, allowListIdx, messaging]);
     useEffect(() => {
         if (mode !== 'access-lists' || !chainId || !blockListIdx || blockListIdx === '0') { setBlockListCount(null); setBlockListName(null); return undefined; }
         if (typeof messaging?.getListByActionIndex !== 'function') return undefined;
@@ -641,7 +694,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
                 }
             });
         return () => { cancelled = true; };
-    }, [mode, chainId, blockListIdx, messaging]);
+    }, [mode, chainId, ticker, blockListIdx, messaging]);
 
     // A v5 edit is meaningful only when at least one list changed from the
     // token's current binding (blank = leave-unchanged, so re-submitting
@@ -672,7 +725,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
     // cannot opt in. The issuer must detach the policy before opening a bridge.
     const bridgePolicyBound = !!(assetInfo?.allowList || assetInfo?.blockList);
     useEffect(() => {
-        if (mode !== 'bridge-settings' || !assetInfo || bridgePrefilled) return;
+        if (mode !== 'bridge-settings' || !assetInfo || assetInfo.loadError || bridgePrefilled) return;
         if (currentBridgeChains) {
             const picks = {};
             for (const coin of currentBridgeChains) picks[coin] = true;
@@ -750,6 +803,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
         if (flowsLib.isDemoWallet(walletId)) return undefined;
         if (typeof messaging?.getIndexerWatermark !== 'function') return undefined;
         let cancelled = false;
+        setCurrentHeight(null); // one network's height never judges another's blocks
         messaging.getIndexerWatermark({ chainId })
             .then((r) => { if (!cancelled) setCurrentHeight(r && r.watermark != null ? Number(r.watermark) : null); })
             .catch(() => { if (!cancelled) setCurrentHeight(null); });
@@ -763,7 +817,6 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
     const callbackFilledCount = [callbackBlock, callbackTick, callbackAmount]
         .filter((v) => String(v || '').trim()).length;
     const callbackPartlySet = mode === 'callback-settings' && callbackFilledCount > 0 && callbackFilledCount < 3;
-    const hasAnyMintField = !!(maxMint || mintAddressMax || mintStartBlock || mintStopBlock || mintSupply || transferSupply);
 
     // Network fee: Low / Normal / Fast / Custom via FeeSelector; feePerKb
     // prices the broadcast (mirrors DispenserForm / SwapForm).
@@ -802,17 +855,18 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
             ticker,
             description,
             transferTo,
-            maxMint,
-            mintAddressMax,
-            mintStartBlock,
-            mintStopBlock,
+            maxMint: changedNumber(maxMint, recordedMint.maxMint),
+            mintAddressMax: changedNumber(mintAddressMax, recordedMint.mintAddressMax),
+            // A token with no start or stop block reads blank; 0 means the same.
+            mintStartBlock: changedNumber(mintStartBlock, recordedMint.mintStartBlock || '0'),
+            mintStopBlock: changedNumber(mintStopBlock, recordedMint.mintStopBlock || '0'),
             mintSupply,
             transferSupply,
             lockChecks,
             currentLocks: currentAssetInfo?.locks || null,
-            callbackBlock,
-            callbackTick,
-            callbackAmount,
+            callbackBlock: changedNumber(callbackBlock, recordedCallback.callbackBlock),
+            callbackTick: callbackTickKey === recordedCallback.callbackTick ? '' : callbackTick,
+            callbackAmount: changedNumber(callbackAmount, recordedCallback.callbackAmount),
             allowListIdx,
             blockListIdx,
             currentAllowList: assetInfo?.allowList || null,
@@ -825,11 +879,14 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
         }),
         [mode, ticker, description, transferTo, maxMint, mintAddressMax,
          mintStartBlock, mintStopBlock, mintSupply, transferSupply, lockChecks,
-         callbackBlock, callbackTick, callbackAmount,
+         callbackBlock, callbackTick, callbackAmount, recordedMint, recordedCallback,
          allowListIdx, blockListIdx, assetInfo?.allowList, assetInfo?.blockList,
          pickedBridgeChains, currentBridgeChains, bridgeMinDepth, bridgeLock,
          assetInfo?.minDepth, assetInfo?.min_depth, currentAssetInfo?.locks],
     );
+
+    // VERSION and TICK alone change nothing on the token.
+    const nothingToSend = Object.keys(actionParams).length <= 2;
 
     const decoded = useMemo(() => {
         if (stage !== 'review' && stage !== 'submitting') return null;
@@ -955,7 +1012,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
             return;
         }
         if (mode === 'mint-settings') {
-            if (!hasAnyMintField) {
+            if (nothingToSend) {
                 setFormError(t("screen.TokenAdminForm.enterAtLeastOneFieldToUpdate", {}, "Enter at least one field to update."));
                 return;
             }
@@ -1052,7 +1109,11 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
                 setFormError(t("screen.TokenAdminForm.enterAtLeastOneCallbackFieldToUpdate", {}, "Enter at least one callback field to update."));
                 return;
             }
-            if (callbackBlock && (!/^\d+$/.test(String(callbackBlock).trim()) || (currentHeight != null && Number(callbackBlock) < currentHeight))) {
+            // A block the token already holds may have passed: it is not sent
+            // again. A recorded 0 is no block, so it is still refused.
+            const blockIsRecorded = !actionParams.CALLBACK_BLOCK && Number(callbackBlock) > 0;
+            if (callbackBlock && (!/^\d+$/.test(String(callbackBlock).trim())
+                || (!blockIsRecorded && Number(callbackBlock) < (currentHeight ?? 1)))) {
                 setFormError(t("screen.TokenAdminForm.callbackBlockMustBeAWholeBlockHeight", {}, "Callback block must be a whole block height at or after the current block."), 'token-admin-callback-block');
                 return;
             }
@@ -1114,9 +1175,13 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
                 setFormError(t("screen.TokenAdminForm.aWorkingCallbackNeedsABlockAPayout", {}, "A working callback needs a block, a payout token, and a payout amount. Fill all three (values you leave blank keep their current setting)."));
                 return;
             }
+            if (nothingToSend) {
+                setFormError(t("screen.TokenAdminForm.enterAtLeastOneCallbackFieldToUpdate", {}, "Enter at least one callback field to update."));
+                return;
+            }
         }
         if (mode === 'access-lists') {
-            if (!listsChanged) {
+            if (!listsChanged || nothingToSend) {
                 setFormError(t("screen.TokenAdminForm.pickADifferentAllowListOrBlockList", {}, "Pick a different allow-list or block-list to apply. Leaving both unchanged does nothing."));
                 return;
             }
@@ -1141,7 +1206,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
                 setFormError(t("screen.TokenAdminForm.minimumConfirmationsMustBeAWholeNumberOf", {}, "Minimum confirmations must be a whole number of blocks."), 'token-admin-bridge-depth');
                 return;
             }
-            if (!bridgeChanged) {
+            if (!bridgeChanged || nothingToSend) {
                 setFormError(t("screen.TokenAdminForm.changeADestinationNetworkTheMinimumConfirmationsOr", {}, "Change a destination network, the minimum confirmations, or the freeze before applying."));
                 return;
             }
@@ -1153,6 +1218,8 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
         // The gates and prefilled values above came from the record read when
         // the form opened; a lock, transfer or settings edit since then makes
         // them stale. Mint settings also bounds a mint-now amount by supply.
+        // Another token picked while they are read ends this review.
+        const moved = () => liveFormKeyRef.current !== formKey;
         reviewInFlightRef.current = true;
         try {
             // The holder read that disables the callback fields can fail or
@@ -1161,6 +1228,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
             // Review reads it again and refuses when it is unread.
             if (mode === 'callback-settings') {
                 const distributionError = await callbackDistributionError();
+                if (moved()) return;
                 if (distributionError) {
                     form.fail(distributionError);
                     return;
@@ -1169,9 +1237,11 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
             const watched = mode === 'mint-settings' && mintSupply
                 ? [...TOKEN_RECORD_GATE_KEYS, 'totalSupply']
                 : TOKEN_RECORD_GATE_KEYS;
-            if (await tokenRecordChangedSince({
+            const changed = await tokenRecordChangedSince({
                 messaging, chainId, tick: ticker.trim(), current: currentAssetInfo, keys: watched,
-            })) {
+            });
+            if (moved()) return;
+            if (changed) {
                 form.fail(tokenRecordChangedMessage(ticker.trim()));
                 return;
             }
@@ -1198,7 +1268,10 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
     // host-side and confirms it on the shared confirm page, hardware
     // included. Watcher mode still branches: it encodes, it
     // never signs.
-    const actionConfirm = useActionConfirmFlow({ messaging, walletId });
+    const formKey = JSON.stringify([chainId, fromAddress?.id, actionParams, feePick, nativeFee.flag]);
+    const liveFormKeyRef = useRef(formKey);
+    liveFormKeyRef.current = formKey;
+    const actionConfirm = useActionConfirmFlow({ messaging, walletId, formKey });
     const singleEncode = !isWatcherMode;
     // The confirm page's password field writes `password` state; the approve
     // callback reads the ref so it sees the latest keystrokes.
@@ -1272,6 +1345,13 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
     async function handleSubmit(event) {
         event.preventDefault();
         if (submitPendingRef.current) return;
+        // The token's record can move to the typed values during the review.
+        if (nothingToSend) {
+            setTypedConfirm('');
+            setStage('form' /* i18n-ignore: internal form stage token */);
+            form.fail(tokenRecordChangedMessage(ticker.trim()));
+            return;
+        }
         if (!isWatcherMode && !isHwSource && (!signerReady && password.length === 0)) return;
         if (!isWatcherMode && isHwSource && hwStatus !== 'available') return;
         submitPendingRef.current = true;
@@ -1868,7 +1948,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
                         id="token-admin-max-mint"
                         label={t("screen.TokenAdminForm.maxMintPerTransaction", {}, "Max mint per transaction")}
                         optional
-                        help={t("screen.TokenAdminForm.capsHowMuchCanBeMintedInOne", {}, "Caps how much can be minted in one transaction. Leave blank for no limit.")}
+                        help={t("screen.TokenAdminForm.capsHowMuchCanBeMintedInOne", {}, "Caps how much can be minted in one transaction. Leave it blank to keep the current value.")}
                         inputMode="decimal"
                         value={maxMint}
                         onChange={(e) => setMaxMint(e.target.value)}
@@ -1879,7 +1959,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
                         id="token-admin-mint-address-max"
                         label={t("screen.TokenAdminForm.maxMintPerAddress", {}, "Max mint per address")}
                         optional
-                        help={t("screen.TokenAdminForm.theMostThisAddressCanEverMintIn", {}, "The most this address can ever mint in total, across every MINT transaction. Leave blank for no limit.")}
+                        help={t("screen.TokenAdminForm.theMostThisAddressCanEverMintIn", {}, "The most each address can ever mint in total, across every MINT transaction. Leave it blank to keep the current value.")}
                         inputMode="decimal"
                         value={mintAddressMax}
                         onChange={(e) => setMintAddressMax(e.target.value)}
@@ -1890,7 +1970,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
                         id="token-admin-mint-start"
                         label={t("screen.TokenAdminForm.mintingOpensAtBlock", {}, "Minting opens at block")}
                         optional
-                        help={t("screen.TokenAdminForm.blockHeightWhenPublicMintingStartsLeaveBlank", {}, "Block height when public minting starts. Leave blank to open immediately. Dates shown are rough estimates; real block times vary.")}
+                        help={t("screen.TokenAdminForm.blockHeightWhenPublicMintingStartsLeaveBlank", {}, "Block height when public minting starts. Leave it blank to keep the current value, or enter 0 for no opening block. Dates shown are rough estimates; real block times vary.")}
                         // Live text only under the field (U57): the estimate
                         // and the current block, never a loose note below.
                         hint={[
@@ -1911,7 +1991,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
                         id="token-admin-mint-stop"
                         label={t("screen.TokenAdminForm.mintingClosesAtBlock", {}, "Minting closes at block")}
                         optional
-                        help={t("screen.TokenAdminForm.blockHeightWhenPublicMintingEndsLeaveBlank", {}, "Block height when public minting ends. Leave blank to keep it open. Dates shown are rough estimates; real block times vary.")}
+                        help={t("screen.TokenAdminForm.blockHeightWhenPublicMintingEndsLeaveBlank", {}, "Block height when public minting ends. Leave it blank to keep the current value. Dates shown are rough estimates; real block times vary.")}
                         hint={mintStopEstimate
                             ? t('issue.callbackBlockEstimate', { estimate: mintStopEstimate }, 'Est. {estimate}.')
                             : undefined}
@@ -2168,8 +2248,10 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
  *   MINT_STOP_BLOCK the owner filled in; a blank field is omitted
  *   entirely rather than sent as an empty string, since the indexer
  *   treats an omitted v2 field as "leave unchanged" (issue.js `isNull`
- *   guards on every one of these), never as "clear to zero". Decoded
- *   as "Update mint parameters of TICK…".
+ *   guards on every one of these), never as "clear to zero". The form
+ *   passes a field that still holds the token's recorded value as blank:
+ *   the indexer refuses an ISSUE that restates a start, stop or callback
+ *   block already past. Decoded as "Update mint parameters of TICK…".
  */
 function composeAdminParams(mode, form) {
     const TICK = (form.ticker || '').trim();
@@ -2199,7 +2281,7 @@ function composeAdminParams(mode, form) {
         return p;
     }
     if (mode === 'callback-settings') {
-        // ISSUE v4 (PC-03): only the callback fields the owner filled in.
+        // ISSUE v4: only the callback fields the owner changed.
         // Blank is OMITTED, never sent as empty: the indexer treats an
         // omitted v4 field as "leave unchanged" (issue.js populates it
         // from the current record), never "clear to zero".

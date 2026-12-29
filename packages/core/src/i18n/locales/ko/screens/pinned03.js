@@ -14,6 +14,7 @@ const messages = {
     'screen.pinned03.notSelectedNetwork': '선택한 네트워크에 속하지 않습니다.',
     'screen.pinned03.publishEdit': '편집 게시',
     'screen.pinned03.reconcileBlocked': '게시된 목록에 제출하지 않은 주소가 {count, plural, one {1개} other {#개}} 있습니다: {addresses}. 이 에어드롭은 {count, plural, one {해당 주소} other {해당 주소들}}에도 지급하므로 서명이 차단되었습니다. 새 에어드롭을 시작해 수정된 목록을 게시하거나 기존 목록에서 확인한 목록을 선택하세요.',
+    'screen.pinned03.removalUnsupported': '이 목록은 현재 네트워크 규칙으로 제거할 수 없는 형식으로 해당 주소를 저장하고 있습니다. 지금 서명하면 목록은 바뀌지 않고 수수료만 지불하게 됩니다.',
     'screen.pinned03.repointInactiveWarning': '목록 #{oldIndex}은(는) 각 사용처를 수동으로 다시 지정할 때까지 참조되는 모든 곳에서 계속 활성 상태입니다. 지갑에서는 완료 여부를 확인할 수 없으므로 다음 작업과 관계없이 이 경고가 표시됩니다.',
     'screen.pinned03.repointUnknownWarning': '이 네트워크에서 목록 편집 확인이 활성화되어 있지 않으면 목록 #{oldIndex}은(는) 각 사용처를 수동으로 다시 지정할 때까지 참조되는 모든 곳에서 계속 활성 상태입니다.',
     'screen.pinned03.reviewListEdit': '목록 편집 검토',

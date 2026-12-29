@@ -118,8 +118,8 @@ function explicitPickerRow(entry, walletRow, balanceReadFailed) {
  *
  * `purpose` is the only behavioural switch:
  *   - `'send'`    : lists only spendable balances the wallet holds.
- *   - `'receive'` : also surfaces every chain the wallet has an address
- *                   on (receive is meaningful at zero balance) and runs
+ *   - `'receive'` : also surfaces every active chain (receive is meaningful
+ *                   before an address has a balance) and runs
  *                   the cross-chain "On the platform" token discovery so
  *                   the user can receive a token they have never held.
  *
@@ -390,6 +390,14 @@ export function TokenPicker({
         return () => { cancelled = true; };
     }, [walletId, accountId, messaging, isReceive, balanceReload, needsWalletBalances]);
 
+    const receiveChainKey = isReceive && addressesByChain
+        ? flowsLib.offerableChainIds({
+            occupied: Object.keys(addressesByChain),
+            settings,
+            chainRegistry,
+        }).join('|')
+        : '';
+
     const allRows = useMemo(() => {
         if (explicit) {
             if (!Array.isArray(explicitRows)) return [];
@@ -415,21 +423,22 @@ export function TokenPicker({
             return out;
         }
         const rowsFromBalances = buildBalanceRows(balances, chainRegistry);
-        // Receive only: ensure every chain with an address contributes a
-        // native row, even at zero balance (receive is meaningful then).
+        // Ensure every active chain contributes a native Receive row, even
+        // before its first address exists or it has a balance.
         if (!isReceive || !addressesByChain) return rowsFromBalances;
         const seenChains = new Set();
         for (const r of rowsFromBalances) {
             if (r.kind === 'native') seenChains.add(r.chainId);
         }
         const synthesized = [];
-        for (const chainId of Object.keys(addressesByChain)) {
+        const receiveChainIds = receiveChainKey.split('|').filter(Boolean);
+        for (const chainId of receiveChainIds) {
             if (seenChains.has(chainId)) continue;
             const row = buildNativeRow(chainId, chainRegistry);
             if (row) synthesized.push(row);
         }
         return synthesized.length > 0 ? [...rowsFromBalances, ...synthesized] : rowsFromBalances;
-    }, [balances, addressesByChain, isReceive, explicit, explicitRows, needsWalletBalances, loadError]);
+    }, [balances, addressesByChain, isReceive, explicit, explicitRows, needsWalletBalances, loadError, receiveChainKey]);
 
     const coinFamilies = useMemo(() => {
         const seen = new Set();
@@ -509,11 +518,8 @@ export function TokenPicker({
         });
     }, [messaging, walletId]);
 
-    // Platform discovery (receive only): when the user types a partial
-    // ticker, substring-search every chain the wallet has addresses on and
-    // surface matching tokens that aren't already in their balance as a
-    // second "On the platform" section. Lets the user receive a token they
-    // have never held in one tap. Server-side `LIKE '%query%'`, debounced,
+    // Search every active chain for partial Receive queries and surface unseen
+    // tokens under "On the platform". Server-side `LIKE '%query%'`, debounced,
     // with a per-component cache keyed by `${chainId}::${query}`.
     const [platformResults, setPlatformResults] = useState(/** @type {any[]} */ ([]));
     const [platformBusy, setPlatformBusy] = useState(false);
@@ -527,19 +533,17 @@ export function TokenPicker({
         return s;
     }, [allRows]);
 
-    // The chains a platform search reads, joined so the effect below reruns
-    // only when the set changes: Receive searches every chain the wallet has
-    // an address on; an explicit list with searchPlatform searches its
-    // chainIdFilter, or the chains its own rows sit on.
+    // Build the platform-search key from every active Receive chain or from an
+    // explicit picker's chain filter and row chains.
     const platformChainKey = useMemo(() => {
-        if (isReceive) return addressesByChain ? Object.keys(addressesByChain).join('|') : null;
+        if (isReceive) return addressesByChain ? receiveChainKey : null;
         if (!explicitSearch) return null;
         if (chainIdFilter) return chainIdFilter;
         const chains = new Set((Array.isArray(explicitRows) ? explicitRows : [])
             .map((entry) => entry?.chainId)
             .filter((chainId) => typeof chainId === 'string' && chainId));
         return chains.size ? [...chains].join('|') : null;
-    }, [isReceive, addressesByChain, explicitSearch, chainIdFilter, explicitRows]);
+    }, [isReceive, addressesByChain, receiveChainKey, explicitSearch, chainIdFilter, explicitRows]);
 
     useEffect(() => {
         const query = tokenQuery.trim().toUpperCase();

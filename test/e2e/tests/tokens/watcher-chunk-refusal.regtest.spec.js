@@ -8,60 +8,14 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
-// Campaign §6, D-159: the debt that defect left behind. The fix was unit- and
-// source-proven only, and its own write-up said so - "no watcher wallet has
-// composed a chunked action on the venue, so the refusal itself is owed a
-// browser drive". This is that drive.
-//
-// WHAT D-159 WAS. `buildActionPsbt` is the whole air-gapped lane: 26 forms
-// route their watcher-mode submit through it, and it can only ever produce ONE
-// transaction. When the encoder chunks an action (P2SH/P2WSH), the transaction
-// it produces is a COMMIT that carries no action at all - the reveal that
-// spends its script output is the one the indexer reads, and nothing outside
-// `submitWithSigner` can build one. So the hex handed to the signer could not
-// be completed by anything, while `WatcherResultPanel` printed `Encoding: P2SH`
-// as a neutral detail row beside instructions to sign it and broadcast it. The
-// encoder folds the payload's value and every custom output's value into that
-// script output, so following those instructions spends real coin into a script
-// only the missing reveal can open, and records nothing.
-//
-// WHY A CONTROLLED PAIR, and why on ONE form. A one-sided run ("the wallet
-// refused") cannot tell the guard apart from watcher mode being unable to build
-// anything at all, from an unfunded address, from a venue that is down. Both
-// builds below are the same action, on the same form, from the same funded
-// address, in the same watcher-mode session, in the same minute. The ONLY
-// difference is the length of the optional DESCRIPTION - which is what decides
-// whether the encoder puts the payload in an OP_RETURN or chunks it. So
-// whatever differs in the outcome is attributable to the encoding and to
-// nothing else.
-//
-// ISSUE rather than the DISPENSER that found the defect, deliberately. A Mode B
-// dispenser is 90 action bytes and so chunks every time, but it also needs a
-// live oracle price inside a 24-hour window (§3.8) and a patched indexer
-// (D-156), so a red run would have four candidate causes. ISSUE has a 250-char
-// free-text field and no such dependencies: the same lane, reached by the
-// cheapest possible door. The guard lives in the shared flow, not in either
-// form, which is what makes this substitution honest.
-//
-// WHAT IS ASSERTED, and each is something the fix could plausibly have got
-// wrong:
-//   1. The short build still works. The guard did not break the lane it protects.
-//   2. The long build produces NO transaction hex. The half-transaction is not
-//      offered at all - not offered with a warning beside it, which is the state
-//      D-159 found.
-//   3. The sentence on screen carries the REMEDY, not a retry. "Compose it from
-//      the wallet holding the key", not "Issue failed." - the D-121 shape, where
-//      a message written carefully is discarded one layer up by the form's own
-//      fallback.
-//   4. There is a way out. The refusal ships an Edit control back to the form,
-//      so this is not another D-134/D-151 dead end.
-//
-// Runs on Litecoin (XC_REGTEST_COIN=RLTC) for the reasons §3.5 records: Bitcoin
-// regtest is the contended chain.
+// Builds one ISSUE twice from the same funded watcher wallet, differing only in description length.
+// The short build must export one transaction; the chunked one must export commit and reveal together.
 
+import { readFile } from 'node:fs/promises';
 import { createWallet, expect, openPaletteCommand, test } from '../../fixtures/wallet.js';
 import {
     REGTEST_ADDRESS_RE,
+    REGTEST_CHAIN_ID,
     REGTEST_COIN,
     approveConfirm,
     fundAddress,
@@ -71,6 +25,7 @@ import {
     unlockAfterReload,
 } from '../../fixtures/regtest.js';
 import { fieldByLabel } from '../../fixtures/fields.js';
+import { readWatcherBundle, satsAsCoin } from '../../fixtures/watcherBundle.js';
 
 const PASSWORD = 'regtestpassword123';
 const FUNDING = REGTEST_COIN === 'RBTC' ? 0.01 : 1;
@@ -114,27 +69,20 @@ async function stageIssue(page, tick, description) {
     return main;
 }
 
-/**
- * Builds the unsigned transaction from the watcher review (its Approve).
- * approveConfirm re-taps through the settle window and pre-flight check, and
- * throws when the screen shows an error; a build that is expected to be
- * refused passes `refused` and the caller reads the refusal itself.
- */
-async function createTransactionForSigning(page, { refused = false } = {}) {
-    if (refused) {
-        await approveConfirm(page, 'the watcher build').catch(() => {});
-        return;
-    }
-    await approveConfirm(page, 'the watcher build');
-}
-
 const hexBox = (page) => page.getByRole('textbox', { name: 'Unsigned transaction code' });
+
+/** Reads the amount printed beside one row label of the bundle fee list. */
+function bundleFeeValue(page, label) {
+    const fees = page.getByRole('main').locator('dl')
+        .filter({ has: page.locator('dt', { hasText: /^Commit fee$/ }) });
+    return fees.locator('dt', { hasText: new RegExp(`^${label}$`) }).locator('xpath=following-sibling::dd[1]');
+}
 
 test.describe('the watcher lane and an action the encoder chunks', () => {
     test.use({ actionTimeout: 30_000 });
     test.setTimeout(900_000);
 
-    test('refuses the half-transaction in words, and still builds the one it can', async ({ page }) => {
+    test('exports both halves of a chunked action as one bundle, and still builds the single one', async ({ page }) => {
         let source;
 
         await test.step('onboard, fund, and go watch-only', async () => {
@@ -150,11 +98,8 @@ test.describe('the watcher lane and an action the encoder chunks', () => {
             source = await readIssueSource(main);
             expect(source, 'this wallet has no address on the venue chain').toMatch(REGTEST_ADDRESS_RE);
 
-            // Funding is not incidental: the encoder selects real UTXOs, and an
-            // empty address fails BEFORE the encoding is chosen - which would
-            // make the refusal below unattributable. Give each half of the pair
-            // its own confirmed UTXO because an unsigned build reserves the input
-            // it selected even though this watcher does not broadcast it.
+            // Fund each build with its own confirmed UTXO, since an unsigned build
+            // reserves the input it selected even though this watcher never broadcasts it.
             await fundAddress(source, FUNDING);
             await fundAddress(source, FUNDING);
             await page.reload();
@@ -163,11 +108,11 @@ test.describe('the watcher lane and an action the encoder chunks', () => {
 
         await test.step('CONTROL: a short payload still exports an unsigned transaction', async () => {
             await stageIssue(page, TICK_SHORT, SHORT_DESCRIPTION);
-            await createTransactionForSigning(page);
+            await approveConfirm(page, 'the single-transaction watcher build');
 
             const hex = hexBox(page);
             await expect(hex, 'the watcher lane produced no unsigned transaction for a payload that '
-                + 'fits one transaction - the guard has broken the lane it exists to protect')
+                + 'fits one transaction, so the chunk handling has broken the single-transaction lane')
                 .toBeVisible({ timeout: 120_000 });
             const value = await hex.inputValue();
             expect(value, 'the exported transaction is empty').toMatch(/^[0-9a-f]{40,}$/i);
@@ -180,50 +125,68 @@ test.describe('the watcher lane and an action the encoder chunks', () => {
                 .toBeVisible({ timeout: 30_000 });
         });
 
-        await test.step('the chunked payload is refused, with the remedy and not a retry', async () => {
-            // Back via the panel's own control: re-selecting "Issue token" while
-            // the route is already mounted changes no state, so the form would
-            // stay on its result screen (D-117's shape).
+        await test.step('the chunked payload exports commit and reveal together, never the commit alone', async () => {
+            // Return through the result screen's own control; re-selecting the route keeps the result mounted.
             await page.getByRole('button', { name: 'Build Another', exact: true }).click();
             await stageIssue(page, TICK_LONG, LONG_DESCRIPTION);
-            await createTransactionForSigning(page, { refused: true });
+            await approveConfirm(page, 'the chunked watcher build');
 
-            // The refusal may land on the confirm screen's own error slot.
-            const alert = page.getByRole('main').getByRole('alert').or(page.getByTestId('confirm-error'))
-                .filter({ hasText: /too large for one transaction/i }).first();
-            await expect(alert, 'the wallet said nothing about an action it can only half-build')
-                .toBeVisible({ timeout: 120_000 });
-
-            const said = (await alert.textContent()) || '';
-            // The remedy, which is the whole reason this error has a type.
-            expect(said, 'the refusal does not tell the user what to do instead')
-                .toMatch(/wallet holding the key/i);
-            // What ignoring it costs. A user who has just been refused will
-            // otherwise reach for the commit hex they can see in their history.
-            expect(said, 'the refusal does not say what broadcasting the half would cost')
-                .toMatch(/spend coin into a script/i);
-            // And NOT the form's own fallback, which is the D-121 failure this
-            // fix has a second half for: a transient-sounding sentence invites
-            // the retry that spends the coin again.
-            expect(said, 'the refusal arrived as the form\'s generic fallback, so the sentence was '
-                + 'discarded one layer up (D-121)')
-                .not.toMatch(/^Issue failed\.?$/i);
-
-            // THE POINT: no half-transaction is offered at all.
-            await expect(hexBox(page),
-                'the wallet exported an unsigned transaction for a chunked action - this is the '
-                + 'commit with no reveal, and signing it spends coin into a script nothing can open')
+            const main = page.getByRole('main');
+            const notice = page.getByTestId('result-screen-notice');
+            await expect(notice, 'the chunked build did not reach the bundle export')
+                .toContainText('Bundle ready for your signer', { timeout: 120_000 });
+            await expect(notice, 'the bundle notice does not tell the signer to sign the commit before the reveal')
+                .toContainText('Sign the commit, then the reveal. Both are in this bundle.');
+            for (const phase of ['Phase 1: Commit', 'Phase 2: Reveal']) {
+                await expect(main.getByText(phase, { exact: true }), `the bundle does not list ${phase}`)
+                    .toBeVisible();
+            }
+            await expect(main.getByText(/too large for one transaction/i),
+                'the wallet refused an action it can now export whole')
                 .toHaveCount(0);
+            // Offer no lone unsigned code: the commit alone spends coin into a script only the reveal opens.
+            await expect(hexBox(page),
+                'the wallet offered a lone unsigned transaction for a chunked action, which is the '
+                + 'commit with no reveal')
+                .toHaveCount(0);
+            await expect(main.getByRole('button', { name: new RegExp(`^From\\b.*${source}`) }),
+                'the bundle does not name the funded address it spends from')
+                .toBeVisible();
 
-            // A way out, rather than a dead end (D-134 / D-151 family). The
-            // refusal stays on the confirm screen (G127), whose Reject returns
-            // to the form.
-            const reject = page.getByTestId('confirm-reject');
-            await expect(reject, 'the refusal left the user on a screen with no way back to the form')
-                .toBeVisible({ timeout: 30_000 });
-            await reject.click();
-            await expect(fieldByLabel(page.getByRole('main'), 'Ticker'),
-                'Reject on the refused build did not return to the Issue form')
+            const saved = page.waitForEvent('download', { timeout: 30_000 });
+            await main.getByRole('button', { name: 'Save File', exact: true }).click();
+            const file = await saved;
+            expect(file.suggestedFilename(), 'Save File did not export the one-bundle hand-off')
+                .toBe('xchain-watcher-bundle.xcw');
+            const read = readWatcherBundle(await readFile(await file.path(), 'utf8'));
+            const { bundle } = read;
+
+            expect(['P2SH', 'P2WSH', 'TAPROOT'], 'the long payload did not chunk, so this pair no longer '
+                + 'differs in encoding').toContain(bundle.carrier);
+            expect(bundle.chainId, 'the bundle was built for another chain').toBe(REGTEST_CHAIN_ID);
+            expect(read.commitTxid, 'the commit PSBT is not the transaction the bundle names')
+                .toBe(bundle.commitTxid);
+            expect(read.revealSpends, 'the reveal does not spend the commit it ships with, so signing '
+                + 'both still leaves the carrier unopened').toContain(read.commitTxid);
+            expect(read.revealTxid, 'the bundle carries the commit twice').not.toBe(read.commitTxid);
+
+            const total = BigInt(bundle.commitFeeSats) + BigInt(bundle.revealFeeSats);
+            for (const [label, sats] of [
+                ['Commit fee', bundle.commitFeeSats],
+                ['Reveal fee', bundle.revealFeeSats],
+                ['Total', total],
+            ]) {
+                await expect(bundleFeeValue(page, label), `the ${label} on screen is not the exported bundle's`)
+                    .toContainText(satsAsCoin(sats));
+            }
+
+            // Continue to the import screen, which checks the signed pair against this bundle.
+            const importSigned = main.getByRole('button', { name: 'Import Signed Bundle', exact: true });
+            await expect(importSigned, 'the bundle screen offers no way to bring the signed pair back')
+                .toBeVisible();
+            await importSigned.click();
+            await expect(page.getByText('Bundles and single PSBTs both work. Commit and reveal are checked together.'),
+                'Import Signed Bundle did not open the import screen for this bundle')
                 .toBeVisible({ timeout: 30_000 });
         });
     });

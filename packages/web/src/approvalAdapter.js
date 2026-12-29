@@ -16,6 +16,12 @@ import { deliverResult } from '../../core/src/site_request/deliver.js';
 // them over the same host routes the extension approval window uses, backed
 // by the in-app approvals the host bridge was built with.
 export function createWebApprovalAdapter(send) {
+    const dispenserDestinationMessaging = {
+        getDispensersForAddress: (req) => send('dispensers.forAddress', req),
+        getDispenserByActionIndex: (req) => send('dispensers.byActionIndex', req),
+        getListByActionIndex: (req) => send('lists.byActionIndex', req),
+        oracleFeeds: (req) => send('oracle.feeds', req),
+    };
     return {
         listWallets: () => send('wallet.list'),
         fetchApproval: (id) => send('approval.fetch', { id }),
@@ -29,6 +35,7 @@ export function createWebApprovalAdapter(send) {
         preflight: (opts) => send('action.preflight', opts),
         describeAction: (opts) => send('action.describe', opts),
         parseCoSign: (opts) => send('coSign.parse', opts),
+        getDispenserDestinationMessaging: () => dispenserDestinationMessaging,
     };
 }
 

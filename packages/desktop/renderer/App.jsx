@@ -145,6 +145,7 @@ import { VerifySignatureForm } from '@xchain-wallet/core/shared/routes/VerifySig
 import { PsbtSignForm } from '@xchain-wallet/core/shared/routes/PsbtSignForm.jsx';
 import { useBtcAddressesPresent } from '@xchain-wallet/core/shared/hooks/useBtcAddressesPresent.js';
 import { useVmAddressesPresent } from '@xchain-wallet/core/shared/hooks/useVmAddressesPresent.js';
+import { useStakeAddressesPresent } from '@xchain-wallet/core/shared/hooks/useStakeAddressesPresent.js';
 import { useAccountList } from '@xchain-wallet/core/shared/hooks/useAccountList.js';
 import { useGovernanceAddressesPresent } from '@xchain-wallet/core/shared/hooks/useGovernanceAddressesPresent.js';
 import { useMessagingUnread } from '@xchain-wallet/core/shared/hooks/useMessagingUnread.js';
@@ -1080,12 +1081,13 @@ function AppInner() {
         setUnlockedView('account-picker');
     };
 
-    // Two gates, because the lanes stopped agreeing. Staking,
-    // multisig and co-signer accounts are still Bitcoin-exclusive; the §42.2
-    // Contracts nav follows the registry, which now advertises DEPLOY on
+    // Separate gates, because the lanes stopped agreeing. Multisig and
+    // co-signer accounts are still Bitcoin-exclusive; the §42.2 Contracts nav
+    // and Staking follow the registry, which advertises DEPLOY and STAKE on
     // LTC/DOGE as well. One shared hook would have opened all of them.
     const hasBtcAddress = useBtcAddressesPresent(activeWalletId);
     const hasVmAddress = useVmAddressesPresent(activeWalletId);
+    const hasStakeAddress = useStakeAddressesPresent(activeWalletId);
     const hasGovernanceAddress = useGovernanceAddressesPresent(activeWalletId);
     // The wallet-mode gate on the spend surfaces. An air-gapped signer
     // wallet hides Send / Receive, so the nav rails and the command palette
@@ -3590,6 +3592,7 @@ function AppInner() {
                 openHelp: () => setShortcutHelpOpen(true),
                 hasBtcAddress,
                 hasVmAddress,
+                hasStakeAddress,
                 hasGovernanceAddress,
                 hasDexSurface: true,
                 isSignerMode,
@@ -3655,10 +3658,12 @@ function AppInner() {
                             onOpenSettings={handleOpenSettings}
                             walletName={activeWalletName}
                             hasVmAddress={hasVmAddress}
+                            hasStakeAddress={hasStakeAddress}
                             hasBtcAddress={hasBtcAddress}
                             hasGovernanceAddress={hasGovernanceAddress}
                             hasDexSurface
                             isSignerMode={isSignerMode}
+                            messagingUnread={messagingUnread}
                         />
                     }
                     bottomBar={
@@ -3730,11 +3735,13 @@ function AppInner() {
                                 isSignerMode,
                                 hasDexSurface: true,
                                 hasVmAddress,
+                                hasStakeAddress,
                                 hasBtcAddress,
                                 hasGovernanceAddress,
                             },
                             currentView: unlockedView,
                             onSelect: handleShellSelect,
+                            messagingUnread,
                             onOpenSettings: handleOpenSettings,
                             onLock: handleNavLock,
                         }}

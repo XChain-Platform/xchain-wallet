@@ -193,6 +193,10 @@ async function contractFor(codeHash) {
     return (list?.data || []).find((c) => c.code_hash === codeHash) || null;
 }
 
+// The confirm screen adds this notice once a run passes 60 s (useLongOperationStatus),
+// while the run carries on. Three legs that each wait for a block often take longer.
+const STILL_WORKING = /Signing is taking longer than expected/;
+
 /** Opens the deploy form from the Contracts route. */
 async function openDeployForm(page) {
     await openPaletteCommand(page, 'Contracts');
@@ -472,7 +476,8 @@ test.describe('§11.3: the chunked deploy lane', () => {
                 // because it is the only benign alert on this screen and a
                 // genuine error must still trip this.
                 const failed = page.getByRole('alert').filter({ hasText: /\S/ })
-                    .filter({ hasNotText: /paying the network protocol fee in the native coin/ });
+                    .filter({ hasNotText: /paying the network protocol fee in the native coin/ })
+                    .filter({ hasNotText: STILL_WORKING });
                 await expect(done.or(failed).first(),
                     'the chunked run neither finished nor reported a failure')
                     .toBeVisible({ timeout: 900_000 });
@@ -644,10 +649,12 @@ test.describe('§11.3: the chunked deploy lane', () => {
                 // because it is the only benign alert on this screen and a
                 // genuine error must still trip this.
                 const failed = page.getByRole('alert').filter({ hasText: /\S/ })
-                    .filter({ hasNotText: /paying the network protocol fee in the native coin/ });
+                    .filter({ hasNotText: /paying the network protocol fee in the native coin/ })
+                    .filter({ hasNotText: STILL_WORKING });
                 await expect(done.or(failed).first()).toBeVisible({ timeout: 900_000 });
                 const alertText = await failed.first().textContent().catch(() => null);
                 expect(alertText || '', 'the chunked deploy failed').toBe('');
+                await expect(done, 'the run never reached the deployed screen').toBeVisible();
             } finally {
                 clearInterval(nudger);
             }
@@ -880,8 +887,8 @@ test.describe('§11.3: the chunked deploy lane', () => {
             // its txid. Counting action_indexes alone read "0 of 2" over a run
             // whose first chunk was on chain and paid for, which is the one
             // number a user reads to choose between finishing and starting over.
-            const sent = /(\d+) of 2 chunk transactions have already been sent/i.exec(text);
-            expect(sent, 'the banner does not say how many chunk transactions have been sent')
+            const sent = /(\d+) of 3 transactions have already been sent/i.exec(text);
+            expect(sent, 'the banner does not say how many transactions have been sent')
                 .not.toBeNull();
             expect(Number(sent[1]),
                 'the banner counted zero sent chunks over a run whose chunk 0 is on chain and paid for')
@@ -932,10 +939,12 @@ test.describe('§11.3: the chunked deploy lane', () => {
                 // because it is the only benign alert on this screen and a
                 // genuine error must still trip this.
                 const failed = page.getByRole('alert').filter({ hasText: /\S/ })
-                    .filter({ hasNotText: /paying the network protocol fee in the native coin/ });
+                    .filter({ hasNotText: /paying the network protocol fee in the native coin/ })
+                    .filter({ hasNotText: STILL_WORKING });
                 await expect(done.or(failed).first()).toBeVisible({ timeout: 900_000 });
                 const alertText = await failed.first().textContent().catch(() => null);
                 expect(alertText || '', 'the resumed run failed').toBe('');
+                await expect(done, 'the run never reached the deployed screen').toBeVisible();
             } finally {
                 clearInterval(nudger);
             }

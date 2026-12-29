@@ -1,6 +1,5 @@
 // Copyright © 2025–2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { addEnglish } from '../../store.js';
 const messages = {
     'onboarding.carousel.getStarted': '开始使用',
     'onboarding.demo.walletExists': '此设备已有钱包。请解锁以继续。',
@@ -71,5 +70,4 @@ const messages = {
     'onboarding.importWalletWalletNameMaximumLength': '钱包名称不得超过 {maximum} 个字符。',
     'onboarding.importWalletWifPrivateKeyRequired': '必须输入 WIF 私钥。',
 };
-addEnglish(messages);
 export default messages;

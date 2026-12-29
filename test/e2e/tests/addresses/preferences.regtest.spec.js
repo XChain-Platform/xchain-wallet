@@ -91,7 +91,9 @@ test.describe('ADDRESS v0 preferences on regtest', () => {
             if (await password.count() > 0 && await password.isVisible().catch(() => false)) {
                 await password.fill(PASSWORD);
             }
-            await approveConfirm(page, 'the preferences review');
+            await approveConfirm(page, 'the preferences review', undefined, {
+                nextScreen: page.getByTestId('confirm-modal').filter({ hasText: /Set address options:/ }),
+            });
 
             // Approving the review composes the transaction and opens the
             // shared signing confirm, which runs its own network pre-flight and

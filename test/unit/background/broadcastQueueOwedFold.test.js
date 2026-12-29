@@ -15,12 +15,13 @@
 // status-only patch, and a later Discard must still keep the landed commit's
 // record 'broadcast' so its spend stays netted.
 
-import { describe, it, expect } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { discardQueuedBroadcast } from '@xchain-wallet/core/flows/queuedBroadcast.js';
 import { createBroadcastQueueEngine } from '../../../packages/extension/src/background/broadcastQueueEngine.js';
 import {
     createBroadcastQueueStore,
     foldOwedSettlement,
+    hasSignedByteField,
     refreshBroadcastQueueStore,
 } from '../../../packages/extension/src/background/broadcastQueueStore.js';
 
@@ -103,6 +104,7 @@ describe('owed settlement fold', () => {
         const { store, engine } = boot(memStorage());
         await engine.ensureQueueLoaded();
         const { vault, records } = memVault();
+        Object.assign(records.get(P), { revealTxHex: REVEAL_HEX, revealTxid: 'reveal-txid' });
 
         engine.recordOwedSettlement(W, P, 'patch', ADVANCE);
         engine.recordOwedSettlement(W, P, 'patch', TRANSIENT);
@@ -120,6 +122,7 @@ describe('owed settlement fold', () => {
         const { store, engine } = boot(memStorage());
         await engine.ensureQueueLoaded();
         const { vault, records } = memVault();
+        Object.assign(records.get(P), { revealTxHex: REVEAL_HEX, revealTxid: 'reveal-txid' });
 
         engine.recordOwedSettlement(W, P, 'patch', ADVANCE);
         engine.recordOwedSettlement(W, P, 'discard');
@@ -134,6 +137,7 @@ describe('owed settlement fold', () => {
         const { engine } = boot(memStorage());
         await engine.ensureQueueLoaded();
         const { vault, records } = memVault();
+        Object.assign(records.get(P), { revealTxHex: REVEAL_HEX, revealTxid: 'reveal-txid' });
 
         engine.recordOwedSettlement(W, P, 'patch', ADVANCE);
         engine.recordOwedSettlement(W, P, 'patch', { status: 'broadcast', txid: 'reveal-txid', error: null });
@@ -211,6 +215,7 @@ describe('owed settlement fold', () => {
         expect(store.owed).toHaveLength(1);
 
         const { vault, records } = memVault();
+        Object.assign(records.get(P), { revealTxHex: REVEAL_HEX, revealTxid: 'reveal-txid' });
         await engine.flushOwedSettlements(vault);
         expect(records.get(P)).toMatchObject({ status: 'queued', txHex: REVEAL_HEX, commitLanded: true });
     });
@@ -228,6 +233,7 @@ describe('owed settlement fold', () => {
         expect(store.owed).toHaveLength(1);
 
         const { vault, records } = memVault();
+        Object.assign(records.get(P), { revealTxHex: REVEAL_HEX, revealTxid: 'reveal-txid' });
         await engine.flushOwedSettlements(vault);
         expect(records.get(P)).toMatchObject({ status: 'queued', txHex: REVEAL_HEX, commitLanded: true });
     });
@@ -302,6 +308,80 @@ describe('owed settlement fold', () => {
 
         expect(loads).toBe(2);
         expect(store.queues.get(W)).toEqual([]);
+    });
+});
+
+describe('owed patches an earlier build wrote with signed bytes', () => {
+    const DELIVERED = {
+        status: 'broadcast', txHex: REVEAL_HEX, txid: 'reveal-txid', commitLanded: true,
+        commitTxid: 'commit-txid', broadcastAt: '2026-01-02T00:00:00.000Z', error: null,
+    };
+    let warn;
+    beforeEach(() => { warn = vi.spyOn(console, 'warn').mockImplementation(() => {}); });
+    afterEach(() => { warn.mockRestore(); });
+
+    it.each([
+        ['with its reveal bytes held by the wallet', { revealTxHex: REVEAL_HEX, revealTxid: 'reveal-txid' }, REVEAL_HEX],
+        ['with no reveal bytes left', {}, COMMIT_HEX],
+    ])('applies a delivered reveal once and empties the journal, %s', async (_name, held, txHex) => {
+        const { store, engine } = boot(memStorage());
+        await engine.ensureQueueLoaded();
+        const { vault, records } = memVault();
+        Object.assign(records.get(P), held);
+
+        engine.recordOwedSettlement(W, P, 'patch', DELIVERED);
+        expect(JSON.stringify(store.owed)).not.toContain(REVEAL_HEX);
+        await engine.flushOwedSettlements(vault);
+
+        expect(store.owed).toHaveLength(0);
+        expect(records.get(P)).toMatchObject({
+            status: 'broadcast', txid: 'reveal-txid', commitTxid: 'commit-txid', commitLanded: true,
+            broadcastAt: '2026-01-02T00:00:00.000Z', txHex,
+        });
+    });
+
+    it('drops only the bytes of any other patch, at any depth, and still applies the rest', async () => {
+        const { store, engine } = boot(memStorage());
+        await engine.ensureQueueLoaded();
+        const { vault, records } = memVault();
+
+        engine.recordOwedSettlement(W, P, 'patch', {
+            status: 'broadcast', broadcastAt: '2026-01-02T00:00:00.000Z', signedTxHex: 'signed-bytes',
+            note: { revealTxHex: 'signed-bytes', kept: true }, legs: [{ txHex: 'signed-bytes', txid: 'leg' }],
+        });
+        expect(hasSignedByteField(store.owed)).toBe(false);
+        expect(warn).toHaveBeenCalledOnce();
+        await engine.flushOwedSettlements(vault);
+
+        expect(store.owed).toHaveLength(0);
+        expect(records.get(P)).toMatchObject({
+            status: 'broadcast', broadcastAt: '2026-01-02T00:00:00.000Z', txHex: COMMIT_HEX,
+            note: { kept: true }, legs: [{ txid: 'leg' }],
+        });
+        expect(JSON.stringify(records.get(P))).not.toContain('signed-bytes');
+    });
+
+    it('retires a stored record that was set aside with its write removed', async () => {
+        const { store, engine } = boot(memStorage([{
+            id: 's-old', walletId: W, pendingTxId: P, op: 'patch', patch: {}, quarantined: 'signed-bytes',
+        }]));
+        await engine.ensureQueueLoaded();
+        const { vault, records } = memVault();
+        const before = structuredClone(records.get(P));
+
+        await engine.flushOwedSettlements(vault);
+        expect(store.owed).toHaveLength(0);
+        expect(records.get(P)).toEqual(before);
+    });
+
+    it('keeps the write owed while the vault is closed', async () => {
+        const { store, engine } = boot(memStorage());
+        await engine.ensureQueueLoaded();
+        const { vault } = memVault();
+        vault.closed = true;
+        engine.recordOwedSettlement(W, P, 'patch', DELIVERED);
+        await engine.flushOwedSettlements(vault);
+        expect(store.owed).toHaveLength(1);
     });
 });
 

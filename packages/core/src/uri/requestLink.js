@@ -65,7 +65,7 @@ function validTarget(target, developerMode) {
     } catch {
         return null;
     }
-    if (parsed.username || parsed.password || parsed.hash) return null;
+    if (parsed.username || parsed.password || target.includes('#')) return null;
     if (parsed.protocol !== 'https:'
         && !(parsed.protocol === 'http:' && developerMode && isLocalhostOrigin(parsed.origin))) {
         return null;

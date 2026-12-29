@@ -27,6 +27,9 @@ export function useProtocolFeeQuote({
     source,
     actionString,
     actionData,
+    resumeId,
+    payFeeInNativeCoin,
+    retryKey = 0,
     enabled = true,
 } = {}) {
     // A caller that passes `actionData` (even null while its inputs are
@@ -34,7 +37,9 @@ export function useProtocolFeeQuote({
     const byActionData = !actionString && actionData !== undefined;
     const transport = byActionData ? messaging?.quoteProtocolFee : messaging?.requoteNativeFee;
     const hasQuoteTransport = typeof transport === 'function';
-    const actionKey = byActionData ? actionDataKey(actionData) : (actionString || null);
+    const actionKey = byActionData
+        ? actionDataKey(actionData)
+        : (actionString || null);
     const hasQuoteInputs = Boolean(chainId && source && actionKey);
     const canQuote = enabled === true && hasQuoteTransport && hasQuoteInputs;
     const waitingForInputs = enabled === true && hasQuoteTransport && !hasQuoteInputs;
@@ -50,9 +55,19 @@ export function useProtocolFeeQuote({
     // the object that key was computed from.
     const actionDataRef = useRef(actionData);
     actionDataRef.current = actionData;
+    // Without a coin price the answer depends on who pays, so the other payer
+    // asks again; any other answer serves both.
+    const payerRef = useRef(payFeeInNativeCoin);
+    payerRef.current = payFeeInNativeCoin;
+    const askedPayerRef = useRef(payFeeInNativeCoin);
+    const forOtherPayer = !state.pending && askedPayerRef.current !== payFeeInNativeCoin
+        && (!state.quote || state.quote.coinPriceMissing === true);
+    // Names this form's preview, so the host drops the reads of an older edit.
+    const [previewId] = useState(() => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
 
     useEffect(() => {
         let active = true;
+        askedPayerRef.current = payerRef.current;
         if (!canQuote) {
             setState({ quote: null, pending: waitingForInputs, waiting: waitingForInputs });
             return () => { active = false; };
@@ -61,7 +76,14 @@ export function useProtocolFeeQuote({
         setState({ quote: null, pending: true, waiting: false });
         const timer = setTimeout(() => {
             const request = byActionData
-                ? messaging.quoteProtocolFee({ chainId, source, actionData: actionDataRef.current })
+                ? messaging.quoteProtocolFee({
+                    chainId,
+                    source,
+                    actionData: actionDataRef.current,
+                    ...(actionDataRef.current.action === 'DEPLOY' ? { previewId } : {}),
+                    ...(resumeId ? { resumeId } : {}),
+                    ...(askedPayerRef.current === undefined ? {} : { payFeeInNativeCoin: askedPayerRef.current }),
+                })
                 : messaging.requoteNativeFee({ chainId, source, actionString: actionKey });
             Promise.resolve(request)
                 .then((quote) => {
@@ -76,9 +98,9 @@ export function useProtocolFeeQuote({
             active = false;
             clearTimeout(timer);
         };
-    }, [actionKey, byActionData, canQuote, chainId, messaging, source, waitingForInputs]);
+    }, [actionKey, byActionData, canQuote, chainId, forOtherPayer, messaging, previewId, resumeId, retryKey, source, waitingForInputs]);
 
-    return state;
+    return forOtherPayer ? { quote: null, pending: true, waiting: false } : state;
 }
 
 // A content key for `{ action, params }`: object keys sorted at every depth so

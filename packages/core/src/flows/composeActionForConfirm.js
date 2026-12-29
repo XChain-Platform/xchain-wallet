@@ -38,7 +38,9 @@ import { balancesFromSdk } from '../decoder/balanceAdapter.js';
 import { withListRemovalDescriptions } from '../decoder/list_removal_description.js';
 import { withContractCallDescriptions } from '../decoder/contract_call_description.js';
 import { actionWarningIds } from './actionWarnings.js';
-import { resolveDustThreshold } from '../sdk/nativeFeePreflight.js';
+import { quoteContractActionInXchain, resolveDustThreshold } from '../sdk/nativeFeePreflight.js';
+import { selectDeployConstructorFee } from './deployFeeQuote.js';
+import { contractActionKind } from './feeQuoteRetry.js';
 
 // The built PSBT is checked after the encoder has reserved its inputs. A check
 // that refuses the bytes ends the compose without a confirm surface to hand the
@@ -120,7 +122,7 @@ function hasOwnChangeOutput(outputs, expectedOutputs, ownAddresses) {
  * @property {boolean} payFeeInNativeCoin    which lane pays the protocol fee
  * @property {{ address: string, value: number|string }|null} deferredFeeOutput  protocol-fee output the reveal emits
  * @property {Array<{ address: string, value: number|string }>} deferredOutputs  every output the reveal emits
- * @property {{ change: string|null, rawData: string|null }|null} revealOpts     what the reveal must be built with
+ * @property {{ change: string|null, rawData: string|null, rbf?: boolean|null, feePerKb?: number|null, fee?: number|null }|null} revealOpts     what the reveal must be built with
  * @property {string|null} revealPsbt       TAPROOT envelope reveal PSBT built against `psbt`; NULL off the envelope lane
  * @property {object|null} envelope         TAPROOT recovery record the submit path persists before the commit; NULL off the envelope lane
  * @property {{ commitFeeSats: number|null, revealFeeSats: number|null, totalFeeSats: number|null }|null} envelopeFees  TAPROOT only: each transaction's exact miner fee; NULL off the envelope lane
@@ -129,6 +131,9 @@ function hasOwnChangeOutput(outputs, expectedOutputs, ownAddresses) {
  * @property {ReturnType<typeof import('./confirmChecks.js').buildExpectedOutputs>} expectedOutputs
  * @property {(() => Promise<any>)|undefined} releaseEncoderInputs  releases the encoder's held inputs when this compose is rejected
  * @property {{ compressed: boolean, data?: string, rawData?: string }|null} compression  the encoder's transparent-compression report for these bytes; NULL when it did not report one
+ * @property {Array<{ role: string, feeSats: number|string, rawVsize: number, adjustedVsize: number }>} transactionVsizes  miner-counted size of each returned PSBT
+ * @property {number|null} networkFeeVsize    total miner-counted size used by the fee-rate line
+ * @property {number|null} rawVsize           total raw unsigned size beside networkFeeVsize
  * @property {number|null} networkFeeSats    exact miner fee of the built bytes; NULL when not derivable
  * @property {number|null} dustChangeLimitSats  native payment only: the coin dust floor when no spendable change output was created
  * @property {number|null} protocolFeeSats   protocol fee in the native coin; NULL in XCHAIN-fee mode
@@ -194,8 +199,16 @@ export async function composeActionForConfirm({
         && !encoderOpts.payFeeInNativeCoin
         && !isBareNativePayment(actionData, chainRegistry.get(chainId));
     const xchainFeeStatePromise = quotable
-        ? quoteXchainFeeState({ sdkRegistry, chainId, actionData, source, signal })
-            .catch(() => ({ xchainFee: null, protocolFeeKnownFree: false }))
+        ? quoteXchainFeeState({
+            sdkRegistry, chainId, actionData, source, signal,
+            fundConstructor: encoderOpts.fundDeployConstructor,
+        })
+            .catch((err) => ({
+                xchainFee: null,
+                protocolFeeKnownFree: false,
+                // The network's final refusal of a contract action ends the compose below.
+                refusal: err?.name === 'NativeFeeForfeitError' ? err : null,
+            }))
         : Promise.resolve({ xchainFee: null, protocolFeeKnownFree: false });
 
     const composed = await composeForConfirm({
@@ -355,8 +368,8 @@ export async function composeActionForConfirm({
         }
     } catch {
         // Leave it null: the confirm screen takes no caller-supplied `decoded`,
-        // so an undescribable action shows no intent line, a visible absence
-        // rather than intent rebuilt from form params (which §1.1 forbids).
+        // so an undescribable action cannot be approved there, rather than
+        // showing intent rebuilt from form params (which §1.1 forbids).
         decoded = null;
     }
 
@@ -381,6 +394,10 @@ export async function composeActionForConfirm({
     // wire's own 8dp string; the line trims it for display and never parses it
     // through a float.
     const quotedFeeState = await xchainFeeStatePromise;
+    if (quotedFeeState.refusal) {
+        try { await composed.releaseEncoderInputs?.(); } catch { /* the reservation lapses on its own */ }
+        throw quotedFeeState.refusal;
+    }
     const xchainFee = quotedFeeState.xchainFee;
     const protocolFeeKnownFree = quotedFeeState.protocolFeeKnownFree
         || knownFreeProtocolFeeQuote(composed.quote);
@@ -472,6 +489,9 @@ export async function composeActionForConfirm({
         // hands it to the success screen's stored-size line, and this envelope
         // is its only route there.
         compression: composed.compression || null,
+        transactionVsizes: composed.transactionVsizes || [],
+        networkFeeVsize: composed.networkFeeVsize ?? null,
+        rawVsize: composed.rawVsize ?? null,
         // §5.2.5: exact fee in the chain's smallest unit, or null when the PSBT
         // does not carry every input value. Never a rate estimate.
         networkFeeSats,
@@ -568,12 +588,22 @@ function checkedEnvelopeFees({ sdk, composed, commit, own, rawData }) {
  *   - a zero fee. Its amount stays null while `protocolFeeKnownFree` preserves
  *     the positive result so the confirmation screen does not call it unavailable.
  */
-async function quoteXchainFeeState({ sdkRegistry, chainId, actionData, source, signal }) {
+async function quoteXchainFeeState({ sdkRegistry, chainId, actionData, source, signal, fundConstructor }) {
     const sdk = sdkRegistry.get(chainId);
     if (!sdk || typeof sdk.quoteNativeFee !== 'function') {
         return { xchainFee: null, protocolFeeKnownFree: false };
     }
-    const quote = await sdk.quoteNativeFee(actionData, { source, signal });
+    const quote = selectDeployConstructorFee(
+        contractActionKind(actionData)
+            ? await quoteContractActionInXchain({ sdk, actionData, source, signal })
+            : await sdk.quoteNativeFee(actionData, { source, signal }),
+        {
+            sdk,
+            action: actionData?.action,
+            params: actionData?.params,
+            fundConstructor,
+        },
+    );
     if (!quote || quote.supported === false || quote.valid === false) {
         return { xchainFee: null, protocolFeeKnownFree: false };
     }

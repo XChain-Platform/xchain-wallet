@@ -103,6 +103,7 @@ const messages = {
     'screen.projectRosterForm.newOfficialList': 'Новый официальный список',
 
     'screen.psbtSignForm.parseFailed': 'Это не похоже на транзакцию, которую может прочитать этот кошелёк. Убедитесь, что вставили её целиком и выбрали правильную сеть.',
+    'screen.psbtSignForm.preflightSourceUnavailable': 'Предварительная проверка недоступна, потому что для этой сети не удалось определить адрес первого входа.',
     'screen.psbtSignForm.signUnavailable': 'Эта версия кошелька не может подписывать транзакции на данном экране.',
     'screen.psbtSignForm.broadcastUnconfirmed': 'Кошелёк не смог подтвердить, что транзакция поступила в сеть. Проверьте историю транзакций, прежде чем передавать её повторно.',
     'screen.psbtSignForm.broadcastAction': 'передать эту транзакцию в сеть',

@@ -141,7 +141,8 @@ export function Notice({ tone, caution = false, variant = 'status', id, children
     const emptyTitle = resolvedTitle === null || resolvedTitle === undefined || resolvedTitle === '' || resolvedTitle === false;
     const empty = emptyBody && emptyTitle;
     const inShell = Boolean(useContext(ShellNoticesContext));
-    const reportsError = presentation.variant === 'error' && roleOverride !== null && roleOverride !== 'note';
+    const reportsError = (presentation.variant === 'error' || (presentation.tone === 'danger' && caution))
+        && roleOverride !== null && roleOverride !== 'note';
     useHideReachabilityNotice(inShell && !empty && !keepsShellNotice && reportsError);
     if (empty) return null;
     const role = roleOverride === null

@@ -65,6 +65,7 @@ function pendingSend(overrides = {}) {
         pending: {
             origin: 'local',
             rbf: true,
+            hasStoredPlan: true,
             firstSeenMs: Date.now() - 240000,
             observedAtMs: Date.now() - 240000,
             broadcastAtMs: Date.now() - 240000,

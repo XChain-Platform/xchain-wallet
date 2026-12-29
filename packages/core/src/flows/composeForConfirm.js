@@ -48,67 +48,21 @@ import {
 import { buildExpectedOutputs } from './confirmChecks.js';
 import { MAX_COMPILED_ACTION_BYTES } from './fileSizeLimits.js';
 import { isBareNativePayment, withNativePaymentOutput } from './nativePayment.js';
-import { compressionFieldOf, declaresDeflateRaw } from './payloadCompression.js';
-import { compiledPayloadByteLen, envelopeEncoderOpts, rawDataByteLen } from './envelopeSelection.js';
+import { carriedPayloadOf } from './carriedPayload.js';
+import { compiledPayloadByteLen, envelopeEncoderOpts } from './envelopeSelection.js';
 import { capRbfToDescriptor } from './rbfCap.js';
 import { assertSafeActionText } from '../shared/utils/actionTextSafety.js';
 import { withDefaultFeePerKb } from './feeEstimate.js';
-import { assertMainnetActionAllowed } from './mainnetPrelaunch.js';
+import {
+    CHUNK_REVEAL_POLICY_ACTIVATION_HEIGHTS,
+    resolveWalletSignedPolicyActive,
+    walletPolicyBlockHeight,
+} from './protocolActivations.js';
+import {
+    buildAtChosenFeeRate,
+} from './psbtFeeRate.js';
 
-// FILE v0's COMPRESSION field index in the full action string, and the encoder's
-// own field-setting rule mirrored byte for byte (pad the optional fields up to
-// it, then drop the trailing empties). Mirrored rather than imported because the
-// encoder is a separate container with no shared module tree; it is used ONLY to
-// re-derive the one string the encoder is allowed to have written, never to
-// compress anything here.
-const COMPRESSION_FIELD_INDEX = 10;
-
-function withCompressionField(actionString, value) {
-    const parts = String(actionString).split('|');
-    while (parts.length <= COMPRESSION_FIELD_INDEX) parts.push('');
-    parts[COMPRESSION_FIELD_INDEX] = String(value == null ? '' : value);
-    while (parts.length > 2 && parts[parts.length - 1] === '') parts.pop();
-    return parts.join('|');
-}
-
-/**
- * The action string and payload the built PSBT ACTUALLY carries.
- *
- * The encoder's transparent FILE compression rewrites the COMPRESSION field and
- * deflates the payload inside create_tx, so the string this wallet composed is
- * not the string in the transaction. Stating the composed one made a
- * compressible FILE upload refuse itself as tampered; re-deriving the written
- * one LOCALLY is worse, because the reveal then rebuilds from the caller's
- * uncompressed payload and cannot reproduce the commit's carrier, stranding the
- * commit. Both halves have to come from the encoder, which now returns them.
- *
- * The encoder is the artifact the confirm check polices, so its answer is
- * VERIFIED, not trusted: the written string must be this wallet's own composed
- * string with nothing but the COMPRESSION field set to a codec we know, and the
- * stored payload must be no larger than the bytes handed over. Anything else is
- * an encoder writing something the user did not approve, and refusing here -
- * before the modal opens and before any signature - is the recoverable outcome.
- */
-function carriedPayloadOf(composedActionString, suppliedRawData, compression) {
-    if (!compression || compression.compressed !== true)
-        return { actionString: composedActionString, rawData: suppliedRawData, compressed: false };
-
-    const written = typeof compression.data === 'string' ? compression.data : '';
-    const code = compressionFieldOf(written);
-    if (!written || !declaresDeflateRaw(code)
-        || written !== withCompressionField(composedActionString, code)) {
-        throw new Error(
-            'The action encoded in the transaction does not match what you approved.');
-    }
-
-    const stored = typeof compression.rawData === 'string' ? compression.rawData : null;
-    if (stored !== null && stored.length > rawDataByteLen(suppliedRawData)) {
-        throw new Error(
-            'The action encoded in the transaction does not match what you approved.');
-    }
-
-    return { actionString: written, rawData: stored, compressed: true };
-}
+export { ComposedFeeRateError } from './psbtFeeRate.js';
 
 /**
  * The INTERNAL compose result, host-side only.
@@ -133,7 +87,7 @@ function carriedPayloadOf(composedActionString, suppliedRawData, compression) {
  * @property {boolean} payFeeInNativeCoin      read off the quote, not off encoderOpts (which strips it)
  * @property {{ address: string, value: number|string }|null} deferredFeeOutput  protocol fee the reveal emits
  * @property {Array<{ address: string, value: number|string }>} deferredOutputs  EVERY output the reveal emits
- * @property {{ change: string|null, rawData: string|null }|null} revealOpts     what the reveal must be built with
+ * @property {{ change: string|null, rawData: string|null, rbf?: boolean|null, feePerKb?: number|null, fee?: number|null }|null} revealOpts     what the reveal must be built with
  * @property {string|null} revealPsbt          TAPROOT envelope reveal PSBT built against `psbt`; NULL off the envelope lane
  * @property {{ commitTxid: string, commitVout: number, commitValue: number|string, commitAddress: string, internalPubkey?: string, tapleafHash: string }|null} envelope  TAPROOT recovery record; NULL off the envelope lane
  * @property {object|null} oracleFeeQuote      Mode B dispenser oracle usage fee quote, when one was priced
@@ -142,6 +96,9 @@ function carriedPayloadOf(composedActionString, suppliedRawData, compression) {
  * @property {(() => Promise<any>)|undefined} releaseEncoderInputs  releases the encoder's held inputs, and the review claim on the donation queue, when this compose is abandoned; a function, so MessageHost swaps it for a releaseEncoderInputsToken before the result crosses sendMessage or IPC
  * @property {object} encoderOpts              the FINAL encoderOpts used to build the PSBT (fee + ADS folded in)
  * @property {{ compressed: boolean, data?: string, rawData?: string }|null} compression  the encoder's transparent-compression report for these bytes; NULL when it did not compress
+ * @property {Array<{ role: string, feeSats: number|string, rawVsize: number, adjustedVsize: number }>} transactionVsizes  miner-counted size of each PSBT the encoder returned
+ * @property {number|null} networkFeeVsize     total miner-counted size, or NULL until every transaction is available
+ * @property {number|null} rawVsize            total raw unsigned size beside networkFeeVsize
  */
 
 /**
@@ -167,7 +124,6 @@ export async function composeForConfirm({
     assertSafeActionText(actionData);
     const descriptor = chainRegistry.get(chainId);
     if (!descriptor) throw new Error(`composeForConfirm: unknown chain "${chainId}"`);
-    assertMainnetActionAllowed({ chainId, source, actionData, descriptor });
     // Cap RBF before anything reads the options, so the preview and the signed bytes agree.
     const requestedEncoderOpts = capRbfToDescriptor(descriptor, withDefaultFeePerKb({
         chainId,
@@ -365,6 +321,15 @@ export async function composeForConfirm({
         ...(source ? { sourceAddress: source, change: source } : {}),
         ...opts,
     });
+    const buildEncoded = (opts) => sdk.encoder.createTx({
+        ...(bareNativePayment ? {} : { data: createResult.actionString }),
+        ...withSourceDefaults(opts),
+    });
+    const releaseEncodedInputs = async (value) => {
+        const reservationId = value?.reservation?.id;
+        if (!reservationId || typeof sdk.encoder.releaseInputs !== 'function') return;
+        try { await sdk.encoder.releaseInputs(reservationId); } catch { /* Let the reservation lapse. */ }
+    };
     let encoded;
     let finalEncoderOpts;
     let adsPlan;
@@ -373,10 +338,7 @@ export async function composeForConfirm({
             plan: plannedAds,
             encoderOpts: quotedEncoderOpts,
             signal,
-            build: (opts) => sdk.encoder.createTx({
-                ...(bareNativePayment ? {} : { data: createResult.actionString }),
-                ...withSourceDefaults(opts),
-            }),
+            build: buildEncoded,
         }));
     } catch (err) {
         await releaseAdsClaim();
@@ -385,6 +347,37 @@ export async function composeForConfirm({
     // Rebuilt without the donation (the address could not cover it): these
     // bytes do not pay it, so the next review may.
     if (!adsPlan?.canSubmit) await releaseAdsClaim();
+    const chosenFeePerKb = finalEncoderOpts?.feePerKb;
+    let transactionVsizes;
+    try {
+        ({ encoded, encoderOpts: finalEncoderOpts, transactionVsizes } = await buildAtChosenFeeRate({
+            encoded,
+            encoderOpts: finalEncoderOpts,
+            build: buildEncoded,
+            releaseInputs: releaseEncodedInputs,
+        }));
+    } catch (err) {
+        const aborting = signal?.aborted || err?.name === 'AbortError';
+        if (!aborting && adsPlan?.canSubmit) {
+            await releaseAdsClaim();
+            adsPlan = withoutAdsPayout(adsPlan, 'unaffordable');
+            try {
+                encoded = await buildEncoded(quotedEncoderOpts);
+                finalEncoderOpts = quotedEncoderOpts;
+                ({ encoded, encoderOpts: finalEncoderOpts, transactionVsizes } = await buildAtChosenFeeRate({
+                    encoded,
+                    encoderOpts: finalEncoderOpts,
+                    build: buildEncoded,
+                    releaseInputs: releaseEncodedInputs,
+                }));
+            } catch (fallbackErr) {
+                throw annotateEncoderFeeRequirement(fallbackErr, feePreflight.quote);
+            }
+        } else {
+            await releaseAdsClaim();
+            throw annotateEncoderFeeRequirement(err, feePreflight.quote);
+        }
+    }
     const builtEncoderOpts = withSourceDefaults(finalEncoderOpts);
 
     // From here the encoder holds this build's inputs for its reservation window.
@@ -464,10 +457,23 @@ export async function composeForConfirm({
         await refuseAfterBuild(new Error(
             'The action encoded in the transaction does not match what you approved.'));
     }
+    const revealPolicyActive = isChunkEncoding(encoded.encoding)
+        ? await resolveWalletSignedPolicyActive({
+            chainId,
+            heights: CHUNK_REVEAL_POLICY_ACTIVATION_HEIGHTS,
+            getBlockHeight: () => walletPolicyBlockHeight(sdk),
+        })
+        : false;
     const revealOpts = isChunkEncoding(encoded.encoding)
         ? {
             change: builtEncoderOpts.change ?? null,
             rawData: carried.rawData ?? builtEncoderOpts.rawData ?? null,
+            ...(revealPolicyActive ? {
+                rbf: builtEncoderOpts.rbf ?? null,
+                // Commit-only retry scaling does not describe the reveal.
+                feePerKb: chosenFeePerKb ?? null,
+                fee: builtEncoderOpts.fee ?? null,
+            } : {}),
         }
         : null;
 
@@ -562,6 +568,13 @@ export async function composeForConfirm({
             return releaseInputs ? releaseInputs() : undefined;
         }
         : undefined;
+    const hasEveryTransactionSize = !isChunkEncoding(encoded.encoding) || transactionVsizes.length > 1;
+    const networkFeeVsize = hasEveryTransactionSize && transactionVsizes.length > 0
+        ? transactionVsizes.reduce((sum, transaction) => sum + transaction.adjustedVsize, 0)
+        : null;
+    const rawVsize = hasEveryTransactionSize && transactionVsizes.length > 0
+        ? transactionVsizes.reduce((sum, transaction) => sum + transaction.rawVsize, 0)
+        : null;
 
     return {
         // Null on the bare-payment path: there is no action, and callers must
@@ -635,5 +648,8 @@ export async function composeForConfirm({
         // validated above by `carriedPayloadOf`, which refuses a report that
         // contradicts the approved action, so carrying it widens nothing.
         compression: encoded.compression ?? null,
+        transactionVsizes,
+        networkFeeVsize,
+        rawVsize,
     };
 }

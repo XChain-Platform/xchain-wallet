@@ -65,9 +65,9 @@ describe.each(CHAINS)('$coin amount boundaries', ({ coin, dust }) => {
 
 describe('decimal and token precision boundaries', () => {
     it('rounds half up at the eighth decimal without emitting exponent notation', () => {
-        expect(fiatToCoin('0.000000004', { rate: 1 })).toBe('0');
-        expect(fiatToCoin('0.000000005', { rate: 1 })).toBe('0.00000001');
-        expect(fiatToCoin('0.999999995', { rate: 1 })).toBe('1');
+        expect(fiatToCoin('0.000000004', { rate: 1, tick: 'T' })).toBe('0');
+        expect(fiatToCoin('0.000000005', { rate: 1, tick: 'T' })).toBe('0.00000001');
+        expect(fiatToCoin('0.999999995', { rate: 1, tick: 'T' })).toBe('1');
     });
 
     it('distinguishes divisible and indivisible token amounts', () => {
@@ -85,7 +85,7 @@ describe('fiat conversion at extreme prices', () => {
     it('keeps the smallest unit exact at very low and very high prices', () => {
         expect(coinToFiatExact(1e-8, { rate: 1e-8 })).toBe('0.0000000000000001');
         expect(coinToFiatExact('0.00000001', { rate: 1e21 })).toBe('10000000000000');
-        expect(fiatToCoin('1', { rate: 1e-8 })).toBe('100000000');
+        expect(fiatToCoin('1', { rate: 1e-8, tick: 'T' })).toBe('100000000');
     });
 
     it('refuses invalid or overflowing prices instead of returning non-finite amounts', () => {

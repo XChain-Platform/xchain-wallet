@@ -397,6 +397,38 @@
     white-space: nowrap;
 }
 
+/* Draw the Messaging unread count as a filled accent pill at the row end,
+   matching the header bell's count bubble. */
+.unreadPill {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    min-width: var(--xc-icon-md);
+    height: var(--xc-icon-md);
+    padding-inline: var(--xc-space-1);
+    box-sizing: border-box;
+    border-radius: var(--xc-radius-pill, 999px);
+    background: var(--xc-accent-primary);
+    color: var(--xc-on-accent);
+    font-size: var(--xc-text-xs);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    pointer-events: none;
+}
+
+/* Pin the rail pill to the icon's top end corner, ringed in the menu surface;
+   anchoring the end keeps a wide count such as 99+ inside the 48px row. */
+.nav .unreadPillRail {
+    position: absolute;
+    inset-block-start: var(--xc-space-1);
+    inset-inline-end: calc(50% - var(--xc-icon-md));
+    min-width: var(--xc-icon-sm);
+    height: var(--xc-icon-sm);
+    border: 2px solid var(--xc-surface-raised);
+}
+
 .spacer {
     flex: 1 1 auto;
 }

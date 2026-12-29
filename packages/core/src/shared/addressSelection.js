@@ -19,9 +19,30 @@
 // etc.) do NOT use these: they must source from the token's owner address
 // instead.
 
-import { isDeviceAddressSource } from '../schemas/constants.js';
+import {
+    isDeviceAddressSource,
+    isUnlinkedDeviceAddress,
+    UNLINKED_DEVICE_ADDRESS_MESSAGE,
+} from '../schemas/constants.js';
 
 export const WATCH_ONLY_SIGNING_MESSAGE = 'This address has no key in this wallet, so it cannot sign.';
+
+/** @param {any} address */
+function canSign(address) {
+    return address?.source !== 'watch-only' && !isUnlinkedDeviceAddress(address);
+}
+
+/**
+ * Why a wallet that has addresses has none that can sign.
+ *
+ * @param {Record<string, any[]> | null | undefined} addressesByChain
+ * @returns {string}
+ */
+export function noSigningAddressMessage(addressesByChain) {
+    return Object.values(addressesByChain || {}).flat().some(isUnlinkedDeviceAddress)
+        ? UNLINKED_DEVICE_ADDRESS_MESSAGE
+        : WATCH_ONLY_SIGNING_MESSAGE;
+}
 
 /**
  * Remove addresses that cannot authorize a transaction or message.
@@ -47,7 +68,7 @@ export function signingAddressesByChain(addressesByChain, walletMode = null) {
             .map(([chainId, addresses]) => [
                 chainId,
                 (Array.isArray(addresses) ? addresses : [])
-                    .filter((address) => address?.source !== 'watch-only'),
+                    .filter(canSign),
             ])
             .filter(([, addresses]) => addresses.length > 0),
     );
@@ -144,7 +165,7 @@ export function activeSourceId(addresses, activeEntry) {
 /**
  * Preferred funding/source address id for a chain: the active address when
  * resolvable, otherwise the newest HD external address, otherwise the newest
- * hardware-device external address. Mirrors Send's
+ * linked hardware-device external address. Mirrors Send's
  * resolution so every spend-from-balance action defaults to the same address.
  *
  * @param {Array<{ id: string, address: string, source?: string, derivationPath?: string }>} addresses
@@ -152,9 +173,10 @@ export function activeSourceId(addresses, activeEntry) {
  * @returns {string | null}
  */
 export function preferredSourceId(addresses, activeEntry) {
-    const signingAddresses = (addresses || [])
-        .filter((address) => address?.source !== 'watch-only');
+    const signingAddresses = (addresses || []).filter(canSign);
     // A watcher-mode wallet holds only watch-only addresses; keep them selectable.
-    const pool = signingAddresses.length ? signingAddresses : (addresses || []);
+    const pool = signingAddresses.length
+        ? signingAddresses
+        : (addresses || []).filter((address) => !isUnlinkedDeviceAddress(address));
     return activeSourceId(pool, activeEntry) || newestDerivedExternalId(pool);
 }

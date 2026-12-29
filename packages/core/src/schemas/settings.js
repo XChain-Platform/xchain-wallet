@@ -27,6 +27,7 @@ import {
 } from './validate.js';
 import { WALLET_MODES, WALLET_MODE_DEFAULT } from './wallet.js';
 import { validateTheme } from '../theme/format/validateTheme.js';
+import { adsAmountsFor, areStoredAdsAmounts } from './adsAmounts.js';
 import {
     AUTOLOCK_MINUTES_DEFAULT,
     AUTOLOCK_MINUTES_MAX,
@@ -132,55 +133,22 @@ export const NETWORKS = /** @type {const} */ (['mainnet', 'testnet', 'regtest'])
 // output, converted to that chain's coin at the current price, to the chosen
 // recipient's address for that network. Testnet and regtest sends neither add
 // nor pay. Amounts are plain decimal strings in `currency` so the arithmetic
-// never crosses a float; '0' per transaction is off.
-export const ADS_DEFAULT_PER_TRANSACTION = '0.05';
-export const ADS_DEFAULT_SEND_AT = '5';
+// never crosses a float; '0' per transaction is off. The defaults, presets and
+// bounds come from the queue's own currency (adsAmounts.js).
 export const ADS_RECIPIENTS = /** @type {const} */ (['protocol', 'community', 'explorer']);
 export const ADS_DEFAULT_RECIPIENT = 'protocol';
-// The page's preset choices; any other value inside the bounds is a Custom one.
-export const ADS_PER_TRANSACTION_OPTIONS = Object.freeze(['0', '0.01', '0.05', '0.1', '0.25']);
-export const ADS_SEND_AT_OPTIONS = Object.freeze(['5', '10', '25', '50', '100']);
-// Custom bounds, in the queue's currency: a per-transaction amount above the
-// largest sensible tip, or a send-at so high the queue never pays, is a typo.
-export const ADS_PER_TRANSACTION_MAX = '10';
-export const ADS_SEND_AT_MIN = '1';
-export const ADS_SEND_AT_MAX = '10000';
 
-const FIAT_INPUT_RE = /^\d+(\.\d{1,2})?$/;
 const DECIMAL_RE = /^\d+(\.\d+)?$/;
-
-// Exact compare of two plain decimal strings (null on a malformed side). The
-// schema keeps its own copy so it imports nothing from the UI helpers.
-function compareDecimals(a, b) {
-    if (!DECIMAL_RE.test(String(a)) || !DECIMAL_RE.test(String(b))) return null;
-    const [ai, af = ''] = String(a).split('.');
-    const [bi, bf = ''] = String(b).split('.');
-    const scale = Math.max(af.length, bf.length);
-    const x = BigInt(ai + af.padEnd(scale, '0'));
-    const y = BigInt(bi + bf.padEnd(scale, '0'));
-    return x === y ? 0 : x < y ? -1 : 1;
-}
-
-/** A per-transaction amount the page may store: 0 (off) up to the cap, two decimals at most. */
-export function isAdsPerTransaction(v) {
-    return typeof v === 'string' && FIAT_INPUT_RE.test(v) && compareDecimals(v, ADS_PER_TRANSACTION_MAX) <= 0;
-}
-
-/** A send-at threshold the page may store: inside the bounds, two decimals at most. */
-export function isAdsSendAt(v) {
-    return typeof v === 'string'
-        && FIAT_INPUT_RE.test(v)
-        && compareDecimals(v, ADS_SEND_AT_MIN) >= 0
-        && compareDecimals(v, ADS_SEND_AT_MAX) <= 0;
-}
 
 /** @returns {AdsSettings} */
 export function createDefaultAdsSettings(currency = 'USD') {
+    const code = typeof currency === 'string' && currency ? currency : 'USD';
+    const { perTransaction, sendAt } = adsAmountsFor(code);
     return {
-        perTransaction: ADS_DEFAULT_PER_TRANSACTION,
-        sendAt: ADS_DEFAULT_SEND_AT,
+        perTransaction,
+        sendAt,
         recipient: ADS_DEFAULT_RECIPIENT,
-        currency: typeof currency === 'string' && currency ? currency : 'USD',
+        currency: code,
         queued: '0',
         donated: '0',
         donationCount: 0,
@@ -559,8 +527,7 @@ const isFeeSettings = (v) =>
 
 const isAdsSettings = (v) =>
     isPlainObject(v) &&
-    isAdsPerTransaction(v.perTransaction) &&
-    isAdsSendAt(v.sendAt) &&
+    areStoredAdsAmounts(v) &&
     isOneOf(v.recipient, ADS_RECIPIENTS) &&
     isNonEmptyString(v.currency) &&
     typeof v.queued === 'string' && DECIMAL_RE.test(v.queued) &&
@@ -1036,6 +1003,14 @@ export function validateSettings(record) {
 // which chains are active, see seedChainIds), so entries always survive
 // even when emptied to {}; only null preference fields inside them are
 // dropped (null and absent both mean "follow the release default").
+//
+// The donation block diffs against the defaults of the currency it is kept in,
+// so an absent amount reads back as that currency's default. The currency
+// itself diffs against USD.
+function defaultsFor(record) {
+    const defaults = createDefaultSettings();
+    return { ...defaults, ads: { ...createDefaultAdsSettings(record.ads?.currency), currency: defaults.ads.currency } };
+}
 
 /** Structural equality for JSON-ish settings data. */
 function deepEqual(a, b) {
@@ -1063,7 +1038,7 @@ const CHAIN_KEYED_FIELDS = ['fees', 'sdkEndpoints'];
  */
 export function deflateSettings(full) {
     if (!isPlainObject(full)) return full;
-    const defaults = createDefaultSettings();
+    const defaults = defaultsFor(full);
     const out = { schemaVersion: full.schemaVersion };
     for (const [k, v] of Object.entries(full)) {
         if (k === 'schemaVersion') continue;
@@ -1120,8 +1095,8 @@ function dropNullFieldsPerEntry(record) {
  * @returns {Settings}
  */
 export function inflateSettings(stored) {
-    const defaults = createDefaultSettings();
-    if (!isPlainObject(stored)) return defaults;
+    if (!isPlainObject(stored)) return createDefaultSettings();
+    const defaults = defaultsFor(stored);
     const out = { ...defaults };
     for (const [k, v] of Object.entries(stored)) {
         if (v === undefined) continue;

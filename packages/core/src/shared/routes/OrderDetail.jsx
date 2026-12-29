@@ -18,13 +18,17 @@
 // native-coin auto-pay switch as a setting row and the facts; Matches holds
 // the lifecycle timeline. Edit and Cancel open the edit-order and
 // cancel-order routes (standard forms) where the host wires them, and draw
-// the same form in place where it does not (My Orders' own detail).
+// the same form in place where it does not (My Orders' own detail). Where Cancel
+// waits for the order's payments, one line says so in its place; once none is
+// owed, a notice under Cancel says when a buyer did not pay in time.
 //
 // Reads are a fixed handful whatever the wallet holds: the wallet's
 // addresses and the order's detail together, then the owner's cancels feed
 // and, for a native-coin GIVE, the auto-pay records. Status comes from the
 // same deriveStatus the list uses, over the same two signals, so a row and
-// its detail never disagree about whether the order is open.
+// its detail never disagree about whether the order is open. An open order
+// for coin reads its matches once more only when the shell's payments scan
+// can't tell its payments apart.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { EmptyState, Icon, ListPage, PageHeader, Screen, StatusMessage, Switch } from '@xchain-wallet/core/ui';
@@ -38,6 +42,7 @@ import '../../i18n/locales/en/screens/g10c.js';
 import '../../i18n/locales/en/screens/g10d.js';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { useSettings } from '../hooks/useSettings.js';
+import { useMissedOrderPayment } from '../hooks/useMissedOrderPayment.js';
 import { copyText } from '../clipboard.js';
 import { explorerPageUrl } from '../utils/explorerLinks.js';
 import { ActionList, ActionListItem } from '../components/ActionList.jsx';
@@ -50,12 +55,14 @@ import {
     extractRows,
     fillAmounts,
     fillStateOf,
+    isFullyTaken,
     isNativeGive,
     orderTerms,
     shortHash,
     sideAmountText,
 } from '../utils/orderView.js';
 import { hasOrderCancelBroadcast, markOrderCancelBroadcast, orderKey } from '../utils/orderCancelMarks.js';
+import { cancelWaitsForPayments } from '../utils/orderPayments.js';
 import { OrderActionPanel } from './OrderActionPanel.jsx';
 import { OrderDetailBody, OrderHeader, OrderMatches } from './OrderDetailBody.jsx';
 import { nativeTickFor } from './OrderRow.jsx';
@@ -178,14 +185,41 @@ export function OrderDetail({
     // Bumped when a cancel broadcasts, so the page re-renders as Cancelling from the mark.
     const [, setCancelMarkTick] = useState(0);
     const requestId = useRef(0);
+    const [prefetchedMatches, setPrefetchedMatches] = useState(
+        /** @type {{ key: string, read: Promise<any> } | null} */ (null),
+    );
 
     const load = useCallback(async () => {
         const id = ++requestId.current;
         try {
             const result = await loadOrderDetail(messaging, { walletId, accountId, chainId, actionIndex });
             if (id !== requestId.current) return;
-            setNowSec(Math.floor(Date.now() / 1000));
+            const loadedAt = Math.floor(Date.now() / 1000);
+            setNowSec(loadedAt);
             setData(result);
+            setPrefetchedMatches(null);
+            const loadedStatus = result.item && deriveStatus(result.item, result.item.cancelledKeys, loadedAt);
+            if ((loadedStatus === 'filled' || (loadedStatus === 'open' && isFullyTaken(result.item)))
+                && typeof messaging?.getOrderLifecycle === 'function') {
+                const { key } = result.item;
+                const index = String(result.item.row.action_index);
+                const read = Promise.resolve().then(() => messaging.getOrderLifecycle({
+                    chainId: result.item.chainId,
+                    kind: 'matches',
+                    query: '',
+                    type: 'block',
+                }));
+                setPrefetchedMatches({ key, read });
+                read.then((response) => {
+                    if (id !== requestId.current) return;
+                    const rows = extractRows(response).filter((row) => (
+                        String(row.give_action_index) === index || String(row.get_action_index) === index
+                    ));
+                    setData((current) => current?.item?.key === key
+                        ? { ...current, item: { ...current.item, matches: rows } }
+                        : current);
+                }, () => { if (id === requestId.current) setPrefetchedMatches(null); });
+            }
         } catch {
             // A failed read shows the plain not-found state: the reachability
             // banner reports network trouble once (G91).
@@ -194,10 +228,20 @@ export function OrderDetail({
         }
     }, [messaging, walletId, accountId, chainId, actionIndex]);
 
+    const rememberLoadedMatches = useCallback((rows) => {
+        setData((current) => current?.item
+            ? { ...current, item: { ...current.item, matches: rows } }
+            : current);
+    }, []);
+
     useEffect(() => {
         load();
         return () => { requestId.current += 1; };
     }, [load]);
+
+    const loaded = data?.item ?? null;
+    const payments = useMissedOrderPayment(messaging, loaded, Boolean(loaded?.owner)
+        && deriveStatus(loaded, loaded.cancelledKeys, nowSec) === 'open');
 
     async function toggleAutopay(record) {
         if (typeof messaging?.setAutopayEnabled !== 'function') return;
@@ -239,6 +283,7 @@ export function OrderDetail({
                 variant={variant}
                 walletId={walletId}
                 messaging={messaging}
+                paymentsOwed={payments.owed !== false}
                 onDone={() => { setActiveAction(null); load(); }}
                 onCancelBroadcast={() => {
                     markOrderCancelBroadcast(messaging, item.key);
@@ -274,7 +319,10 @@ export function OrderDetail({
 
     // Every action this order allows, one row each (G101). Edit and Cancel
     // show only while the order is open and this wallet owns it; a closed or
-    // foreign order leaves them out rather than showing them disabled.
+    // foreign order leaves them out rather than showing them disabled, and so
+    // does one whose Cancel waits for its payments.
+    const cancelWaits = canAct && cancelWaitsForPayments(item, payments);
+    const buyerMissed = canAct && !isNativeGive(item.row) && payments.missed === true && payments.owed === false;
     const actionRows = [
         canAct ? (
             <ActionListItem
@@ -318,7 +366,7 @@ export function OrderDetail({
                 chevron={false}
             />
         ) : null,
-        canAct ? (
+        canAct && !cancelWaits ? (
             <ActionListItem
                 key="cancel"
                 icon={<Icon.XIcon />}
@@ -330,7 +378,20 @@ export function OrderDetail({
         ) : null,
     ].filter(Boolean);
     const actionList = actionRows.length > 0 ? (
-        <ActionList label={t('screen.OrderDetail.orderActions', {}, 'Order actions')}>{actionRows}</ActionList>
+        <>
+            <ActionList label={t('screen.OrderDetail.orderActions', {}, 'Order actions')}>{actionRows}</ActionList>
+            {/* Where Cancel, the last row, stands or would stand. */}
+            {cancelWaits ? (
+                <StatusMessage variant="info" testId="order-cancel-waits">
+                    {t('screen.OrderActionPanel.cancelWaits', {}, 'You can cancel once the open payments are settled.')}
+                </StatusMessage>
+            ) : null}
+            {buyerMissed ? (
+                <StatusMessage variant="info" testId="order-missed-payment">
+                    {t('screen.OrderDetail.missedPayment', {}, 'A buyer did not pay in time. Cancel this order, then place a new one for what is left.')}
+                </StatusMessage>
+            ) : null}
+        </>
     ) : null;
 
     const details = (
@@ -354,7 +415,8 @@ export function OrderDetail({
             ) : null}
         />
     );
-    // The matches (the lifecycle timeline) read only once their tab is chosen.
+    // A filled or fully taken order has already started its matches lane; the timeline reuses
+    // that read and starts the other lifecycle lanes only when its tab opens.
     const matches = item.owner ? (
         <OrderMatches>
             <MarketLifecycleTimeline
@@ -364,6 +426,8 @@ export function OrderDetail({
                 address={item.owner.address}
                 actionIndex={item.row.action_index}
                 createdBlock={item.row.block_index}
+                matchesRead={prefetchedMatches?.key === item.key ? prefetchedMatches.read : undefined}
+                onMatchesLoaded={rememberLoadedMatches}
             />
         </OrderMatches>
     ) : null;
@@ -387,7 +451,8 @@ export function OrderDetail({
 
 // What Cancel gives back: a token give is escrowed, so the rest of it
 // returns; a native-coin give is never escrowed (it is paid on a match), so
-// cancelling only takes the order off the book.
+// cancelling only takes the order off the book. So does cancelling one with
+// nothing left to return.
 function cancelDescription(item, status, terms) {
     const row = item.row;
     if (isNativeGive(row) && Number(row.give_ownership) !== 1) {
@@ -397,6 +462,7 @@ function cancelDescription(item, status, terms) {
         return t('mySwaps.actions.cancelDetail', { amount: terms.give }, 'Returns the {amount} still escrowed');
     }
     const { remaining } = fillAmounts(item, status);
+    if (isFullyTaken(item)) return t('screen.OrderDetail.takesOrderOffBook', {}, 'Takes the order off the book');
     const rest = remaining ?? (item.fill ? null : row.give_amount);
     const unit = terms.giveUnit;
     if (rest == null || detailText(rest) === '-') {

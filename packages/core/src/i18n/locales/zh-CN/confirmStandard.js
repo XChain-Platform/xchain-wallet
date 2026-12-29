@@ -15,6 +15,7 @@ const messages = {
     'confirmStandard.change': '找零',
     'confirmStandard.changeNone': '无，少于 {amount} {ticker} 的部分会计入费用',
     'confirmStandard.notRefunded': '{value}，如被拒绝不会退还',
+    'confirmStandard.minerCountedSize': '大小按矿工对此类数据输出的计算方式统计。',
     'confirmStandard.sentence.sendTo': '发送 {amount} {tick} 至',
     'confirmStandard.sentence.sendMany': '向 {count} 个接收方发送 {totals}',
     'confirmStandard.sentence.assetCount': '{count} 项资产',
@@ -59,6 +60,7 @@ const messages = {
     'confirmStandard.blocked.wallet': '请选择用于批准的钱包。',
     'confirmStandard.blocked.signInAddress': '请选择用于登录签名的地址。',
     'confirmStandard.blocked.confirmStep': '请完成“批准”上方的步骤，然后批准。',
+    'confirmStandard.unreadable': '无法从已生成的交易中读取此操作。因此无法批准。请返回并重试。',
 };
 
 export default messages;

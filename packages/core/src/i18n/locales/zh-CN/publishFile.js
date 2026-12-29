@@ -1,6 +1,5 @@
 // Copyright © 2025–2026 Dankest, LLC
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { addEnglish } from '../../store.js';
 const messages = {
     'publishFile.title': '发布文件',
     'publishFile.publishing': '正在发布文件…',
@@ -52,5 +51,4 @@ const messages = {
     'publishFile.multipartFallback': '多段上传无法继续。请重试或使用“未完成的上传”。',
     'publishFile.multipartStopped': '多段上传无法继续。',
 };
-addEnglish(messages);
 export default messages;

@@ -19,10 +19,13 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+    DRYRUN_JUDGED_UNVERIFIED_CHECKS,
+    isDryRunJudgedUnverified,
     isNetworkApprovalFinding,
     isSettleTimeUnverified,
     networkApprovalIsPartial,
     preflightCheckState,
+    uncoveredUnverified,
 } from '../../../packages/core/src/shared/utils/preflightCheckState.js';
 import { preflightCleanPass } from '../../../packages/core/src/shared/components/ConfirmSummary.jsx';
 import { __createDevMockSdkForTests } from '../../../packages/web/src/hostBridge.js';
@@ -230,15 +233,13 @@ describe('preflightCheckState settle-time checks', () => {
     });
 
     // PRICE_STATE is declared on every PRICE (xchain-sdk misc.js); a PRICE v1 has
-    // no authority rule at all. The other per-action notes there name state the
-    // network judges per address (stakes, polls, contracts), so they stay partial.
+    // no authority rule at all. The other per-action notes here name state no full
+    // approval answers, so they stay partial.
     it('settles a PRICE publish, and keeps the rest of the per-action notes partial', () => {
         const price = { check: 'PRICE_STATE', reason: 'oracle authority (capability stake) resolves server-side' };
         expect(preflightCheckState({ verdict: 'pass', findings: [approval()], unverified: [price] })).toBe('settleChecks');
         for (const check of [
-            'STAKE_STATE', 'UNSTAKE_STATE',
-            'VOTE_CREATE_STATE', 'VOTE_STATE', 'VOTE_FINALIZE_STATE', 'VOTE_DELEGATION_STATE',
-            'EXECUTE_STATE', 'COINPAY_STATE', 'SLEEP_STATE',
+            'VOTE_FINALIZE_STATE', 'EXECUTE_STATE', 'COINPAY_STATE', 'LINK_STATE', 'SWEEP_STATE',
         ]) {
             expect(preflightCheckState({ verdict: 'pass', findings: [approval()], unverified: [{ check, reason: 'declared' }] })).toBe('partial');
         }
@@ -298,6 +299,262 @@ describe('preflightCheckState settle-time checks', () => {
         expect(preflightCheckState({ verdict: 'fail', findings: [approval()], unverified: [HEADROOM] })).toBe('fail');
         expect(preflightCheckState({ verdict: 'warn', findings: [approval()], unverified: [HEADROOM] })).toBe('warn');
         expect(preflightCheckState({ verdict: 'pass', findings: [], unverified: [HEADROOM] })).toBe('notChecked');
+    });
+});
+
+// Pass an approved ballot: the dry-run runs the ballot handler, and weight is set at the poll's close.
+describe('preflightCheckState for an approved ballot', () => {
+    const approval = (data = {}) => ({ code: 'DRYRUN_VALID', severity: 'info', source: 'dryrun', message: 'ok', data });
+    const BALLOT = { check: 'VOTE_STATE', reason: 'poll state, ballot validity, and vote weight resolve server-side; re-voting is legal (overwrite)' };
+    const HEADROOM = { check: 'MINT_ADDRESS_HEADROOM', reason: 'declared' };
+
+    it('gives a clean pass when the ballot note is the only gap', () => {
+        const report = { verdict: 'pass', findings: [approval()], unverified: [BALLOT] };
+        expect(isDryRunJudgedUnverified(BALLOT)).toBe(true);
+        expect(preflightCheckState(report)).toBe('pass');
+        expect(preflightCleanPass(report)).toBe(true);
+        expect(uncoveredUnverified(report)).toEqual([]);
+    });
+
+    it('keeps every other gap beside the ballot note', () => {
+        const lookup = { check: 'TOKEN_LOOKUP', reason: 'timeout' };
+        const partial = { verdict: 'pass', findings: [approval()], unverified: [BALLOT, lookup] };
+        expect(preflightCheckState(partial)).toBe('partial');
+        expect(uncoveredUnverified(partial)).toEqual([lookup]);
+        expect(preflightCheckState({ verdict: 'pass', findings: [approval()], unverified: [BALLOT, HEADROOM] })).toBe('settleChecks');
+    });
+
+    it('stays partial when the approval did not judge all of it', () => {
+        const unjudged = { code: 'DRYRUN_SUBCOMMAND_UNJUDGED', severity: 'info', source: 'dryrun', message: 'unjudged', data: { commandIndex: 1 } };
+        const reports = [
+            { verdict: 'pass', findings: [approval({ subCommandCount: 2, accepted: 1 })], unverified: [BALLOT] },
+            { verdict: 'pass', findings: [approval(), unjudged], unverified: [BALLOT] },
+            { verdict: 'pass', restricted: true, findings: [approval()], unverified: [BALLOT] },
+        ];
+        for (const report of reports) {
+            expect(preflightCheckState(report)).toBe('partial');
+            expect(uncoveredUnverified(report)).toEqual([BALLOT]);
+        }
+    });
+
+    it('never passes a ballot the network did not answer', () => {
+        expect(preflightCheckState({ verdict: 'pass', findings: [], unverified: [BALLOT] })).toBe('notChecked');
+        expect(preflightCheckState({ verdict: 'pass', findings: [approval(), {
+            code: 'DRYRUN_UNAVAILABLE', severity: 'info', source: 'dryrun', message: 'down', data: {},
+        }], unverified: [BALLOT] })).toBe('notChecked');
+        expect(uncoveredUnverified({ verdict: 'pass', findings: [], unverified: [BALLOT] })).toEqual([BALLOT]);
+    });
+
+    it('leaves the finalize and unknown vote phases and their reasons alone', () => {
+        for (const check of ['VOTE_FINALIZE_STATE', 'VOTE_UNKNOWN_STATE']) {
+            expect(isDryRunJudgedUnverified({ check, reason: 'x' }), check).toBe(false);
+        }
+        expect(isDryRunJudgedUnverified({ reason: BALLOT.reason })).toBe(false);
+        expect(isDryRunJudgedUnverified(null)).toBe(false);
+    });
+});
+
+describe.skipIf(!engine)('preflightCheckState on the SDK report for an approved ballot', () => {
+    it('carries only the ballot note and gives a clean pass', async () => {
+        const sdk = {
+            config: { network: 'regtest' },
+            _preflightCoalescer: { run: (_key, producer) => producer() },
+            explorer: {
+                coin: 'BTC',
+                getPreflight: async () => ({ supported: true, valid: true, status: 'valid' }),
+            },
+        };
+        const report = await engine.runPreflight(sdk, 'VOTE|1|653|0|', { source: 'bcrt1qballotfixture' });
+        expect(report.unverified.map((u) => u.check)).toEqual(['VOTE_STATE']);
+        expect(preflightCheckState(report)).toBe('pass');
+    });
+
+    it('stays not checked when the dry run never answers', async () => {
+        const sdk = {
+            config: { network: 'regtest' },
+            _preflightCoalescer: { run: (_key, producer) => producer() },
+            explorer: {
+                coin: 'BTC',
+                getPreflight: async () => { throw new Error('Explorer request failed: Network Error'); },
+            },
+        };
+        const report = await engine.runPreflight(sdk, 'VOTE|1|653|0|', { source: 'bcrt1qballotfixture' });
+        expect(preflightCheckState(report)).toBe('notChecked');
+    });
+});
+
+// Pass an approved poll or delegation: the dry-run runs the poll-creation and delegation handlers at the tip.
+describe('preflightCheckState for an approved poll or delegation', () => {
+    const approval = (data = {}) => ({ code: 'DRYRUN_VALID', severity: 'info', source: 'dryrun', message: 'ok', data });
+    const JUDGED = ['VOTE_CREATE_STATE', 'VOTE_DELEGATION_STATE'];
+
+    it.each(JUDGED)('gives a clean pass for an approved action whose only gap is %s', (check) => {
+        const note = { check, reason: 'declared' };
+        const report = { verdict: 'pass', findings: [approval()], unverified: [note] };
+        expect(isDryRunJudgedUnverified(note)).toBe(true);
+        expect(preflightCheckState(report)).toBe('pass');
+        expect(preflightCleanPass(report)).toBe(true);
+    });
+
+    it.each(JUDGED)('keeps %s open when the approval did not judge all of it', (check) => {
+        const note = { check, reason: 'declared' };
+        for (const report of [
+            { verdict: 'pass', findings: [approval({ subCommandCount: 2, accepted: 1 })], unverified: [note] },
+            { verdict: 'pass', restricted: true, findings: [approval()], unverified: [note] },
+        ]) {
+            expect(preflightCheckState(report)).toBe('partial');
+            expect(uncoveredUnverified(report)).toEqual([note]);
+        }
+        expect(preflightCheckState({ verdict: 'pass', findings: [], unverified: [note] })).toBe('notChecked');
+    });
+
+    it('never treats a failed read beside a poll note as judged', () => {
+        const lookup = { check: 'BALANCE_INSUFFICIENT', reason: 'balance lookup unavailable for XCHAIN' };
+        const report = { verdict: 'pass', findings: [approval()], unverified: [{ check: 'VOTE_CREATE_STATE', reason: 'x' }, lookup] };
+        expect(preflightCheckState(report)).toBe('partial');
+        expect(uncoveredUnverified(report)).toEqual([lookup]);
+    });
+});
+
+// Read the SDK's own report for the poll a user created on TBTC, approved by the indexer.
+describe.skipIf(!engine)('preflightCheckState on the SDK report for an approved poll', () => {
+    const POLL = 'VOTE|0|XCHAIN|123456789|Big Mac,Filet of Fish,Quarter Punder|1|approval|balance|0.20|2|1||Welcome';
+    // Name a callback contract, whose method the public dry-run will not probe.
+    const BINDING = 'VOTE|0|XCHAIN|123456789|Yes,No|1|approval|balance|||||Ship it?|0|7|onResult||pass|1|';
+    const sdkWith = (getPreflight) => ({
+        config: { network: 'regtest' },
+        _preflightCoalescer: { run: (_key, producer) => producer() },
+        explorer: {
+            coin: 'BTC',
+            getPreflight,
+            getToken: async (tick) => ({ tick, info: { tick, decimals: 8 }, supply: { max: '0', current: '1000', decimals: 8 } }),
+        },
+    });
+
+    it('carries only the poll note and gives a clean pass', async () => {
+        const sdk = sdkWith(async () => ({ supported: true, valid: true, status: 'valid' }));
+        const report = await engine.runPreflight(sdk, POLL, { source: 'bcrt1qpollfixture' });
+        expect(report.unverified.map((u) => u.check)).toEqual(['VOTE_CREATE_STATE']);
+        expect(preflightCheckState(report)).toBe('pass');
+    });
+
+    it('gives a clean pass for an approved delegation', async () => {
+        const sdk = sdkWith(async () => ({ supported: true, valid: true, status: 'valid' }));
+        const report = await engine.runPreflight(sdk, 'VOTE|3|XCHAIN|bcrt1qdelegatefixture|', { source: 'bcrt1qpollfixture' });
+        expect(report.unverified.map((u) => u.check)).toEqual(['VOTE_DELEGATION_STATE']);
+        expect(preflightCheckState(report)).toBe('pass');
+    });
+
+    it('keeps the poll note on a binding poll the dry-run would not probe', async () => {
+        const sdk = sdkWith(async () => ({
+            supported: true, valid: false, guardInert: true,
+            status: 'invalid: FEE_QUOTE_CONTROLLER_UNSUPPORTED (contract 7 as a VOTE binding-poll callback)',
+        }));
+        const report = await engine.runPreflight(sdk, BINDING, { source: 'bcrt1qpollfixture' });
+        expect(preflightCheckState(report)).not.toBe('pass');
+        expect(uncoveredUnverified(report).map((u) => u.check)).toContain('VOTE_CREATE_STATE');
+    });
+
+    it('stays not checked when the dry run never answers', async () => {
+        const sdk = sdkWith(async () => { throw new Error('Explorer request failed: Network Error'); });
+        const report = await engine.runPreflight(sdk, POLL, { source: 'bcrt1qpollfixture' });
+        expect(preflightCheckState(report)).toBe('notChecked');
+    });
+});
+
+// Pass each action whose handler refuses the named state at the tip, using the SDK's own report.
+const JUDGED_ACTIONS = [
+    ['STAKE_STATE', `STAKE|3|1|${'ab'.repeat(32)}|7|XCP|${'cd'.repeat(64)}`],
+    ['UNSTAKE_STATE', `UNSTAKE|0|${'ab'.repeat(32)}`],
+    ['DELEGATE_STATE', `DELEGATE|2|${'ab'.repeat(32)}`],
+    ['COLLECT_STATE', 'COLLECT|0'],
+    ['DEPOSIT_STATE', 'DEPOSIT|0|7|XCP|1'],
+    ['WITHDRAW_STATE', 'WITHDRAW|0|7|XCP|1'],
+    ['FILE_STATE', 'FILE|0|note.txt|text/plain|Note'],
+    ['ADDRESS_STATE', 'ADDRESS|1|7|transfer|10'],
+    ['SLEEP_STATE', 'SLEEP|1|-1|XCP'],
+    ['ORDER_REFERENCE', 'ORDER|1|653'],
+    ['SWAP_REFERENCE', 'SWAP|1|653'],
+];
+
+describe('preflightCheckState for the other actions the dry-run judges', () => {
+    const approval = (data = {}) => ({ code: 'DRYRUN_VALID', severity: 'info', source: 'dryrun', message: 'ok', data });
+    const CODES = JUDGED_ACTIONS.map(([code]) => code);
+
+    it('judges exactly the listed checks', () => {
+        expect([...DRYRUN_JUDGED_UNVERIFIED_CHECKS].sort())
+            .toEqual(['VOTE_STATE', 'VOTE_CREATE_STATE', 'VOTE_DELEGATION_STATE', ...CODES].sort());
+    });
+
+    it.each(CODES)('gives a clean pass for an approved action whose only gap is %s', (check) => {
+        const report = { verdict: 'pass', findings: [approval()], unverified: [{ check, reason: 'declared' }] };
+        expect(preflightCheckState(report)).toBe('pass');
+        expect(preflightCleanPass(report)).toBe(true);
+    });
+
+    it.each(CODES)('keeps %s open when the approval did not judge all of it', (check) => {
+        const note = { check, reason: 'declared' };
+        const guarded = { code: 'DRYRUN_SUBCOMMAND_UNJUDGED', severity: 'info', source: 'dryrun', message: 'guarded', data: { commandIndex: 0 } };
+        for (const report of [
+            { verdict: 'pass', findings: [approval({ subCommandCount: 2, accepted: 1 })], unverified: [note] },
+            { verdict: 'pass', findings: [approval(), guarded], unverified: [note] },
+            { verdict: 'pass', restricted: true, findings: [approval()], unverified: [note] },
+        ]) {
+            expect(preflightCheckState(report)).toBe('partial');
+            expect(uncoveredUnverified(report)).toEqual([note]);
+        }
+        expect(preflightCheckState({ verdict: 'pass', findings: [], unverified: [note] })).toBe('notChecked');
+    });
+
+    // Keep a cross-chain link target and a coin-paid sweep fee open: neither is judged by the dry-run.
+    it.each(['LINK_STATE', 'SWEEP_STATE'])('leaves %s partial beside a full approval', (check) => {
+        const note = { check, reason: 'declared' };
+        const report = { verdict: 'pass', findings: [approval()], unverified: [note] };
+        expect(preflightCheckState(report)).toBe('partial');
+        expect(uncoveredUnverified(report)).toEqual([note]);
+    });
+});
+
+describe.skipIf(!engine)('the SDK report for the other actions the dry-run judges', () => {
+    const GUARD_STATUS = 'invalid: FEE_QUOTE_CONTROLLER_UNSUPPORTED (contract 7 controls transfer for token XCP)';
+    const run = (action, answer) => engine.runPreflight({
+        config: { network: 'regtest' },
+        _preflightCoalescer: { run: (_key, producer) => producer() },
+        explorer: {
+            coin: 'BTC',
+            getPreflight: async () => answer,
+            getToken: async (tick) => ({ tick, info: { tick, decimals: 8 }, supply: { max: '0', current: '1000', decimals: 8 } }),
+            getBalances: async () => ({ data: [{ tick: 'XCP', quantity: '1000', divisibility: 8 }] }),
+        },
+    }, action, { source: 'bcrt1qjudgedfixture' });
+
+    it.each(JUDGED_ACTIONS)('declares only %s and leaves nothing open once approved', async (check, action) => {
+        const report = await run(action, { supported: true, valid: true, status: 'valid' });
+        expect(report.unverified.map((u) => u.check)).toEqual([check]);
+        // Drop the fee-forfeit warning, as the Approve page does, to read the approval itself.
+        const findings = report.findings.filter((f) => f.code !== 'NATIVE_FEE_FORFEIT');
+        expect(preflightCheckState({ ...report, findings, verdict: verdictOf(findings) })).toBe('pass');
+    });
+
+    it.each(JUDGED_ACTIONS)('keeps %s open on a controller guard the dry-run would not enter', async (check, action) => {
+        const report = await run(action, { supported: true, valid: null, guardInert: true, status: GUARD_STATUS });
+        expect(preflightCheckState(report)).not.toBe('pass');
+        expect(uncoveredUnverified(report).map((u) => u.check)).toContain(check);
+    });
+
+    // Expect warn here: the SDK puts its not-atomic warning on every batch, and warn outranks partial.
+    it('keeps the note open on a batch with a guarded deposit', async () => {
+        const report = await run('BATCH|0|DEPOSIT|0|7|XCP|1;SLEEP|1|-1|XCP', {
+            supported: true, valid: true, status: 'valid',
+            subCommands: [
+                { position: 0, action: 'DEPOSIT', status: null, refused: 'a bound controller gates this action' },
+                { position: 1, action: 'SLEEP', status: 'valid', refused: null },
+            ],
+        });
+        expect(uncoveredUnverified(report).map((u) => u.check)).toContain('DEPOSIT_STATE');
+        expect(preflightCheckState(report)).toBe('warn');
+        const findings = report.findings.filter((f) => f.code !== 'BATCH_NOT_ATOMIC');
+        expect(preflightCheckState({ ...report, findings, verdict: verdictOf(findings) })).toBe('partial');
     });
 });
 

@@ -398,6 +398,17 @@ export function replaceTx(req) {
 }
 
 /**
+ * Spend wallet-owned change from an unconfirmed parent so the package reaches
+ * the selected fee rate.
+ *
+ * @param {{ chainId: string, walletId: string, txid: string, feeRate?: string|number, preview?: boolean }} req
+ * @returns {Promise<any>}
+ */
+export function cpfpTx(req) {
+    return /** @type {any} */ (sendMessage('tx.cpfp', req));
+}
+
+/**
  * §20 / G040: Watcher-mode helper: encode an unsigned PSBT for a SEND
  * action without unlocking the wallet, signing, or broadcasting.
  *
@@ -453,7 +464,7 @@ export function quoteMaxSendable(opts) {
  * Run sdk.preflight host-side and return the report. `bypassCache`
  * powers the Approve-time staleness re-check.
  *
- * @param {{ chainId: string, actionString: string, source?: string, localDeltas?: Array<{tick:string,amount:string}>, bypassCache?: boolean, mode?: 'report'|'enforce'|'local' }} opts
+ * @param {{ chainId: string, actionString?: string, actionData?: { action: string, params: object }, source?: string, localDeltas?: Array<{tick:string,amount:string}>, bypassCache?: boolean, mode?: 'report'|'enforce'|'local' }} opts
  * @returns {Promise<object>}
  */
 export function preflight(opts) {
@@ -650,14 +661,22 @@ export function signPsbtUserInitiatedHw(opts) {
     return /** @type {any} */ (sendMessage('auth.signPsbt.hw', opts));
 }
 
+export function signWatcherBundleRequest(opts) {
+    return /** @type {any} */ (sendMessage('auth.signWatcherBundle', opts));
+}
+
 /**
  * §20 / G040 FOLLOWUP 1: broadcast a signed transaction.
  *
- * @param {{ chainId: string, txHex: string }} opts
+ * @param {{ walletId: string, chainId: string, txHex: string, txid?: string, fromAddress?: string, psbtHex?: string, decodedAction?: object }} opts
  * @returns {Promise<{ txid: string }>}
  */
 export function broadcastSignedTxRequest(opts) {
     return /** @type {any} */ (sendMessage('broadcast.signedTx', opts));
+}
+
+export function broadcastWatcherBundleRequest(opts) {
+    return /** @type {any} */ (sendMessage('broadcast.watcherBundle', opts));
 }
 
 /**
@@ -1034,6 +1053,14 @@ export function planDeploy(req) {
     return /** @type {any} */ (sendMessage('deploy.plan', req));
 }
 
+/**
+ * Has this address already used up the parts of this source? (read-only)
+ * @param {{ walletId: string, chainId: string, source: string, codeHash: string, savedId?: string }} req
+ */
+export function checkDeployParts(req) {
+    return /** @type {any} */ (sendMessage('deploy.checkParts', req));
+}
+
 /** PC-38: run or resume a chunked deploy (N+1 sequential signed legs). */
 export function deployChunked(opts) {
     return /** @type {any} */ (sendMessage('action.deployChunked', opts));
@@ -1052,6 +1079,11 @@ export function listPendingDeploys(req) {
 /** Multi-part file upload or resume. */
 export function fileMultipart(opts) {
     return /** @type {any} */ (sendMessage('action.fileMultipart', opts));
+}
+
+/** Estimate a large multi-send job. */
+export function largeMultiSendEstimate(req) {
+    return /** @type {any} */ (sendMessage('largeMultiSend.estimate', req));
 }
 
 /** Start a large multi-send job. */
@@ -1637,7 +1669,7 @@ export function signMultisigLocally(req) {
     return /** @type {any} */ (sendMessage('multisigSign.signLocally', req));
 }
 
-/** @param {object} req */
+/** @param {{ chainId: string, code: string, targetHeight?: number, gasLimit?: string|number }} req */
 export function validateContractCode(req) {
     return /** @type {any} */ (sendMessage('contracts.validate', req));
 }
@@ -1652,7 +1684,7 @@ export function getContractExportedMeta(req) {
     return /** @type {any} */ (sendMessage('contracts.getExportedMeta', req));
 }
 
-/** @param {object} req */
+/** @param {{ chainId: string, code: string, targetHeight?: number }} req */
 export function suggestContractGasLimit(req) {
     return /** @type {any} */ (sendMessage('contracts.suggestGasLimit', req));
 }
@@ -2037,6 +2069,16 @@ export function getActionFormats(req) {
  */
 export function listAnyCoinItems(req) {
     return /** @type {any} */ (sendMessage('sdk.listAnyCoinItems', req));
+}
+
+/**
+ * Whether the chain can remove an address-list member stored in a form it no
+ * longer accepts. Answers false before the activation and on any failure.
+ *
+ * @param {{ chainId: string }} req
+ */
+export function isListRemoveByAddressIdActive(req) {
+    return /** @type {any} */ (sendMessage('sdk.isListRemoveByAddressIdActive', req));
 }
 
 /**

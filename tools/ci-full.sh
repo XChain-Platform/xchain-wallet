@@ -220,6 +220,17 @@ run_tier "drift: installed SDK matches lockfile pin" \
 # aborts partway, which took these four gates down with it.
 run_tier "build: all packages" \
   env NODE_OPTIONS=--max-old-space-size=6144 pnpm -r --if-present build
+# The extension worker-start gate needs Chromium in the fast tier as well,
+# where the e2e browser tier is deferred; an installed browser makes this a no-op.
+run_tier "build: Playwright Chromium for the worker probe" \
+  pnpm exec playwright install chromium
+run_tier "build: sdk-wiring checks the built worker graph" \
+  env XCHAIN_REQUIRE_EXTENSION_DIST=1 \
+  node --import ./test/smoke/_english-source.mjs test/smoke/audits/sdk-wiring.smoke.js
+run_tier "build: worker probe self-test" \
+  node tools/build-reproduce/check-extension-worker.mjs --self-test
+run_tier "build: extension service worker starts" \
+  node tools/build-reproduce/check-extension-worker.mjs packages/extension/dist
 run_tier "build: desktop renderer boots and reaches wired Settings" \
   env XCHAIN_REQUIRE_DESKTOP_RENDER=1 \
   xvfb-run --auto-servernum \

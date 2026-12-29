@@ -14,6 +14,7 @@ const messages = {
     'screen.pinned03.notSelectedNetwork': 'No pertenece a la red seleccionada.',
     'screen.pinned03.publishEdit': 'Publicar edición',
     'screen.pinned03.reconcileBlocked': 'La lista publicada contiene {count, plural, one {1 dirección} other {# direcciones}} que no enviaste: {addresses}. Este airdrop {count, plural, one {le pagaría} other {les pagaría}}, por lo que se ha bloqueado la firma. Inicia otro airdrop para publicar una lista corregida o elige una lista que hayas comprobado en Lista existente.',
+    'screen.pinned03.removalUnsupported': 'Esta lista guarda esa dirección en un formato que las reglas actuales de la red no permiten eliminar. Si firmas ahora, pagarías una comisión sin cambiar la lista.',
     'screen.pinned03.repointInactiveWarning': 'La lista #{oldIndex} seguirá activa en todos los lugares donde se utilice hasta que redirijas cada consumidor manualmente. La cartera no puede confirmar si ya se ha hecho, por lo que este aviso se muestra independientemente de lo que hagas a continuación.',
     'screen.pinned03.repointUnknownWarning': 'A menos que la resolución de ediciones de listas esté activa en esta red, la lista #{oldIndex} seguirá activa en todos los lugares donde se utilice hasta que redirijas cada consumidor manualmente.',
     'screen.pinned03.reviewListEdit': 'Revisar edición de lista',

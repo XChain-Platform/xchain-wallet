@@ -55,3 +55,18 @@ export function hasAttemptedCoinpay(pendingTxs, matchIndex) {
         ATTEMPTED_STATUSES.has(tx?.status) && pendingTxReferencesMatch(tx, matchIndex)
     ));
 }
+
+/**
+ * Was a payment for this ORDER_MATCH ever signed from this vault, whatever its
+ * record says now? A 'failed' one may still have gone out, so only a person may
+ * pay that match again.
+ *
+ * @param {Array<import('../schemas/pendingTx.js').PendingTx>} pendingTxs
+ * @param {string} matchIndex
+ * @returns {boolean}
+ */
+export function hasSignedCoinpay(pendingTxs, matchIndex) {
+    return hasAttemptedCoinpay(pendingTxs, matchIndex) || pendingTxs.some((tx) => (
+        Boolean(tx?.txHex) && pendingTxReferencesMatch(tx, matchIndex)
+    ));
+}

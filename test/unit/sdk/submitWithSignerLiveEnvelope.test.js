@@ -10,6 +10,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { submitWithSigner, EnvelopeConfirmLaneError } from '../../../packages/core/src/sdk/submitWithSigner.js';
+import { faithfulRegistry } from '../../helpers/atomicBuild/faithfulBuild.js';
 import { listPendingCommits } from '../../../packages/core/src/shared/utils/envelopeRecoveryMemory.js';
 
 const ENVELOPE = {
@@ -35,12 +36,10 @@ function harness(createTxAnswer) {
         broadcastTx,
         spendP2sh: vi.fn(async () => ({ psbt: '70736274ff' })),
     };
-    const sdkRegistry = {
-        get: () => ({
+    const sdkRegistry = faithfulRegistry({
             encoder,
             actions: { createAction: () => ({ actionString: 'FILE|0|a.txt|text/plain', action: 'FILE', version: 0 }) },
-        }),
-    };
+    });
     return { sdkRegistry, signPsbt, broadcastTx, trace };
 }
 
@@ -49,7 +48,7 @@ const call = ({ sdkRegistry, signPsbt }) => submitWithSigner({
     chainId: 'BTC',
     chainRegistry: { get: () => ({}) },
     actionData: { action: 'FILE', params: {} },
-    encoderOpts: { pubkey: '03abc', rawData: 'x' },
+    encoderOpts: { pubkey: '03abc', sourceAddress: 'bcrt1qsource', change: 'bcrt1qsource', rawData: 'x' },
     signer: { signPsbt },
     signingPaths: [{ inputIndex: 0, path: "m/86'/0'/0'/0/3" }],
 });
@@ -86,7 +85,7 @@ describe('submitWithSigner live-encode branch refuses an incomplete envelope', (
 
     it('a complete envelope pair still signs and broadcasts both halves', async () => {
         const h = harness({
-            psbt: '70736274ff', encoding: 'TAPROOT', revealPsbt: '70736274ff', envelope: ENVELOPE,
+            psbt: '70736274ff', encoding: 'TAPROOT', revealPsbt: '70736274ee', envelope: ENVELOPE,
         });
         await call(h);
         expect(h.trace).toEqual(['signCommit', 'signReveal', 'broadcast', 'broadcast']);

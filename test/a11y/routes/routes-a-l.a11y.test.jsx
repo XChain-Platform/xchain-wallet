@@ -131,6 +131,50 @@ const ROUTE_OVERRIDES = {
     DelegateVoteForm: { mode: 'delegate' },
 };
 
+const LARGE_MULTI_SEND_JOB_CASES = [
+    ['sending', true, {
+        state: 'running',
+        running: true,
+        batchIndex: 0,
+        batchCount: 1,
+        chainId: CHAIN,
+        batches: [{ index: 0, state: 'planned', rowCount: 10, mined: false, txids: [] }],
+    }],
+    ['waiting for the network', true, {
+        state: 'running',
+        running: true,
+        batchIndex: 0,
+        batchCount: 1,
+        chainId: CHAIN,
+        batches: [{ index: 0, state: 'confirmed', rowCount: 10, mined: true, txids: ['send-1'] }],
+    }],
+    ['paused at group 12 of 30 with Resume', false, {
+        state: 'running',
+        running: false,
+        batchIndex: 11,
+        batchCount: 30,
+        chainId: CHAIN,
+        batches: [{ index: 11, state: 'broadcast', rowCount: 10, mined: false, txids: ['send-12'] }],
+    }],
+    ['complete', false, {
+        state: 'complete',
+        running: false,
+        batchIndex: 0,
+        batchCount: 1,
+        chainId: CHAIN,
+        batches: [{ index: 0, state: 'confirmed', rowCount: 10, mined: true, txids: ['send-1'] }],
+    }],
+    ['failed', false, {
+        state: 'failed',
+        running: false,
+        batchIndex: 0,
+        batchCount: 1,
+        chainId: CHAIN,
+        failedReason: 'invalid: refused',
+        batches: [{ index: 0, state: 'failed', rowCount: 10, mined: false, txids: ['send-1'] }],
+    }],
+];
+
 function pending() {
     return new Promise(() => {});
 }
@@ -190,6 +234,29 @@ describe('A through L route accessibility', () => {
                         balances={{ BTC: '10' }}
                         divisibilityByTick={{ BTC: 8 }}
                         nativeTick="BTC"
+                    />
+                </ToastHost>
+            </MessagingProvider>,
+        );
+
+        await expectNoSeriousAxeViolations(container);
+    });
+
+    it.each(LARGE_MULTI_SEND_JOB_CASES)('scans LargeMultiSendJobPanel while %s', async (
+        _state,
+        busy,
+        job,
+    ) => {
+        const Component = componentFor('LargeMultiSendJobPanel');
+        const { container } = render(
+            <MessagingProvider shell="web" messaging={messaging()}>
+                <ToastHost>
+                    <Component
+                        job={job}
+                        busy={busy}
+                        status={null}
+                        onResume={noop}
+                        onDone={noop}
                     />
                 </ToastHost>
             </MessagingProvider>,

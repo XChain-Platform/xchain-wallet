@@ -28,6 +28,27 @@ function mockRawDataMatches(pushes, rawData, compressed) {
         && carried.every((byte, index) => byte === expected[index]);
 }
 
+let actionReader = null;
+
+/**
+ * Load the SDK's own action reader, so the confirm page reads a mock action
+ * the way it reads a real one. Loaded on demand: a static import would keep
+ * this CommonJS code in the production bundle, where the mock is compiled out.
+ */
+export async function loadDevMockActionReader() {
+    if (actionReader) return;
+    const [parser, describer] = await Promise.all([
+        import('xchain-sdk/src/decoder/parse.js'),
+        import('xchain-sdk/src/decoder/describe.js'),
+    ]);
+    actionReader = { parse: parser.default.parse, describe: describer.default.describe };
+}
+
+function loadedReader() {
+    if (!actionReader) throw new Error('Dev SDK stub: the action reader is not loaded yet');
+    return actionReader;
+}
+
 export function createDevMockDecoder(decodeMockPsbt) {
     const decode = (psbtHex) => {
         const decoded = decodeMockPsbt(psbtHex);
@@ -43,5 +64,7 @@ export function createDevMockDecoder(decodeMockPsbt) {
         decodeActionFromPsbt: decode,
         decodeActionStringFromPsbt: decode,
         rawDataMatches: mockRawDataMatches,
+        parse: (input, opts) => loadedReader().parse(input, opts),
+        describe: (parsed, ctx) => loadedReader().describe(parsed, ctx),
     };
 }

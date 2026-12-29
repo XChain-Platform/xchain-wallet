@@ -70,6 +70,7 @@ function harness(initial = job()) {
         getFeeTiers: vi.fn(async () => ({ high: { rate: 2 } })),
     };
     const signer = {
+        kind: 'software',
         signPsbt: vi.fn(async ({ psbtHex }) => (
             psbtHex === 'commit-psbt'
                 ? { txHex: 'commit-hex', txid: 'commit-txid' }
@@ -77,6 +78,15 @@ function harness(initial = job()) {
         )),
     };
     const sdk = {
+        getTransaction: vi.fn(async (txid) => ({
+            tx_hash: txid, block_index: 1, actions: [{ action_index: 1, status: 'valid' }],
+        })),
+        // The indexer records every planned leg valid.
+        getAction: vi.fn(async (actionIndex) => ({
+            action_index: actionIndex,
+            action: 'SEND',
+            sends: Array.from({ length: 400 }, () => ({ status: 'valid' })),
+        })),
         encoder,
         wallet: {
             // The commit spends its funding output into one P2SH carrier plus change;
@@ -174,7 +184,10 @@ describe('runJob P2SH reveal lifecycle', () => {
         expect(h.store.value().batches[0].txids).toEqual(['commit-txid', 'reveal-txid']);
     });
 
-    it('rebroadcasts a persisted reveal when reconciliation only sees its commit', async () => {
+    it.each([
+        ['rebroadcasts a persisted reveal once reconciliation proves it absent', 'rebroadcast', ['reveal-hex']],
+        ['never changes a landed reveal back to a rebroadcast', 'done', []],
+    ])('%s', async (_name, verdict, sent) => {
         const initial = job({
             state: 'signed',
             signedHex: 'reveal-hex',
@@ -190,13 +203,13 @@ describe('runJob P2SH reveal lifecycle', () => {
             revealTxid: 'reveal-txid',
         });
         const h = harness(initial);
-        h.options.reconcile = vi.fn(async () => ['done']);
+        h.options.reconcile = vi.fn(async () => [verdict]);
 
-        await runJob(h.options);
+        await expect(runJob(h.options)).resolves.toMatchObject({ status: 'complete' });
 
         expect(h.encoder.createTx).not.toHaveBeenCalled();
         expect(h.encoder.spendP2sh).not.toHaveBeenCalled();
-        expect(h.broadcasts).toEqual(['reveal-hex']);
+        expect(h.broadcasts).toEqual(sent);
     });
 
     it('checks data carriers through the SDK export with both source identities', async () => {
@@ -261,5 +274,76 @@ describe('runJob P2SH reveal lifecycle', () => {
         }));
         expect(assertPhaseFundingBound.mock.calls[0][0].phaseFunding).toHaveLength(2);
         expect(h.signer.signPsbt).not.toHaveBeenCalled();
+    });
+});
+
+describe('runJob device signer reveal lane', () => {
+    const CAPABILITY = { name: 'LargeMultiSendSignerCapabilityError', signerKind: 'ledger' };
+
+    beforeEach(() => {
+        assertCarrierBinding.mockClear();
+        assertPhaseFundingBound.mockReset();
+        assertRevealInputsBound.mockClear();
+    });
+
+    it.each(['ledger', 'trezor'])('refuses a %s signer before reconciling a batch too large for OP_RETURN', async (kind) => {
+        const h = harness(job({ state: 'planned', actionString: `SEND|1|DOGECOIN|${'d'.repeat(80)}|1` }));
+        h.signer.kind = kind;
+
+        await expect(runJob(h.options)).rejects.toMatchObject({
+            name: 'LargeMultiSendSignerCapabilityError', carrier: 'data', signerKind: kind,
+        });
+        expect(h.options.reconcile).not.toHaveBeenCalled();
+        expect(h.encoder.createTx).not.toHaveBeenCalled();
+        expect(h.signer.signPsbt).not.toHaveBeenCalled();
+        expect(h.broadcasts).toEqual([]);
+    });
+
+    it('refuses a ledger signer on a commit awaiting its reveal before waiting or signing', async () => {
+        const h = harness(job({
+            state: 'broadcast',
+            txHex: 'commit-hex',
+            txid: 'commit-txid',
+            txids: ['commit-txid'],
+            encoding: 'P2SH',
+            carrierScripts: ['carrier-script'],
+        }));
+        h.signer.kind = 'ledger';
+
+        await expect(runJob(h.options)).rejects.toMatchObject(CAPABILITY);
+        expect(h.encoder.getTxBlock).not.toHaveBeenCalled();
+        expect(h.encoder.spendP2sh).not.toHaveBeenCalled();
+        expect(h.signer.signPsbt).not.toHaveBeenCalled();
+        expect(h.broadcasts).toEqual([]);
+    });
+
+    it('refuses a ledger signer before signing a commit the encoder made P2SH', async () => {
+        const h = harness();
+        h.signer.kind = 'ledger';
+
+        await expect(runJob(h.options)).rejects.toMatchObject(CAPABILITY);
+        expect(h.encoder.createTx).toHaveBeenCalledTimes(1);
+        expect(h.signer.signPsbt).not.toHaveBeenCalled();
+        expect(h.broadcasts).toEqual([]);
+        expect(h.store.value().batches[0].commitTxid).toBeUndefined();
+        expect(h.store.value().batches[0].txids).toBeUndefined();
+    });
+
+    it('lets a ledger signer finish a batch the encoder carries in OP_RETURN', async () => {
+        const h = harness();
+        h.signer.kind = 'ledger';
+        h.encoder.createTx.mockResolvedValue({ psbt: 'commit-psbt', encoding: 'OP_RETURN' });
+        h.sdk.wallet.decomposePsbt.mockReturnValue({
+            inputs: [{ prevTxHash: FUNDING.txid, prevTxIndex: FUNDING.vout }],
+            outputs: [{ address: SOURCE.address, value: 9000 }],
+        });
+
+        const result = await runJob(h.options);
+
+        expect(result.status).toBe('complete');
+        expect(h.broadcasts).toEqual(['commit-hex']);
+        expect(h.signer.signPsbt).toHaveBeenCalledTimes(1);
+        expect(h.signer.signPsbt.mock.calls[0][0].reveal).toBeUndefined();
+        expect(h.encoder.spendP2sh).not.toHaveBeenCalled();
     });
 });

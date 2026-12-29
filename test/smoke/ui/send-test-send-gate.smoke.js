@@ -74,7 +74,7 @@ assert.doesNotMatch(
 );
 assert.match(
     sendSrc,
-    /tick\.trim\(\)\.toUpperCase\(\) !== nativeTicker/,
+    /testSendGate = useMemo\(\(\) => \{[\s\S]{0,600}?if \(!nativeTicker \|\| !isNativeTick\(tick, desc\)\) return null;/,
     'gate skips non-native sends',
 );
 assert.match(

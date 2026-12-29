@@ -5,7 +5,8 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { resolve } from 'node:path';
+import bitcoin from 'bitcoinjs-lib';
 import { composeForConfirm } from '../../../packages/core/src/flows/composeForConfirm.js';
 import { createDefaultSettings } from '../../../packages/core/src/schemas/settings.js';
 import { getFiatRate } from '../../../packages/core/src/flows/priceLookup.js';
@@ -53,22 +54,6 @@ const BASE_ARGS = (h) => ({
 });
 
 describe('composeForConfirm', () => {
-
-    it('refuses a pre-launch mainnet action before encoder work', async () => {
-        vi.useFakeTimers();
-        vi.setSystemTime(new Date('2026-12-01T00:00:00Z'));
-        try {
-            const h = makeHarness();
-            h.chainRegistry.get = () => ({ coin: 'bitcoin', networkKind: 'mainnet' });
-            const args = { ...BASE_ARGS(h), chainId: 'bitcoin-mainnet' };
-            const error = await composeForConfirm(args).catch((err) => err);
-            expect(error.code).toBe('MAINNET_PRELAUNCH');
-            expect(h.createAction).not.toHaveBeenCalled();
-            expect(h.createTx).not.toHaveBeenCalled();
-        } finally {
-            vi.useRealTimers();
-        }
-    });
 
     it('runs createAction -> encoder.createTx and returns the composed PSBT + expectedOutputs', async () => {
         const h = makeHarness();
@@ -436,6 +421,196 @@ describe('composeForConfirm native-fee placement on the chunk lane', () => {
     });
 });
 
+const MULTISIGN_PSBT = readFileSync(
+    resolve(import.meta.dirname, '../../fixtures/multisign-send.psbt.txt'), 'utf8').trim();
+
+function multisignPsbtWithFee(feeSats) {
+    const psbt = bitcoin.Psbt.fromBase64(MULTISIGN_PSBT);
+    const tx = psbt.data.globalMap.unsignedTx.tx;
+    const inputValue = bitcoin.Transaction.fromBuffer(psbt.data.inputs[0].nonWitnessUtxo)
+        .outs[tx.ins[0].index].value;
+    const fixedOutputs = tx.outs.slice(0, -1).reduce((sum, output) => sum + output.value, 0);
+    tx.outs[tx.outs.length - 1].value = inputValue - fixedOutputs - feeSats;
+    return psbt.toBase64();
+}
+
+function opReturnPsbtWithFee(feeSats = 700) {
+    const psbt = new bitcoin.Psbt();
+    const inputValue = 20_000;
+    psbt.addInput({
+        hash: Buffer.alloc(32, 9),
+        index: 0,
+        witnessUtxo: {
+            script: bitcoin.script.compile([bitcoin.opcodes.OP_0, Buffer.alloc(20, 8)]),
+            value: inputValue,
+        },
+    });
+    psbt.addOutput({
+        script: bitcoin.script.compile([bitcoin.opcodes.OP_RETURN, Buffer.from('SEND|0|JDOG|1|addr')]),
+        value: 0,
+    });
+    psbt.addOutput({
+        script: bitcoin.script.compile([bitcoin.opcodes.OP_0, Buffer.alloc(20, 7)]),
+        value: inputValue - feeSats,
+    });
+    return psbt.toBase64();
+}
+
+describe('composeForConfirm sigop-adjusted carrier fees', () => {
+    it('drops an unaffordable donation when the scaled MULTISIGN rebuild fails', async () => {
+        const h = makeHarness({ adsEnabled: true, adsCanSubmit: true });
+        const releaseInputs = vi.fn(async () => {});
+        h.sdk.encoder.releaseInputs = releaseInputs;
+        h.createTx
+            .mockResolvedValueOnce({
+                psbt: multisignPsbtWithFee(2_300),
+                encoding: 'MULTISIGN',
+                reservation: { id: 'donation-first' },
+            })
+            .mockRejectedValueOnce(new Error('Insufficient funds'))
+            .mockResolvedValueOnce({
+                psbt: multisignPsbtWithFee(5_246),
+                encoding: 'MULTISIGN',
+                reservation: { id: 'without-donation' },
+            });
+
+        const composed = await composeForConfirm({
+            ...BASE_ARGS(h),
+            encoderOpts: { ...BASE_ARGS(h).encoderOpts, feePerKb: 4_300 },
+        });
+
+        expect(h.createTx).toHaveBeenCalledTimes(3);
+        expect(h.createTx.mock.calls[1][0].customOutputs).toContainEqual({ address: 'donateHere', value: 5000 });
+        expect(h.createTx.mock.calls[2][0].customOutputs ?? []).toEqual([]);
+        expect(releaseInputs).toHaveBeenCalledWith('donation-first');
+        expect(composed.adsPlan).toMatchObject({ canSubmit: false, reason: 'unaffordable' });
+        expect(composed.encoderOpts.customOutputs ?? []).toEqual([]);
+        expect(h.stored().ads.reserved).toBeUndefined();
+    });
+
+    it('recomposes a MULTISIGN carrier at a scaled rate and accepts the funded result', async () => {
+        const h = makeHarness();
+        const releaseInputs = vi.fn(async () => {});
+        h.sdk.encoder.releaseInputs = releaseInputs;
+        const acceptedFee = 5_246;
+        h.createTx
+            .mockResolvedValueOnce({
+                psbt: multisignPsbtWithFee(2_300),
+                encoding: 'MULTISIGN',
+                reservation: { id: 'first-compose' },
+            })
+            .mockResolvedValueOnce({
+                psbt: multisignPsbtWithFee(acceptedFee),
+                encoding: 'MULTISIGN',
+                reservation: { id: 'second-compose' },
+            });
+
+        const composed = await composeForConfirm({
+            ...BASE_ARGS(h),
+            encoderOpts: { ...BASE_ARGS(h).encoderOpts, feePerKb: 4_300 },
+        });
+
+        const firstTx = bitcoin.Psbt.fromBase64(MULTISIGN_PSBT).data.globalMap.unsignedTx.tx;
+        expect(h.createTx).toHaveBeenCalledTimes(2);
+        expect(h.createTx.mock.calls[1][0].feePerKb)
+            .toBe(Math.ceil(4_300 * 1_220 / firstTx.virtualSize()));
+        expect(releaseInputs).toHaveBeenCalledWith('first-compose');
+        expect(composed.psbt).toBe(multisignPsbtWithFee(acceptedFee));
+        expect(acceptedFee / composed.networkFeeVsize).toBeGreaterThanOrEqual(4.3);
+        expect(composed.networkFeeVsize).toBe(1_220);
+    });
+
+    it('does not recompose an OP_RETURN transaction whose adjusted size equals its raw size', async () => {
+        const h = makeHarness();
+        h.createTx.mockResolvedValue({
+            psbt: opReturnPsbtWithFee(),
+            encoding: 'OP_RETURN',
+            reservation: { id: 'op-return-compose' },
+        });
+
+        const composed = await composeForConfirm({
+            ...BASE_ARGS(h),
+            encoderOpts: { ...BASE_ARGS(h).encoderOpts, feePerKb: 6_000 },
+        });
+
+        expect(h.createTx).toHaveBeenCalledOnce();
+        expect(composed.networkFeeVsize).toBe(composed.rawVsize);
+    });
+
+    it('carries the chosen and attainable rates when the second MULTISIGN compose is clamped', async () => {
+        const h = makeHarness();
+        const releaseInputs = vi.fn(async () => {});
+        h.sdk.encoder.releaseInputs = releaseInputs;
+        h.createTx
+            .mockResolvedValueOnce({
+                psbt: multisignPsbtWithFee(2_300),
+                encoding: 'MULTISIGN',
+                reservation: { id: 'first-compose' },
+            })
+            .mockResolvedValueOnce({
+                psbt: multisignPsbtWithFee(2_301),
+                encoding: 'MULTISIGN',
+                reservation: { id: 'second-compose' },
+            });
+
+        let refusal;
+        try {
+            await composeForConfirm({
+                ...BASE_ARGS(h),
+                encoderOpts: { ...BASE_ARGS(h).encoderOpts, feePerKb: 4_300 },
+            });
+        } catch (error) {
+            refusal = error;
+        }
+
+        expect(refusal).toMatchObject({
+            name: 'ComposedFeeRateError',
+            chosenRate: 4.3,
+            bestRate: 1.88,
+        });
+
+        expect(h.createTx).toHaveBeenCalledTimes(2);
+        expect(releaseInputs).toHaveBeenCalledWith('first-compose');
+        expect(releaseInputs).toHaveBeenCalledWith('second-compose');
+    });
+
+    it('checks both PSBTs in a two-transaction carrier separately', async () => {
+        const h = makeHarness();
+        h.sdk.encoder.releaseInputs = vi.fn(async () => {});
+        const envelope = {
+            commitTxid: '11'.repeat(32),
+            commitVout: 0,
+            commitValue: 10_000,
+            commitAddress: 'bc1penvelope',
+            tapleafHash: '22'.repeat(32),
+        };
+        h.createTx
+            .mockResolvedValueOnce({
+                psbt: opReturnPsbtWithFee(),
+                revealPsbt: multisignPsbtWithFee(2_300),
+                encoding: 'TAPROOT',
+                envelope,
+                reservation: { id: 'first-pair' },
+            })
+            .mockResolvedValueOnce({
+                psbt: opReturnPsbtWithFee(),
+                revealPsbt: multisignPsbtWithFee(5_246),
+                encoding: 'TAPROOT',
+                envelope,
+                reservation: { id: 'second-pair' },
+            });
+
+        const composed = await composeForConfirm({
+            ...BASE_ARGS(h),
+            encoderOpts: { ...BASE_ARGS(h).encoderOpts, feePerKb: 4_300 },
+        });
+
+        expect(h.createTx).toHaveBeenCalledTimes(2);
+        expect(composed.transactionVsizes).toHaveLength(2);
+        expect(composed.transactionVsizes[1].adjustedVsize).toBe(1_220);
+    });
+});
+
 // The internal compose result, PINNED rather than merely described.
 //
 // Nothing typechecks this package, so the `ComposedAction` typedef drifted six
@@ -445,7 +620,7 @@ describe('composeForConfirm native-fee placement on the chunk lane', () => {
 // returns, so the next field to be added has to be documented or go red.
 describe('composeForConfirm result shape', () => {
     const SRC = readFileSync(
-        join(process.cwd(), 'packages', 'core', 'src', 'flows', 'composeForConfirm.js'), 'utf8');
+        resolve(import.meta.dirname, '../../../packages/core/src/flows/composeForConfirm.js'), 'utf8');
 
     it('the ComposedAction typedef names exactly the keys the result carries', async () => {
         const start = SRC.indexOf('@typedef {Object} ComposedAction');

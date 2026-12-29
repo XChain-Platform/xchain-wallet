@@ -189,9 +189,25 @@ export function PsbtIntentPanel({
     if (decodedAction?.summary) {
         return (
             <div className={styles.panel} data-testid="psbt-intent-panel">
+                {decodedAction.action ? (
+                    <strong data-testid="psbt-action-name">
+                        {decodedAction.action}{decodedAction.version === null || decodedAction.version === undefined
+                            ? '' : ` v${decodedAction.version}`}
+                    </strong>
+                ) : null}
                 <p className={styles.actionIntent} data-testid="psbt-action-intent">
                     {decodedAction.summary}
                 </p>
+                {Array.isArray(decodedAction.details) && decodedAction.details.length > 0 ? (
+                    <dl className={styles.intentDetails} data-testid="psbt-action-details">
+                        {decodedAction.details.map((detail, index) => (
+                            <div key={`${detail.label}-${index}`}>
+                                <dt>{detail.label}</dt>
+                                <dd>{detail.value}</dd>
+                            </div>
+                        ))}
+                    </dl>
+                ) : null}
             </div>
         );
     }

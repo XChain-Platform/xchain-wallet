@@ -21,7 +21,6 @@ import {
     deactivatePanicMode,
     PanicModeActiveError,
 } from '../../../packages/core/src/flows/panicMode.js';
-import { MAINNET_LAUNCH_EPOCH } from '../../../packages/core/src/flows/mainnetPrelaunch.js';
 import { createDefaultSettings } from '../../../packages/core/src/schemas/settings.js';
 
 function memCollection(initial = []) {
@@ -245,7 +244,7 @@ describe('drainQueuedBroadcast: in-flight / idempotency guard', () => {
     // rebroadcast surface forever, inviting the user to retry bytes that can
     // never confirm.
     it('marks the record failed when the inputs are gone, so it stops being retried', async () => {
-        const pendingTxs = memCollection([queuedPendingTx()]);
+        const pendingTxs = memCollection([queuedPendingTx({ broadcastUnanswered: false })]);
         const vault = { pendingTxs };
         const sdkRegistry = {
             get: () => ({
@@ -365,6 +364,7 @@ describe('drainQueuedBroadcast: landed commit settlement', () => {
             txid: 'commit-id',
             revealTxHex: 'reveal-hex',
             revealTxid: 'reveal-id',
+            broadcastUnanswered: false,
             adsCommit: {
                 chainId: 'bitcoin-mainnet',
                 donationIncluded: true,
@@ -412,15 +412,9 @@ describe('drainQueuedBroadcast: landed commit settlement', () => {
             } } }),
         };
 
-        const now = vi.spyOn(Date, 'now').mockReturnValue((MAINNET_LAUNCH_EPOCH + 1) * 1000);
-        let result;
-        try {
-            result = await drainQueuedBroadcast({
-                vault, sdkRegistry, chainRegistry: mainnetRegistry, pendingTxId: 'ptx-1',
-            });
-        } finally {
-            now.mockRestore();
-        }
+        const result = await drainQueuedBroadcast({
+            vault, sdkRegistry, chainRegistry: mainnetRegistry, pendingTxId: 'ptx-1',
+        });
 
         expect(result).toMatchObject({ broadcast: false, permanence: 'permanent' });
         expect(result.pendingTx).toMatchObject({

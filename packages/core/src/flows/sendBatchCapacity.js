@@ -44,6 +44,8 @@ export function sendBatchEncoderOptions({ carrier, addressType } = {}) {
 }
 
 /**
+ * How many leading legs one SEND can carry within the carrier byte budget.
+ *
  * @param {Array<{ to: string, tick: string, amount: string, memo?: string }>} legs
  * @param {{ maxBytes: number }} capacity
  * @returns {number}

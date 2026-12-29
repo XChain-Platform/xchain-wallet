@@ -93,6 +93,7 @@ function makeHost(sourceUtxos = SOURCE_UTXOS) {
             addresses: {
                 list: async () => [{
                     id: 'addr-one', address: 'source-one', accountId: 'acct-one', chain: 'bitcoin', network: 'mainnet',
+                    publicKey: '02ab', derivationPath: "m/84'/0'/0'/0/0",
                 }],
             },
             accounts: { get: async (id) => (id === 'acct-one' ? { id, walletId: 'wallet-one' } : null) },
@@ -258,9 +259,9 @@ function signedSpendOfSourceCoin() {
 const RAW_A = signedSpendOfSourceCoin();
 
 // The send signs, the node cannot be reached, and the signed bytes go to the queue.
-function queueTheSend() {
+function queueTheSend(extra = {}) {
     sendTokenMock.mockImplementationOnce(async (opts) => {
-        await opts.onBroadcastFailure({ signedTxHex: RAW_A, txid: 'tx-q', chainId: 'bitcoin-mainnet', signedAt: 1 });
+        await opts.onBroadcastFailure({ signedTxHex: RAW_A, txid: 'tx-q', chainId: 'bitcoin-mainnet', signedAt: 1, ...extra });
         throw Object.assign(new Error('broadcast failed (phase1): ECONNREFUSED'), { name: 'BroadcastFailedTransientError' });
     });
 }
@@ -305,7 +306,7 @@ describe('a send waiting in the broadcast queue', () => {
     });
 
     it('frees its coins when the node refuses it for good', async () => {
-        queueTheSend();
+        queueTheSend({ broadcastUnanswered: false });
         broadcastTxMock.mockRejectedValueOnce(new Error('bad-txns-inputs-missingorspent'));
         sendTokenMock.mockResolvedValueOnce({ txid: 'tx-b' });
         const host = makeHost();

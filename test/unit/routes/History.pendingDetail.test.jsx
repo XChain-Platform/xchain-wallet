@@ -97,6 +97,7 @@ function staleLocalSend(over = {}) {
         mempoolSeenAt: null,
         rbfReplacement: null,
         rbf: true,
+        hasStoredPlan: true,
         tick: 'XCHAIN',
         amount: '100',
         ...over,
@@ -237,7 +238,8 @@ describe('History pending detail branch', () => {
         const { view } = mountHistory({ mempool: [mempoolRow()] });
         const region = await openRow(view, 'seen');
         expect(outputLine(region, `+100 XCHAIN`, OURS)).toBeTruthy();
-        expect(outputLine(region, `+7 SPARE`, THEIRS)).toBeTruthy();
+        // The second output pays somebody else, so it is no gain of ours.
+        expect(outputLine(region, `7 SPARE`, THEIRS)).toBeTruthy();
     });
 
     it('shows raw segments for an action it cannot decode, and invents no amounts', async () => {
@@ -392,6 +394,37 @@ describe('History offers replacement only where it can still work', () => {
         const dialog = await screen.findByRole('dialog', { name: 'Cancel this transaction?' });
         expect(within(dialog).getByText('Broadcast cancellation')).toBeTruthy();
         expect(replaceTx.mock.calls[0][0]).toMatchObject({ strategy: 'cancel', preview: true });
+    });
+
+    it('names the dropped XChain action and dismisses without broadcasting a cancellation', async () => {
+        const replaceTx = vi.fn(async (request) => (request.preview ? {
+            originalFee: '0.00001',
+            replacementFee: '0.00003',
+            feeIncrease: '0.00002',
+        } : { replacementTxHash: REPLACEMENT_HASH }));
+        const { view } = mountHistory({
+            pendingTxs: [staleLocalSend({ tick: 'XCP', amount: '50' })],
+            replaceTx,
+        });
+        const region = await openRow(view, 'not-seen');
+
+        fireEvent.click(within(region).getByRole('button', { name: /^Cancel transaction/ }));
+
+        const dialog = await screen.findByRole('dialog', { name: 'Cancel this transaction?' });
+        expect(within(dialog).getByText(
+            /Cancel drops this XChain send of 50 XCP to moV6MF…PMYLW1\. The transaction is replaced by a plain payment back to you, and the send never happens\./,
+        )).toBeTruthy();
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+        await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Cancel this transaction?' })).toBeNull());
+        expect(replaceTx).toHaveBeenCalledTimes(1);
+        expect(replaceTx.mock.calls[0][0]).toEqual({
+            chainId: CHAIN,
+            originalTxHash: LOCAL_HASH,
+            strategy: 'cancel',
+            walletId: 'w1',
+            feeRate: undefined,
+            preview: true,
+        });
     });
 
     it('opens the Save as contact form inside the Actions panel from its row', async () => {

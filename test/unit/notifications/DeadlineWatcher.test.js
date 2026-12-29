@@ -271,6 +271,161 @@ describe('DeadlineWatcher', () => {
     });
 });
 
+// A poll's close is a block height, so the 24 h window needs the chain's real pace.
+describe('DeadlineWatcher poll window at the measured pace', () => {
+    const CHAIN = 'bitcoin-regtest';
+    const minePoll = (over = {}) => ({
+        action_index: '70', source: 'bcrt1qmine', tick: 'XCHAIN', end_block: HEIGHT + 100, ...over,
+    });
+    // Someone else's poll, opened `blocks` ago on a chain running at `pace` seconds a block.
+    const paceRow = (pace, blocks = 100) => ({
+        action_index: '1',
+        source: 'bcrt1qsomeoneelse',
+        end_block: HEIGHT + 9000,
+        block_index: HEIGHT - blocks,
+        timestamp: NOW - blocks * pace,
+    });
+    const pollWarnings = (notify) => notify.mock.calls.filter(([n]) => n.data?.kind === 'poll');
+
+    it('stays quiet about a poll more than a day away on a slow chain', async () => {
+        // 100 blocks at 1200 s is 33 h; the 600 s target would call it 17 h.
+        const { watcher, notify } = makeWatcher(makeSdk({ polls: [minePoll(), paceRow(1200)] }));
+        await watcher.pollOnce();
+        expect(notify).not.toHaveBeenCalled();
+    });
+
+    it('warns about a poll less than a day away on a fast chain', async () => {
+        // 200 blocks at 300 s is 17 h; the 600 s target would call it 33 h.
+        const { watcher, notify } = makeWatcher(makeSdk({
+            polls: [minePoll({ end_block: HEIGHT + 200 }), paceRow(300)],
+        }));
+        await watcher.pollOnce();
+        expect(notify).toHaveBeenCalledTimes(1);
+        expect(notify.mock.calls[0][0].body).toContain('in about 200 blocks');
+    });
+
+    it('measures the pace from the order rows when no poll is old enough', async () => {
+        const { watcher, notify } = makeWatcher(makeSdk({
+            orders: [openOrder({ expiration: 0, block_index: HEIGHT - 100, timestamp: NOW - 100 * 300 })],
+            polls: [minePoll({ end_block: HEIGHT + 200, block_index: HEIGHT - 2, timestamp: NOW - 5000 })],
+        }));
+        await watcher.pollOnce();
+        expect(pollWarnings(notify)).toHaveLength(1);
+    });
+
+    it('pairs the block time with the indexed height when the indexer trails the node', async () => {
+        // 50 blocks at 600 s up to the indexed block: 150 blocks to go is 25 h.
+        const { watcher, notify } = makeWatcher(makeSdk({
+            polls: [
+                minePoll({ end_block: HEIGHT + 150 }),
+                { ...paceRow(600), block_index: HEIGHT - 100, timestamp: NOW - 50 * 600 },
+            ],
+            status: {
+                last_block_time: { RBTC: NOW },
+                last_block: { RBTC: HEIGHT - 50 },
+                chain_tip: { RBTC: HEIGHT },
+            },
+        }));
+        await watcher.pollOnce();
+        expect(notify).not.toHaveBeenCalled();
+    });
+
+    it('ranks a poll against an order by its measured time left', async () => {
+        const orders = Array.from({ length: 5 }, (_v, i) => openOrder({
+            action_index: String(i + 1), expiration: NOW + (10 + i) * HOUR,
+        }));
+        // 100 blocks at 300 s is 8.3 h, sooner than the 10 h order; at 600 s it is 16.7 h.
+        const { watcher, notify } = makeWatcher(makeSdk({ orders, polls: [minePoll(), paceRow(300)] }));
+        await watcher.pollOnce();
+        expect(notify.mock.calls[0][0].kind).toBe('deadline-summary');
+        expect(notify.mock.calls[0][0].body).toContain('Your poll is first');
+    });
+
+    it('falls back to the target interval without a block time to measure from', async () => {
+        const { watcher, notify } = makeWatcher(makeSdk({
+            polls: [minePoll(), paceRow(1200)],
+            status: { chain_tip: { RBTC: HEIGHT } },
+        }));
+        await watcher.pollOnce();
+        expect(notify).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([1, 20])('makes the same explorer reads with %i open polls', async (count) => {
+        const sdk = makeSdk({
+            polls: [
+                ...Array.from({ length: count }, (_v, i) => minePoll({ action_index: String(100 + i) })),
+                paceRow(1200),
+            ],
+        });
+        const spies = Object.keys(sdk)
+            .filter((key) => typeof sdk[key] === 'function')
+            .map((key) => [key, vi.spyOn(sdk, key)]);
+        const { watcher } = makeWatcher(sdk);
+        await watcher.pollOnce();
+        expect(Object.fromEntries(spies.map(([key, spy]) => [key, spy.mock.calls.length]))).toEqual({
+            getStatus: 1, getOrders: 1, getSwaps: 1, getDispensers: 1, getAction: 0, getPolls: 1, getVotes: 1,
+        });
+    });
+
+    it('never warns twice when a pace change moves a poll out of the window and back', async () => {
+        let polls = [minePoll(), paceRow(300)];
+        const sdk = makeSdk();
+        sdk.getPolls = async () => ({ data: polls });
+        const saveSeen = vi.fn();
+        const { watcher, notify } = makeWatcher(sdk, { saveSeen });
+        await watcher.pollOnce();
+        expect(notify).toHaveBeenCalledTimes(1);
+        polls = [minePoll(), paceRow(1200)];
+        await watcher.pollOnce();
+        polls = [minePoll(), paceRow(300)];
+        await watcher.pollOnce();
+        expect(notify).toHaveBeenCalledTimes(1);
+        expect(saveSeen.mock.calls.at(-1)[0]).toEqual({ [CHAIN]: ['poll:70'] });
+    });
+
+    it('never warns twice after a poll read fails or misses the poll', async () => {
+        const sdk = makeSdk();
+        const replies = [
+            async () => ({ data: [minePoll()] }),
+            async () => { throw new Error('explorer down'); },
+            async () => ({ data: [] }),
+            async () => ({ data: [minePoll()] }),
+        ];
+        sdk.getPolls = () => replies.shift()();
+        const { watcher, notify } = makeWatcher(sdk);
+        for (let i = 0; i < 4; i += 1) await watcher.pollOnce();
+        expect(notify).toHaveBeenCalledTimes(1);
+    });
+
+    it('honours a stored warning across a restart, in the existing store shape', async () => {
+        let stored = { [CHAIN]: ['poll:70'] };
+        let polls = [minePoll(), paceRow(1200)];
+        const sdk = makeSdk();
+        sdk.getPolls = async () => ({ data: polls });
+        const deps = { loadSeen: async () => stored, saveSeen: async (seen) => { stored = seen; } };
+        await makeWatcher(sdk, deps).watcher.pollOnce();
+        expect(stored).toEqual({ [CHAIN]: ['poll:70'] });
+        polls = [minePoll(), paceRow(300)];
+        const { watcher, notify } = makeWatcher(sdk, deps);
+        await watcher.pollOnce();
+        expect(notify).not.toHaveBeenCalled();
+    });
+
+    it('makes room in a full store from closed polls, never from open ones', async () => {
+        // The oldest entry is still open but outside the window; the rest have closed.
+        const ids = ['poll:70', ...Array.from({ length: 499 }, (_v, i) => `poll:${1000 + i}`)];
+        let stored = { [CHAIN]: ids };
+        const { watcher, notify } = makeWatcher(makeSdk({
+            orders: [openOrder()], polls: [minePoll({ end_block: HEIGHT + 500 })],
+        }), { loadSeen: async () => stored, saveSeen: async (seen) => { stored = seen; } });
+        await watcher.pollOnce();
+        expect(notify).toHaveBeenCalledTimes(1);
+        expect(stored[CHAIN]).toHaveLength(500);
+        expect(stored[CHAIN]).toEqual(expect.arrayContaining(['poll:70', 'order:100']));
+        expect(stored[CHAIN]).not.toContain('poll:1000');
+    });
+});
+
 describe('describeWindow', () => {
     it('reads as plain language at each scale', () => {
         expect(describeWindow(45)).toBe('45 seconds');

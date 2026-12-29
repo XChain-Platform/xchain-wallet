@@ -1,0 +1,8 @@
+/* The FreeWallet / PartyWallet logo drawn at the kit icon size, so it lines
+   up with the BIP39 option's glyph. */
+.walletTypeIcon {
+    display: block;
+    width: var(--xc-icon-size);
+    height: var(--xc-icon-size);
+    object-fit: contain;
+}

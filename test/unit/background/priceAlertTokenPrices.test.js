@@ -16,6 +16,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import { createPriceOracle } from '../../../packages/core/src/flows/priceOracle.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const bgPath = join(here, '..', '..', '..', 'packages', 'extension', 'src', 'background.js');
@@ -29,7 +30,7 @@ function extractBlock() {
     return bg.slice(start, end + 'priceAlertWatcher.start();'.length) + '\n}';
 }
 
-function run({ withExport, settings }) {
+function run({ withExport, settings, fetch = () => {}, priceOracle = () => ({ getNativePrices: async () => ({}) }) }) {
     const captured = {};
     class Watcher {
         constructor(deps) { captured.deps = deps; }
@@ -40,7 +41,7 @@ function run({ withExport, settings }) {
     const notificationsLib = { PriceAlertWatcher: Watcher };
     if (withExport) notificationsLib.createTokenPriceLookup = createTokenPriceLookup;
     const flowsLib = {
-        createPriceOracle: () => ({ getNativePrices: async () => ({}) }),
+        createPriceOracle: priceOracle,
         getSettings: async () => settings,
         markAlertTriggered: async () => {},
     };
@@ -51,7 +52,7 @@ function run({ withExport, settings }) {
     );
     const registry = { id: 'registry' };
     fn(
-        { fetch: () => {} }, flowsLib, notificationsLib, { priceAlerts: { list: () => [] } },
+        { fetch }, flowsLib, notificationsLib, { priceAlerts: { list: () => [] } },
         registry, () => {}, { load: async () => [], save: async () => {} },
     );
     return { captured, createTokenPriceLookup, lookup, registry };
@@ -77,6 +78,17 @@ describe('extension price-alert watcher token prices', () => {
         const { captured, createTokenPriceLookup } = run({ withExport: true, settings: {} });
         await captured.deps.getTokenPrices({ items: [], fiatCurrency: 'USD' });
         expect(createTokenPriceLookup.mock.calls[0][0].allowCoingeckoFallback()).toBe(true);
+    });
+
+    it('hands coin alerts a price under the display floor', async () => {
+        const { captured } = run({
+            withExport: true,
+            settings: {},
+            fetch: async () => ({ ok: true, status: 200, json: async () => ({ bitcoin: { usd: 5000 } }) }),
+            priceOracle: createPriceOracle,
+        });
+        const result = await captured.deps.getNativePrices({ chainIds: ['bitcoin-mainnet'], fiatCurrency: 'usd' });
+        expect(result.prices['bitcoin-mainnet'].priceFiat).toBe(5000);
     });
 
     it('still starts the watcher without the export', () => {

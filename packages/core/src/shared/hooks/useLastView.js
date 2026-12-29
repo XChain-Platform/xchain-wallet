@@ -213,8 +213,8 @@ export function useLastView({
             lastPersistedFor.current = walletId;
             return;
         }
-        // Unsafe transaction routes leave a one-shot Home note while every
-        // other unsafe route simply clears the older resumable destination.
+        // Clear the older resumable destination on an unsafe route; only a
+        // submit lost before its result leaves a Home note.
         writeLastView(walletId, currentView, normalizedParams, { markInterrupted: true });
     }, [walletId, currentView, routeKey, sessionActive]);
 

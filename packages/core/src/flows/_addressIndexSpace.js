@@ -104,3 +104,24 @@ export async function indexSpaceSharedForAccount(
     const wallet = await vault.wallets.get(walletId);
     return indexSpaceSharedForAccountFormat(wallet?.format, { account, addresses, signerKind });
 }
+
+/** Tail of each vault's external-address allocation queue. */
+const externalAllocationQueues = new WeakMap();
+
+/**
+ * Serialize every allocator of a vault's change=0 index space. Each task must
+ * read held indexes and persist its record before the next task starts. A
+ * rejected task never blocks the next one.
+ *
+ * @template T
+ * @param {object | null | undefined} vault
+ * @param {() => Promise<T>} task
+ * @returns {Promise<T>}
+ */
+export function serializeExternalAllocation(vault, task) {
+    if (vault === null || typeof vault !== 'object') return task();
+    const previous = externalAllocationQueues.get(vault) ?? Promise.resolve();
+    const run = previous.then(task);
+    externalAllocationQueues.set(vault, run.catch(() => {}));
+    return run;
+}

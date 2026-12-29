@@ -224,9 +224,8 @@ export function Home({ onReceive, onExchange, onHistory, onOpenWalletPicker, onO
     useEffect(() => {
         setInterruptedAction(null);
         if (!activeWalletId) return undefined;
-        // Normal navigation back to Home clears the marker in the parent
-        // route effect first. A restart does not, so only that marker survives
-        // until this next task and becomes a visible note.
+        // Show the note only for a submit an earlier page lost before its
+        // result; one still running here or already settled leaves none.
         const timer = setTimeout(() => {
             setInterruptedAction(takeInterruptedView(activeWalletId));
         }, 0);

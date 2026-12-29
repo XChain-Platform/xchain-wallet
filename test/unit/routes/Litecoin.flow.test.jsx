@@ -11,7 +11,6 @@ import { Send } from '../../../packages/core/src/shared/routes/Send.jsx';
 import { DestroyForm } from '../../../packages/core/src/shared/routes/DestroyForm.jsx';
 import { History } from '../../../packages/core/src/shared/routes/History.jsx';
 import { composeForConfirm as composeWithSdk } from '../../../packages/core/src/flows/composeForConfirm.js';
-import { MAINNET_LAUNCH_EPOCH } from '../../../packages/core/src/flows/mainnetPrelaunch.js';
 import { registry as registryLib } from '@xchain-wallet/core';
 
 const { qrToDataURL } = vi.hoisted(() => ({
@@ -25,7 +24,6 @@ vi.mock('qrcode', () => ({
 const { Receive } = await import('../../../packages/core/src/shared/routes/Receive.jsx');
 
 const CHAIN = 'litecoin-mainnet';
-const AFTER_MAINNET_LAUNCH = (MAINNET_LAUNCH_EPOCH + 86_400) * 1000;
 const WALLET_ID = 'litecoin-flow-wallet';
 const SOURCE = Object.freeze({
     id: 'ltc-source',
@@ -196,8 +194,6 @@ describe('Litecoin send flow', () => {
 });
 
 describe('Litecoin native protocol fee flow', () => {
-    beforeEach(() => vi.spyOn(Date, 'now').mockReturnValue(AFTER_MAINNET_LAUNCH));
-
     it('keeps the mandatory flag on a feeless action without adding a fee output', async () => {
         const chainRegistry = registryLib.defaultRegistry();
         const createTx = vi.fn(async () => ({

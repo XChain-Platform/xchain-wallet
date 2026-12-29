@@ -47,6 +47,7 @@ import { useSignerReady } from '../hooks/useSignerReady.js';
 import { useWalletMode } from '../hooks/useWalletMode.js';
 import { useActionConfirmFlow, useConfirmSubmit, isUserRejection } from '../hooks/useActionConfirmFlow.js';
 import { activeSourceId, externalIndexOf } from '../addressSelection.js';
+import { isUnlinkedDeviceAddress } from '../../schemas/constants.js';
 import { submitFailureMessage } from '../utils/submitFailureMessage.js';
 import { formatWithThousands, tokenAmountPrecisionError } from '../utils/amountFormat.js';
 import { addressValidationError, isValidAddressForChain } from '../utils/addressValidation.js';
@@ -219,7 +220,8 @@ export function BridgeMoveForm({ walletId, accountId, initialChainId, initialTic
             setFromAddressId(null);
             return;
         }
-        const addrs = addressesByChain[sourceChainId] || [];
+        const addrs = (addressesByChain[sourceChainId] || [])
+            .filter((address) => !isUnlinkedDeviceAddress(address));
         const activeId = activeSourceId(addrs, activeByChain[sourceChainId]);
         if (activeId) { setFromAddressId(activeId); return; }
         const hd = addrs.filter((a) => a.source === 'hd' && externalIndexOf(a.derivationPath) !== null);
@@ -751,6 +753,7 @@ export function BridgeMoveForm({ walletId, accountId, initialChainId, initialTic
             <OwnAddressPickerScreen
                 variant={variant}
                 title={t('screen.CreateOrderForm.receiveAtTitle', {}, 'Receive At')}
+                forReceiving
                 walletId={walletId}
                 chainId={destChainId}
                 onChainChange={(cid) => {

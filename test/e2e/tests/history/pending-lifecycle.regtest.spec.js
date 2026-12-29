@@ -51,19 +51,9 @@
 //     something neither of them made up; a screen-only assertion would pass on
 //     a wallet that renders "pending" off its own optimism.
 //
-//   - "Speed up and Cancel are withheld" (CLAIM 3B) is checked on a REAL
-//     pending entry. The web shell module at packages/web/src/messaging.js
-//     exposes no `replaceTx` call, so offering controls that can only throw is
-//     a false promise even though the entry itself is replaceable.
-//
-// A DEFECT THIS FILE PINS RATHER THAN HIDES, stated here because it explains
-// the shape of everything below. The wallet builds against the PUBLISHED
-// `@dankest-llc/xchain-sdk@0.10.0`, which predates M1.2 and therefore has no
-// `getUnconfirmed`; `addressMempool` guards on exactly that and returns `[]`,
-// so the NETWORK half of the M2.1 merge is a silent no-op on every wallet
-// build today and a pending row never leaves "awaiting network". The venue
-// half works and is asserted in the passing test (CLAIM 2); the wallet half is
-// the `test.fixme` at the bottom, which carries the measurement and the fix.
+//   - CLAIM 3B runs on a REAL pending entry with wallet-owned change: Speed up is
+//     offered, and Cancel exactly when the transaction that was broadcast allows
+//     replace-by-fee. Its own bytes decide that, not a setting.
 //
 // THE TWO PENDING SOURCES ARE DIFFERENT CLAIMS, which is why CLAIM 1 and
 // CLAIM 2 are separate. History merges TWO things (spec M2.1): this wallet's
@@ -100,17 +90,20 @@
 //       npx playwright test --config=playwright.regtest.config.js \
 //       tests/history/pending-lifecycle.regtest.spec.js
 //
-// RBTC CANNOT RUN THIS AT ALL and says so by skipping rather than failing
-// deep in CLAIM 2: the Bitcoin regtest decoder is dead in a restart loop
-// (a tracked defect) and the decoder is the platform's ONLY mempool store (spec
-// I-47), so no mempool row can ever exist for it. RLTC and RDOGE are healthy.
+// Any chain of the venue will do, as long as its decoder works: the decoder is
+// the platform's ONLY mempool store (spec I-47). Every test asks the venue first
+// (`mempoolAbsence`): it fails with the measured reason when the store cannot be
+// read, rather than deep in CLAIM 2, and skips only when the chain has none.
 
+import bitcoin from 'bitcoinjs-lib';
+import { defaultRegistry } from '../../../../packages/core/src/registry/index.js';
 import { createWallet, expect, gotoSection, mainButton, test } from '../../fixtures/wallet.js';
 import {
     approveAndGetTxid,
     blocksMined,
     chainHistoryRow,
     confirmedRowFor,
+    expectPendingTransfer,
     historyRows,
     NATIVE_COIN as COIN,
     pendingRowFor,
@@ -139,6 +132,7 @@ import {
     openHistoryDetail,
 } from '../../fixtures/regtest.js';
 import { fieldByLabel } from '../../fixtures/fields.js';
+import { mempoolAbsence, pricedForHold } from '../../fixtures/venueMempool.js';
 
 const PASSWORD = 'regtestpassword123';
 /** Native coin, to pay miner fees for the mint and the send. */
@@ -148,16 +142,19 @@ const MINT_AMOUNT = 500;
 const SEND_AMOUNT = '25';
 const TICK = 'XCHAIN';
 
-/**
- * The Bitcoin regtest decoder is in a restart loop, and the decoder is the only
- * mempool store, so RBTC can produce a pending SIGHTING for nothing. Skipping
- * by name beats CLAIM 2 timing out on a venue nobody expected it to run on.
- */
-const VENUE_HAS_NO_MEMPOOL = REGTEST_COIN === 'RBTC';
-
-/* ───── venue reads ────────────────────────────────────────────────── */
-
 /* ───── wallet walks ───────────────────────────────────────────────── */
+
+/** Records every transaction the page hands to the encoder for broadcast, by txid. */
+function recordBroadcasts(page) {
+    const sent = new Map();
+    page.on('request', (request) => {
+        const body = request.method() === 'POST' ? request.postData() || '' : '';
+        if (!body.includes('"broadcast_tx"')) return;
+        const tx = bitcoin.Transaction.fromHex(JSON.parse(body).params.tx_hex);
+        sent.set(tx.getId(), tx);
+    });
+    return sent;
+}
 
 /** Reloads onto a clean, unlocked Home so the next form opens with fresh state. */
 async function reloadToHome(page) {
@@ -175,10 +172,10 @@ test.describe(`Pending transaction lifecycle on ${REGTEST_CHAIN_LABEL} regtest`,
     // Without this, actions inherit the TEST budget, so one unmatched locator
     // costs fifteen minutes instead of thirty seconds.
     test.use({ actionTimeout: 30_000 });
-    test.skip(VENUE_HAS_NO_MEMPOOL, `${REGTEST_COIN} has no mempool store this spec can read: its `
-        + 'regtest decoder is in a restart loop and the decoder is the only mempool '
-        + 'store on the platform, so a pending SIGHTING can never exist here. Run with '
-        + 'XC_REGTEST_COIN=RLTC (or RDOGE).');
+    test.beforeEach(async () => {
+        const absent = await mempoolAbsence();
+        test.skip(!!absent, `no pending SIGHTING to show: ${absent}`);
+    });
 
     // UNCONDITIONAL, and the most important four lines in the file. A failed or
     // timed-out run must never leave the SHARED regtest miner parked: the next
@@ -197,6 +194,7 @@ test.describe(`Pending transaction lifecycle on ${REGTEST_CHAIN_LABEL} regtest`,
         let heldBlocks;
         /** The explorer's own history row for the send, once it confirms. */
         let chainRow;
+        const broadcasts = recordBroadcasts(page);
 
         await test.step(`onboard onto ${REGTEST_CHAIN_LABEL} regtest and fund the address`, async () => {
             await createWallet(page, { password: PASSWORD });
@@ -224,6 +222,7 @@ test.describe(`Pending transaction lifecycle on ${REGTEST_CHAIN_LABEL} regtest`,
         });
 
         await test.step('park the miner, so nothing can confirm under the pending assertions', async () => {
+            await pricedForHold();
             await minerRpc('pause_mining', {});
             const status = await minerRpc('status', {});
             // Asserted rather than assumed: if the lever silently no-ops, every
@@ -305,11 +304,9 @@ test.describe(`Pending transaction lifecycle on ${REGTEST_CHAIN_LABEL} regtest`,
             // held, the decoder observes it and the explorer publishes it.
             // Measured on this venue: the row appeared well inside the budget.
             //
-            // Asserted here even though the WALLET cannot currently consume it
-            // (see the second test in this file, which pins that as a defect):
-            // if this ever stops passing, the second test is unfixable and the
-            // problem is the venue, not the wallet. Keeping the two apart is
-            // what makes each failure legible on its own.
+            // The second test in this file asserts what the WALLET does with this
+            // row. If this one ever stops passing, the problem is the venue and
+            // not the wallet; keeping the two apart makes each failure legible.
             const mempoolRow = await waitForMempoolRow(sendTxid);
             expect(String(mempoolRow.source), 'the explorer\'s mempool row names a different sender')
                 .toBe(own);
@@ -362,19 +359,22 @@ test.describe(`Pending transaction lifecycle on ${REGTEST_CHAIN_LABEL} regtest`,
                 .toHaveCount(0);
         });
 
-        await test.step('CLAIM 3B: a shell without replaceTx WITHHOLDS Speed Up and Cancel Transaction', async () => {
-            // The pending send is eligible for replacement, but the shell has
-            // no callable replacement transport, so neither dead control may
-            // be offered: neither Speed up nor Cancel transaction is a row of
-            // the Actions view's action list (G101), the view the page opens on.
+        await test.step('CLAIM 3B: Speed up is offered for wallet change, and Cancel only when the send can be replaced', async () => {
+            // BIP 125: a transaction can be replaced while any input is below 0xfffffffe.
+            const replaceable = broadcasts.get(sendTxid)?.ins.some((input) => input.sequence < 0xfffffffe);
+            expect(replaceable, 'the send does not follow the wallet default, which is replaceable '
+                + 'wherever the chain supports it')
+                .toBe(defaultRegistry().get(REGTEST_CHAIN_ID).feeStrategy.rbfSupported);
             const actions = page.getByRole('list', { name: 'Actions for this transaction' });
             await expect(actions, 'the Actions view did not open first').toBeVisible();
             await expect(actions.getByRole('button', { name: /^Speed up/ }),
-                'Speed up is offered even though the web shell cannot replace a transaction')
-                .toHaveCount(0);
+                'Speed up is not offered for a pending send with wallet-owned change')
+                .toBeVisible();
             await expect(actions.getByRole('button', { name: /^Cancel transaction/ }),
-                'Cancel is offered even though the web shell cannot replace a transaction')
-                .toHaveCount(0);
+                replaceable
+                    ? 'Cancel is not offered although the pending send can be replaced'
+                    : 'Cancel is offered although the pending send cannot be replaced')
+                .toHaveCount(replaceable ? 1 : 0);
 
             expect(await blocksMined(), 'a block was mined while the miner was supposed to be '
                 + 'parked, so the shell gate above was not measured against an unconfirmed transaction')
@@ -425,58 +425,14 @@ test.describe(`Pending transaction lifecycle on ${REGTEST_CHAIN_LABEL} regtest`,
         });
     });
 
-    // RED, AND `test.fixme` FOR THAT REASON - it pins a defect that is real,
-    // measured, and NOT fixable from this file.
-    //
-    // WHAT WAS MEASURED (run of 2026-08-28 06:19Z, RLTC, miner held):
-    //   - the send broadcast as tx f09033c0…a33f;
-    //   - the EXPLORER'S OWN `/RLTC/api/mempool` carried that txid, with
-    //     `source` equal to this wallet's address and `action` SEND, i.e. the
-    //     decoder observed it and the explorer published it, exactly as the
-    //     miner hold is supposed to make possible;
-    //   - and for 120 seconds the wallet row never moved: 105 consecutive
-    //     resolutions of `<span data-pending-state="awaiting-network">awaiting
-    //     network</span>`. Not a slow upgrade. No upgrade at all.
-    //
-    // ROOT CAUSE, verified in the tree rather than guessed. The wallet builds
-    // against the PUBLISHED SDK: `packages/web/package.json` pins
-    // `"xchain-sdk": "npm:@dankest-llc/xchain-sdk@0.10.0"`, and that installed
-    // package contains ZERO occurrences of `getUnconfirmed` and no
-    // `MEMPOOL_ACTION` in its `ADDRESS_EVENT_TYPES`. M1.2 added both, but in
-    // the xchain-sdk REPO, and it has not been published. So on every wallet
-    // build `addressMempool` (packages/core/src/flows/balances.js) takes its
-    // own guard:
-    //
-    //     if (!sdk || typeof sdk.getUnconfirmed !== 'function') return [];
-    //
-    // and the network half of the M2.1 merge is a SILENT no-op. History shows
-    // only the wallet's own PendingTx record, which is why the row is correct,
-    // present and permanently "awaiting network".
-    //
-    // WHY IT MATTERS BEYOND THIS TEST. `pendingDisplayState` times the
-    // awaiting-network state out at `NETWORK_SEEN_WINDOW_MS` (180s), so on the
-    // current build every healthy send flips to the ALARMING "not seen by
-    // network" state three minutes after broadcast. That also means M2
-    // acceptance test 3 can pass for entirely the wrong reason: it would be
-    // observing this defect rather than the warning path it is meant to prove.
-    //
-    // WHAT TURNS IT GREEN: publish the SDK carrying M1.2 and repin
-    // `packages/web/package.json` (plus the desktop/extension twins) at it.
-    // Nothing in the wallet needs to change - the call site, the channel, the
-    // merge and the display state are all already correct and already unit
-    // tested; they are calling a method that does not exist in the artifact
-    // they are built against.
-    //
-    // It is NOT un-fixme'd by hand, and that is the point: the gate below reads
-    // the version `packages/web/package.json` actually pins, so the repin that
-    // fixes this enables the test in the same commit. A knowingly-red spec in a
-    // green directory teaches the suite to ignore reds, and a hand-flipped flag
-    // is the thing that gets left in the wrong position.
+    // The wallet reads the sighting through the SDK's `getUnconfirmed`. An SDK
+    // without that call never reports one and the row stays "awaiting network",
+    // so the gate below reads the version the web shell pins.
     test('a mempool sighting upgrades the pending row from "awaiting network" to "pending"', async ({ page }) => {
         test.fixme(!SDK_HAS_UNCONFIRMED, `the web shell pins xchain-sdk@${PINNED_SDK}, which has `
             + 'no getUnconfirmed, so the network half of the History merge is a silent no-op and '
             + 'the row can never leave "awaiting network". Enables itself on the repin to 0.11.1 '
-            + 'or later (spec frontier rows 26/27).');
+            + 'or later.');
 
         let own;
         let sendTxid;
@@ -490,6 +446,7 @@ test.describe(`Pending transaction lifecycle on ${REGTEST_CHAIN_LABEL} regtest`,
             await mintXchain(page, MINT_AMOUNT);
             await waitForTokenBalance(own, TICK, MINT_AMOUNT);
             await reloadToHome(page);
+            await pricedForHold();
             await minerRpc('pause_mining', {});
         });
 
@@ -506,17 +463,32 @@ test.describe(`Pending transaction lifecycle on ${REGTEST_CHAIN_LABEL} regtest`,
 
         await test.step('the sighting the venue published reaches the row', async () => {
             // The venue's half first, so a failure here can never be read as
-            // the wallet's. This half PASSES today.
+            // the wallet's.
             await waitForMempoolRow(sendTxid);
 
-            // The wallet's half. This is the assertion that is red, and the
-            // one the SDK repin fixes.
+            // The wallet's half.
             await expect(pendingRowFor(page, sendTxid).locator('[data-pending-state]'),
                 'the explorer\'s own mempool carries this transaction, but the wallet row never '
                 + 'left "awaiting network". The sighting is not reaching History. Check whether the '
                 + 'INSTALLED @dankest-llc/xchain-sdk actually has getUnconfirmed before looking at '
                 + 'the wallet: addressMempool returns [] without it, silently')
                 .toHaveAttribute('data-pending-state', 'seen', { timeout: 120_000 });
+        });
+
+        await test.step('the row, the detail and the Cancel warning still name what was sent', async () => {
+            const { pane } = await expectPendingTransfer(page, sendTxid, {
+                direction: 'out', amount: SEND_AMOUNT, tick: TICK, destination: REGTEST_DESTINATION,
+            });
+            if (!defaultRegistry().get(REGTEST_CHAIN_ID).feeStrategy.rbfSupported) return;
+
+            await pane.getByRole('button', { name: /^Cancel transaction/ }).click();
+            const dialog = page.getByRole('dialog', { name: 'Cancel this transaction?' });
+            const to = `${REGTEST_DESTINATION.slice(0, 6)}…${REGTEST_DESTINATION.slice(-6)}`;
+            await expect(dialog, 'the Cancel warning does not name what the cancel would drop')
+                .toContainText(`Cancel drops this XChain send of ${SEND_AMOUNT} ${TICK} to ${to}.`);
+            // Only read: the send itself must stay as it is.
+            await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+            await expect(dialog).toHaveCount(0);
         });
     });
 });

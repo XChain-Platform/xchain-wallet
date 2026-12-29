@@ -32,6 +32,7 @@
 import {
     enablesRelativeLock, isDeviceTxVersion, isValidSequence,
 } from '../../core/src/signers/verifySignedTx.js';
+import { accountPrefix } from '../../core/src/signers/changeOutputs.js';
 
 // The sighash every signer here signs under. A `signingPaths` entry may carry
 // a `sighashType` override (Signer.js SigningPathEntry, bridge-spec
@@ -351,6 +352,7 @@ function isSegwitScriptType(scriptType) {
  * @param {import('../../core/src/signers/types.js').DecomposedPsbt} opts.decomposed
  * @param {string} opts.chainId
  * @param {Array<{inputIndex: number, path: string, sighashType?: number}>} opts.signingPaths
+ * @param {Array<{outputIndex: number, address: string, path: string}>} [opts.changeOutputs]
  * @param {number} [opts.lockTime]
  * @returns {{
  *   inputs: Array<{ prevTxHex: string, vout: number, redeemScriptHex: (string|null), sequence: number }>,
@@ -360,9 +362,12 @@ function isSegwitScriptType(scriptType) {
  *   segwit: boolean,
  *   additionals: string[],
  *   currency: string,
+ *   changePath?: string,
  * }}
  */
-export function toLedgerCreatePayment({ decomposed, chainId, signingPaths, lockTime }) {
+export function toLedgerCreatePayment({
+    decomposed, chainId, signingPaths, changeOutputs, lockTime,
+}) {
     if (!decomposed || !Array.isArray(decomposed.inputs)) {
         throw new Error('toLedgerCreatePayment: decomposed PSBT is required');
     }
@@ -494,6 +499,34 @@ export function toLedgerCreatePayment({ decomposed, chainId, signingPaths, lockT
 
     const associatedKeysets = inputs.map((_, idx) => pathByIndex.get(idx).path);
 
+    let changePath;
+    if (changeOutputs !== undefined) {
+        if (!Array.isArray(changeOutputs)) {
+            throw new Error('toLedgerCreatePayment: changeOutputs must be an array');
+        }
+        const seen = new Set();
+        const inputAccount = accountPrefix(associatedKeysets[0]);
+        for (const entry of changeOutputs) {
+            if (!Number.isInteger(entry?.outputIndex)
+                || entry.outputIndex < 0
+                || entry.outputIndex >= decomposed.outputs.length) {
+                throw new Error('toLedgerCreatePayment: change output index is out of range');
+            }
+            if (seen.has(entry.outputIndex)) {
+                throw new Error(`toLedgerCreatePayment: duplicate change output index ${entry.outputIndex}`);
+            }
+            seen.add(entry.outputIndex);
+            const output = decomposed.outputs[entry.outputIndex];
+            if (!output?.address || output.address !== entry.address) {
+                throw new Error(`toLedgerCreatePayment: change output ${entry.outputIndex} address does not match`);
+            }
+            const parts = typeof entry.path === 'string' ? entry.path.split('/') : [];
+            const branch = parts.at(-2);
+            if (branch !== '1' || accountPrefix(entry.path) !== inputAccount) continue;
+            if (changePath === undefined) changePath = entry.path;
+        }
+    }
+
     const outputScriptHex = serializeOutputs(
         decomposed.outputs.map((o) => ({
             value: o.value,
@@ -509,6 +542,7 @@ export function toLedgerCreatePayment({ decomposed, chainId, signingPaths, lockT
         segwit,
         additionals,
         currency: chainIdToLedgerCurrency(chainId),
+        ...(changePath ? { changePath } : {}),
     };
 }
 

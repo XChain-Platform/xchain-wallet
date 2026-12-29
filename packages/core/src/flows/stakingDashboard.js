@@ -315,9 +315,10 @@ export function isPendingContractUnstake(row) {
  * @param {{ cooldown_end_block?: number | string | null }} args.unstake
  * @param {number | string | null | undefined} args.height  current chain height
  * @param {string | null | undefined} [args.coin]  for the maturity estimate
+ * @param {number | null} [args.blockSeconds]  the chain's measured pace, over the coin's target interval
  * @returns {CooldownStatus}
  */
-export function cooldownStatus({ unstake, height, coin } = {}) {
+export function cooldownStatus({ unstake, height, coin, blockSeconds } = {}) {
     const raw = unstake ? unstake.cooldown_end_block : null;
     const endBlock = raw == null || raw === '' ? NaN : Number(raw);
     const current = height == null || height === '' ? NaN : Number(height);
@@ -334,7 +335,7 @@ export function cooldownStatus({ unstake, height, coin } = {}) {
         state: 'releasing',
         blocksRemaining,
         endBlock,
-        maturityEstimate: estimateBlockDate({ coin, currentHeight: current, targetBlock: endBlock }),
+        maturityEstimate: estimateBlockDate({ coin, currentHeight: current, targetBlock: endBlock, blockSeconds }),
     };
 }
 
@@ -345,9 +346,10 @@ export function cooldownStatus({ unstake, height, coin } = {}) {
  * @param {{ activation_block?: number | string | null }} args.stake
  * @param {number | string | null | undefined} args.height
  * @param {string | null | undefined} [args.coin]
+ * @param {number | null} [args.blockSeconds]  the chain's measured pace, over the coin's target interval
  * @returns {{ state: 'unlocked'|'locked'|'unknown', blocksRemaining: number|null, endBlock: number|null, maturityEstimate: Date|null }}
  */
-export function stakingLockStatus({ stake, height, coin } = {}) {
+export function stakingLockStatus({ stake, height, coin, blockSeconds } = {}) {
     const endBlock = stakingActivationBlock(stake);
     const current = height == null || height === '' ? NaN : Number(height);
     if (endBlock === null || !Number.isFinite(current)) {
@@ -361,7 +363,7 @@ export function stakingLockStatus({ stake, height, coin } = {}) {
         state: 'locked',
         blocksRemaining,
         endBlock,
-        maturityEstimate: estimateBlockDate({ coin, currentHeight: current, targetBlock: endBlock }),
+        maturityEstimate: estimateBlockDate({ coin, currentHeight: current, targetBlock: endBlock, blockSeconds }),
     };
 }
 

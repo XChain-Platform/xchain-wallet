@@ -24,6 +24,22 @@ import {
 } from '../../packages/core/src/i18n/index.js';
 import contacts from '../../packages/core/src/i18n/locales/en/contacts.js';
 import { en } from '../../packages/core/src/i18n/locales/en/index.js';
+import arSend from '../../packages/core/src/i18n/locales/ar/send.js';
+import enSend from '../../packages/core/src/i18n/locales/en/send.js';
+import esSend from '../../packages/core/src/i18n/locales/es/send.js';
+import jaSend from '../../packages/core/src/i18n/locales/ja/send.js';
+import koSend from '../../packages/core/src/i18n/locales/ko/send.js';
+import ptBrSend from '../../packages/core/src/i18n/locales/pt-BR/send.js';
+import ruSend from '../../packages/core/src/i18n/locales/ru/send.js';
+import zhCnSend from '../../packages/core/src/i18n/locales/zh-CN/send.js';
+import arPreflightCopy from '../../packages/core/src/i18n/locales/ar/preflightCopy.js';
+import enPreflightCopy from '../../packages/core/src/i18n/locales/en/preflightCopy.js';
+import esPreflightCopy from '../../packages/core/src/i18n/locales/es/preflightCopy.js';
+import jaPreflightCopy from '../../packages/core/src/i18n/locales/ja/preflightCopy.js';
+import koPreflightCopy from '../../packages/core/src/i18n/locales/ko/preflightCopy.js';
+import ptBrPreflightCopy from '../../packages/core/src/i18n/locales/pt-BR/preflightCopy.js';
+import ruPreflightCopy from '../../packages/core/src/i18n/locales/ru/preflightCopy.js';
+import zhCnPreflightCopy from '../../packages/core/src/i18n/locales/zh-CN/preflightCopy.js';
 
 const traverse = _traverse.default || _traverse;
 const TEST_LOCALE = 'unit-partial';
@@ -423,6 +439,63 @@ describe('formatOrList', () => {
 });
 
 describe('translations', () => {
+    it.each([
+        ['ar', arSend],
+        ['en', enSend],
+        ['es', esSend],
+        ['ja', jaSend],
+        ['ko', koSend],
+        ['pt-BR', ptBrSend],
+        ['ru', ruSend],
+        ['zh-CN', zhCnSend],
+    ])('formats the changed-dispenser remainder in %s', (locale, messages) => {
+        const formatter = new IntlMessageFormat(messages['send.dispenser.changedMore'], locale);
+        const one = formatter.format({ count: 1 });
+        const two = formatter.format({ count: 2 });
+
+        expect(one).not.toContain('{');
+        expect(two).not.toContain('{');
+        expect(one).not.toBe(two);
+    });
+
+    it.each([
+        ['ar', arPreflightCopy, /رسوم البروتوكول/u],
+        ['en', enPreflightCopy, /protocol fee/u],
+        ['es', esPreflightCopy, /comisión de protocolo/u],
+        ['ja', jaPreflightCopy, /プロトコル手数料/u],
+        ['ko', koPreflightCopy, /프로토콜 수수료/u],
+        ['pt-BR', ptBrPreflightCopy, /taxa de protocolo/u],
+        ['ru', ruPreflightCopy, /комисси\S* протокола/u],
+        ['zh-CN', zhCnPreflightCopy, /协议费/u],
+    ])('has localized copy for every added pre-flight finding in %s', (locale, messages, protocolFee) => {
+        const keys = [
+            'preflightCopy.notice.nativeFeeOwed',
+            'preflightCopy.notice.coinPaymentsOwed',
+            'preflightCopy.warning.attestationBitcoinOnly',
+            'preflightCopy.warning.attestationUnanswered',
+            'preflightCopy.attestationBitcoinOnly.headline',
+            'preflightCopy.attestationBitcoinOnly.body',
+            'preflightCopy.executeNativeGasUnsafe.headline',
+            'preflightCopy.executeNativeGasUnsafe.body',
+            'preflightCopy.unverified.attestationBitcoinOnly',
+            'preflightCopy.unverified.attestationUnanswered',
+            'preflightCopy.unverified.executeNativeGasUnsafe',
+            'preflightCopy.bridgeOutNotOpen.mainnet',
+            'preflightCopy.bridgeOutNotOpen.network',
+        ];
+        for (const key of keys) {
+            expect(messages[key], key).toBeTruthy();
+            if (locale !== 'en') expect(messages[key], key).not.toBe(enPreflightCopy[key]);
+        }
+        for (const key of [
+            'preflightCopy.notice.nativeFeeOwed',
+            'preflightCopy.warning.attestationUnanswered',
+            'preflightCopy.attestationBitcoinOnly.body',
+            'preflightCopy.executeNativeGasUnsafe.body',
+            'preflightCopy.unverified.executeNativeGasUnsafe',
+        ]) expect(messages[key], key).toMatch(protocolFee);
+    });
+
     it('keeps English copy platform-neutral and typographically consistent', () => {
         const values = Object.values(en);
 
@@ -446,6 +519,12 @@ describe('translations', () => {
         const rowDescriptions = Object.entries(en).filter(([key]) => /Desc$/.test(key));
         expect(rowDescriptions.filter(([, value]) => /[.!?…]$/.test(value) || /[.!?]\s/.test(value))).toEqual([]);
         expect(en['send.destination.placeholder']).toBe('Enter an address or name…');
+        expect(en['send.dispenser.empty'])
+            .toBe('This dispenser is empty, so this payment would buy nothing.');
+        expect(en['send.dispenser.closed'])
+            .toBe('The dispenser at this address is closed, so this payment would buy nothing.');
+        expect(en['send.dispenser.reviewChanged'])
+            .toBe('Dispenser information changed. Review the updated notice, then approve again.');
     });
 
     it('keeps localized A-to-M route copy plain and consistent', () => {
@@ -700,7 +779,7 @@ describe('translations', () => {
             // The address detail's Multisig row and the wallet menu row.
             ['addressList.detail.multisig', 'walletMenu.row.multisig'],
             // Network names the address detail row, side-menu group, Send field and Settings row.
-            ['addressList.detail.network', 'components.leftNav.groupNetwork', 'send.fields.chain', 'settings.network.label'],
+            ['addressList.detail.network', 'components.leftNav.groupNetwork', 'screen.LargeMultiSend.network', 'send.fields.chain', 'settings.network.label'],
             // The protocol fee row on the address detail and on Execute contract.
             ['addressList.detail.protocolFee', 'execute.protocolFee'],
             // The Receive action on the address detail, Home and the token page, its menu row and its intent title.
@@ -844,6 +923,14 @@ describe('translations', () => {
             ['coSigner.detail.withdraw', 'screen.actionDisplayLabel.WITHDRAW'],
             // Startup-path copy kept out of a route namespace for the initial bundle budget.
             ['coSigner.look.title', 'screen.useDocumentTitle.listLook'],
+            // A co-signer wait and another duration: only the wait carries every plural form its languages need.
+            ['coSigner.pause.days', 'screen.CreateBetFeedForm.dayCount'],
+            // A co-signer wait and another duration: only the wait carries every plural form its languages need.
+            ['coSigner.pause.hours', 'locked.countdown.hours'],
+            // A co-signer wait and another duration: only the wait carries every plural form its languages need.
+            ['coSigner.pause.minutes', 'locked.countdown.minutes'],
+            // A co-signer wait and another duration: only the wait carries every plural form its languages need.
+            ['coSigner.pause.pair', 'locked.countdown.pair'],
             // A token count on an agent account and the Project Tokens section's closed summary.
             ['coSigner.tokenCount', 'projectRoster.tokenCount'],
             // Startup-path copy kept out of a route namespace for the initial bundle budget.
@@ -1155,6 +1242,8 @@ describe('translations', () => {
             ['screen.LanguageRegionSection.southAfricanRand', 'screen.fiatCurrencies.zarName'],
             ['screen.LanguageRegionSection.swissFranc', 'screen.fiatCurrencies.chfName'],
             ['screen.LanguageRegionSection.usDollar', 'screen.fiatCurrencies.usdName'],
+            // The Large Send page title and list name share the wallet menu's people noun.
+            ['screen.LargeMultiSend.peopleList', 'screen.LargeMultiSend.peopleTitle', 'walletMenu.group.people'],
             // Shared action sizing and poll detail use the same token noun.
             ['screen.listActionSize.token', 'screen.pollDetail.token'],
             // Route headings and document titles share their screen names.

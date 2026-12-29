@@ -11,7 +11,6 @@ import {
     openFromSection,
     test,
 } from '../../fixtures/wallet.js';
-import { startAfterMainnetLaunch } from '../../fixtures/clock/afterMainnetLaunch.js';
 
 const LIST_INDEX = '700001';
 const LIST_NAME = 'Road trip';
@@ -235,7 +234,6 @@ for (const viewport of VIEWPORTS) {
         test.slow();
         await installListFixtures(page);
         await page.setViewportSize(viewport);
-        await startAfterMainnetLaunch(page);
         await createWallet(page);
         await gotoSection(page, 'Lists');
 

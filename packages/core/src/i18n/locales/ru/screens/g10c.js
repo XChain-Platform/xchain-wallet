@@ -79,6 +79,7 @@ const messages = {
     "screen.OrderActionPanel.allowListHelp": "Исполнить ордер могут только адреса из этого списка. Выберите принадлежащий вам список; если оставить поле без изменений, сохранится текущий список.",
     "screen.OrderActionPanel.blockListHelp": "Адреса из этого списка не могут исполнить ордер. Выберите принадлежащий вам список; если оставить поле без изменений, сохранится текущий список.",
     "screen.OrderActionPanel.cancelResultCopy": "После подтверждения отмены ордер закроется, а все средства из эскроу вернутся вам.",
+    "screen.OrderActionPanel.cancelWaits": "Отменить можно будет, когда завершатся открытые платежи.",
     "screen.OrderActionPanel.editResultCopy": "Изменение ордера вступит в силу после подтверждения.",
     "screen.OrderActionPanel.orderCancel": "отмена ордера",
     "screen.OrderActionPanel.orderEdit": "изменение ордера",

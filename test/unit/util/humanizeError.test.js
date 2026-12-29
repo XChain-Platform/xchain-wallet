@@ -97,6 +97,29 @@ describe('humanizeError', () => {
         expect(out.details).to.equal('Request failed with status code 500');
     });
 
+    it.each([
+        'The message port closed before a response was received.',
+        'See https://example.invalid/api/status for details',
+        'failure at something.js:12:3',
+        'failed: {"code":1}',
+    ])('keeps runtime and wire text in details only: %s', (raw) => {
+        const out = humanizeError(new Error(raw), 'refresh balances');
+        expect(out.message).to.equal("Couldn't refresh balances. Something went wrong. Try again.");
+        expect(out.details).to.equal(raw);
+    });
+
+    it('uses the error name and also filters a plain messaging string', () => {
+        const runtime = humanizeError(new TypeError('boom'), 'load balances');
+        expect(runtime.message).to.equal("Couldn't load balances. Something went wrong. Try again.");
+        expect(runtime.details).to.equal('boom');
+        const raw = 'The message port closed before a response was received.';
+        expect(humanizeError(raw, 'refresh balances').details).to.equal(raw);
+    });
+
+    it('keeps the no-detail sentence for an Error with an empty message', () => {
+        expect(humanizeError(new Error(''), 'stake').message).to.equal("Couldn't stake.");
+    });
+
     it.each(['E_CONN_RESET', 'INSUFFICIENT_FUNDS', 'SDKEncoderError'])
         ('keeps internal identifiers in diagnostic details only: %s', (raw) => {
             const out = humanizeError(new Error(raw), 'send');

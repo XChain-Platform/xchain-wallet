@@ -24,6 +24,7 @@ function makeHost(sdk) {
         vault: {
             settings: { get: async () => ({ activeNetwork: CHAIN.networkKind }) },
             wallets: { list: async () => [{ id: 'w1', name: 'Main' }] },
+            addresses: { get: async () => null, list: async () => [] },
         },
         chainRegistry: { get: () => CHAIN, list: () => [CHAIN] },
         sdkRegistry: { get: () => sdk, for: () => sdk },

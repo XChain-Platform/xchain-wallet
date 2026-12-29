@@ -34,12 +34,10 @@
 // and reached the feed.
 //
 // WHAT THIS CHECKS, AND WHAT IT DELIBERATELY DOES NOT. It launches the
-// packaged app, waits a few seconds, and asks two questions: is the
-// process still alive, and did it print anything crash-shaped. That is
-// all. It is not a functional test, it does not click anything, and it
-// cannot tell a working wallet from a blank window. It is the cheapest
-// question nobody was asking, and it is the exact question v0.338.0
-// would have failed.
+// packaged app and requires its own page to load and draw text, the
+// process to stay up after that, and no crash-shaped output. Staying alive
+// is not enough: an app that throws at start sits behind an error dialog
+// with no window. It is not a functional test and it does not click.
 //
 // WHERE IT RUNS. From `sign.sh`, immediately after verify-signatures.mjs
 // and BEFORE `xr_write_manifest`, for the same reason the signature gate
@@ -169,6 +167,7 @@ export const FATAL_PATTERNS = [
     { rx: /Fatal process out of memory/i, what: 'V8 could not reserve memory (the v0.338.0 allow-jit defect)' },
     { rx: /----- Native stack trace -----/, what: 'V8 printed a native crash dump' },
     { rx: /FATAL ERROR:/, what: 'a V8 or Node fatal error' },
+    { rx: /Cannot find (module|package) [^\n]*/, what: 'the package lacks a module the app needs' },
     { rx: /A JavaScript error occurred in the main process/, what: 'the Electron main process threw before it could run' },
     { rx: /(Trace\/BPT trap|Abort trap|Segmentation fault|Bus error)/, what: 'the process trapped' },
     { rx: /EXC_(BAD_ACCESS|CRASH|GUARD|BAD_INSTRUCTION)/, what: 'a Mach exception' },
@@ -239,7 +238,7 @@ export function findHostLimitation(output) {
  * @returns {{state: 'ok'|'failed'|'recorded', reason: string}}
  */
 export function evaluate(observation, { expect = [] } = {}) {
-    const { exited, exitCode, signal, output = '', waitedMs = 0 } = observation;
+    const { exited, exitCode, signal, output = '', waitedMs = 0, windowLoaded } = observation;
     const secs = (waitedMs / 1000).toFixed(1);
 
     // Crash output first, before anything can excuse it, and before the
@@ -272,6 +271,11 @@ export function evaluate(observation, { expect = [] } = {}) {
         };
     }
 
+    // Alive with no window is the error-dialog case, so it is never a pass.
+    if (windowLoaded === false) {
+        return { state: 'failed', reason: `NO WINDOW: still running after ${secs}s but no app window loaded` };
+    }
+
     // Alive. An expected pattern is the caller's extra requirement on top
     // of that, never a substitute for it.
     const missing = expect.filter((rx) => !rx.test(output));
@@ -282,7 +286,8 @@ export function evaluate(observation, { expect = [] } = {}) {
         };
     }
     const also = expect.length ? `, printed ${expect.length} expected pattern(s)` : '';
-    return { state: 'ok', reason: `launched and still running after ${secs}s${also}` };
+    const how = windowLoaded ? 'window loaded' : 'launched';
+    return { state: 'ok', reason: `${how} and still running after ${secs}s${also}` };
 }
 
 /** Sleep that can be cancelled by clearing the returned timer. */
@@ -291,6 +296,52 @@ function delay(ms) {
     const p = new Promise((resolve) => { t = setTimeout(resolve, ms); });
     p.cancel = () => clearTimeout(t);
     return p;
+}
+
+/** Ask the app's debugging port whether its own page has loaded and drawn text. */
+async function pageHasText(output) {
+    const port = output.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//)?.[1];
+    if (!port) return false;
+    const targets = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(2000) }).then((r) => r.json());
+    const page = targets.find((t) => t.type === 'page' && /^(file|app):.*\/index\.html([?#]|$)/.test(t.url));
+    if (!page) return false;
+    const ws = new WebSocket(page.webSocketDebuggerUrl);
+    try {
+        return await new Promise((resolve, reject) => {
+            setTimeout(() => reject(new Error('the page did not answer')), 3000).unref();
+            ws.onerror = () => reject(new Error('the debugging socket failed'));
+            ws.onmessage = (m) => resolve(JSON.parse(m.data).result?.result?.value === true);
+            ws.onopen = () => ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: {
+                expression: 'document.readyState === "complete" && document.body.innerText.trim().length > 0', returnByValue: true,
+            } }));
+        });
+    } finally {
+        ws.close();
+    }
+}
+
+/**
+ * Resolve true once the page has loaded and is still there 5s later.
+ *
+ * The checks and waits are injectable so the window decision can be driven
+ * without launching an application. Production callers use the debugging
+ * port reader and real timers.
+ */
+export async function watchForWindow(readOutput, stopped, {
+    hasText = pageHasText,
+    wait = delay,
+    settleMs = 5000,
+    pollMs = 500,
+} = {}) {
+    const check = () => Promise.resolve().then(() => hasText(readOutput())).catch(() => false);
+    while (!stopped() && !findFatal(readOutput())) {
+        if (await check()) {
+            await wait(settleMs);
+            if (await check()) return true;
+        }
+        await wait(pollMs);
+    }
+    return false;
 }
 
 async function stopProcessGroup(child, closed, streamsClosed) {
@@ -319,7 +370,7 @@ async function stopProcessGroup(child, closed, streamsClosed) {
  * @returns {Promise<{exited: boolean, exitCode: number|null, signal: string|null,
  *                    output: string, waitedMs: number, spawnError: string|null}>}
  */
-export async function launchAndWatch(cmd, args, { timeoutMs = 8000, env = process.env, cwd } = {}) {
+export async function launchAndWatch(cmd, args, { timeoutMs = 8000, env = process.env, cwd, requireWindow = false } = {}) {
     const started = Date.now();
     let output = '';
     let exited = false;
@@ -328,7 +379,9 @@ export async function launchAndWatch(cmd, args, { timeoutMs = 8000, env = proces
     let spawnError = null;
     let streamsClosed = false;
 
-    const child = spawn(cmd, args, { detached: true, stdio: ['ignore', 'pipe', 'pipe'], env, cwd });
+    const child = spawn(cmd, args, {
+        detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...env, ELECTRON_ENABLE_LOGGING: '1' }, cwd,
+    });
     const capture = (chunk) => {
         output += chunk.toString('utf8');
         // A crashing Electron can emit a long native stack; keep the tail,
@@ -360,9 +413,13 @@ export async function launchAndWatch(cmd, args, { timeoutMs = 8000, env = proces
     // verdict. What is answered here is the question at the deadline.
     const window = delay(timeoutMs);
     let observed;
+    let windowLoaded = requireWindow ? false : undefined;
+    const ready = requireWindow
+        ? watchForWindow(() => output, () => exited || observed).then((loaded) => { windowLoaded = loaded; })
+        : gone;
     try {
-        await Promise.race([gone, window]);
-        observed = { exited, exitCode, signal, waitedMs: Date.now() - started };
+        await Promise.race([gone, window, ready]);
+        observed = { exited, exitCode, signal, waitedMs: Date.now() - started, windowLoaded };
     } finally {
         window.cancel();
         if (!exited || !streamsClosed) {
@@ -470,6 +527,144 @@ export function appImageShape(path) {
     }
 }
 
+// --- what an AppImage needs before it can start -------------------------
+//
+// The front of an AppImage is an ELF executable, the runtime, that mounts or
+// extracts the app behind it. The system loader resolves that executable's
+// libraries first, so one missing library stops the AppImage before any of
+// our code runs. The list is in the file's dynamic section and can be read on
+// any host, including one that cannot run the file.
+//
+// A runtime can also open a library itself once it runs, and stop when that
+// fails: the older ones do it with libfuse.so.2. The loader's list does not
+// show those, but the name has to be in the program for it to ask for it, so
+// the program's own strings are read too. A name put together at run time
+// would still be missed.
+
+/**
+ * Libraries on every glibc desktop: glibc's own, its loader, and zlib under
+ * its runtime name. The unversioned `libz.so` is absent on purpose, since only
+ * the zlib development package installs it.
+ */
+export const CLEAN_DESKTOP_LIBRARIES = new Set([
+    'libc.so.6', 'libdl.so.2', 'libm.so.6', 'libpthread.so.0', 'librt.so.1',
+    'ld-linux-aarch64.so.1', 'ld-linux-x86-64.so.2', 'libz.so.1',
+]);
+
+/** The older runtimes try these only to show an error message, and go on without them. */
+const OPTIONAL_LIBRARY = /^libnotify\.so\./;
+const LIBRARY_NAME = /^(?:\/(?:[^/]+\/)*)?(lib[\w.+-]*\.so(?:\.\d+)*)$/;
+
+const PT_LOAD = 1;
+const PT_DYNAMIC = 2;
+const DT_NULL = 0;
+const DT_NEEDED = 1;
+const DT_STRTAB = 5;
+const DT_STRSZ = 10;
+
+function readExactly(fd, position, length, what) {
+    const buf = Buffer.alloc(length);
+    if (readSync(fd, buf, 0, length, position) !== length) {
+        throw new Error(`the file ends inside its ${what}`);
+    }
+    return buf;
+}
+
+/** The program headers of a 64-bit little-endian ELF file. Throws when it is not one. */
+function readSegments(fd) {
+    const header = readExactly(fd, 0, 64, 'ELF header');
+    if (header.readUInt32BE(0) !== 0x7f454c46) throw new Error('not an ELF file');
+    if (header[4] !== 2 || header[5] !== 1) throw new Error('not a 64-bit little-endian ELF file');
+
+    const entrySize = header.readUInt16LE(0x36);
+    const count = header.readUInt16LE(0x38);
+    if (count > 0 && entrySize < 56) throw new Error('malformed program header table');
+    const table = readExactly(fd, Number(header.readBigUInt64LE(0x20)), entrySize * count, 'program headers');
+    return Array.from({ length: count }, (_, i) => {
+        const at = i * entrySize;
+        return {
+            type: table.readUInt32LE(at),
+            offset: Number(table.readBigUInt64LE(at + 8)),
+            address: Number(table.readBigUInt64LE(at + 16)),
+            size: Number(table.readBigUInt64LE(at + 32)),
+        };
+    });
+}
+
+/**
+ * The sonames in a 64-bit little-endian ELF file's DT_NEEDED entries, in file
+ * order. Empty for a statically linked file. Throws when it cannot be read.
+ *
+ * @param {string} path
+ * @returns {string[]}
+ */
+export function neededLibraries(path) {
+    const fd = openSync(path, 'r');
+    try {
+        const segments = readSegments(fd);
+        const dynamic = segments.find((s) => s.type === PT_DYNAMIC);
+        if (!dynamic) return [];
+        const entries = readExactly(fd, dynamic.offset, dynamic.size, 'dynamic section');
+        const names = [];
+        let stringsAddress = null;
+        let stringsSize = 0;
+        for (let at = 0; at + 16 <= entries.length; at += 16) {
+            const tag = Number(entries.readBigUInt64LE(at));
+            const value = Number(entries.readBigUInt64LE(at + 8));
+            if (tag === DT_NULL) break;
+            if (tag === DT_NEEDED) names.push(value);
+            if (tag === DT_STRTAB) stringsAddress = value;
+            if (tag === DT_STRSZ) stringsSize = value;
+        }
+        if (names.length === 0) return [];
+
+        const home = segments.find((s) => s.type === PT_LOAD
+            && stringsAddress >= s.address && stringsAddress < s.address + s.size);
+        if (stringsAddress === null || !home) throw new Error('its library names are not in any loaded segment');
+        const strings = readExactly(fd, home.offset + stringsAddress - home.address, stringsSize, 'string table');
+        return names.map((start) => {
+            const end = strings.indexOf(0, start);
+            if (end === -1) throw new Error('a library name runs past the string table');
+            return strings.toString('utf8', start, end);
+        });
+    } finally {
+        closeSync(fd);
+    }
+}
+
+/**
+ * The library names an ELF file holds as whole strings, which is how a program
+ * names one it opens itself. Only the loaded segments are read, so the app
+ * packed behind an AppImage's runtime is not searched.
+ *
+ * @param {string} path
+ * @returns {string[]} without repeats, in file order
+ */
+export function namedLibraries(path) {
+    const fd = openSync(path, 'r');
+    try {
+        const names = readSegments(fd).filter((s) => s.type === PT_LOAD)
+            .flatMap((s) => readExactly(fd, s.offset, s.size, 'loaded segments').toString('latin1').split('\0'))
+            .map((text) => text.match(LIBRARY_NAME)?.[1])
+            .filter(Boolean);
+        return [...new Set(names)];
+    } finally {
+        closeSync(fd);
+    }
+}
+
+/**
+ * The libraries an AppImage's runtime needs that a clean desktop lacks, both
+ * those the loader resolves and those the runtime opens itself.
+ *
+ * @param {string} path
+ * @returns {string[]} empty when the runtime can start
+ */
+export function missingOnCleanDesktop(path) {
+    return [...new Set([...neededLibraries(path), ...namedLibraries(path)])]
+        .filter((name) => !CLEAN_DESKTOP_LIBRARIES.has(name) && !OPTIONAL_LIBRARY.test(name));
+}
+
 /** Is a command on PATH? */
 function haveCommand(cmd) {
     return spawnSync('command', ['-v', cmd], { shell: true, encoding: 'utf8' }).status === 0;
@@ -517,6 +712,21 @@ export function hostSessionCapability({ platform = process.platform, env = proce
 /** The x64-on-arm64 case: is Rosetta 2 installed to translate it? */
 function haveRosetta() {
     return spawnSync('arch', ['-x86_64', '/usr/bin/true'], { encoding: 'utf8' }).status === 0;
+}
+
+/**
+ * Minimum observation window for an x64 app translated on an arm64 Mac.
+ *
+ * Three healthy translated launches missed the native 45s deadline, while a
+ * 110s observation saw the loaded window at 83.8s. Native launches keep the
+ * caller's requested deadline; a larger caller deadline is never shortened.
+ */
+export const TRANSLATED_MAC_MIN_TIMEOUT_MS = 120000;
+
+export function macWindowTimeoutMs({ built, hostArch, requestedMs }) {
+    return built === 'x64' && hostArch === 'arm64'
+        ? Math.max(requestedMs, TRANSLATED_MAC_MIN_TIMEOUT_MS)
+        : requestedMs;
 }
 
 /**
@@ -602,7 +812,8 @@ async function probeMacZip(path, ctx) {
             };
         }
     }
-    const obs = await launchAndWatch(cmd, [...args, ...ctx.appArgs], { timeoutMs: ctx.timeoutMs });
+    const timeoutMs = macWindowTimeoutMs({ built, hostArch, requestedMs: ctx.timeoutMs });
+    const obs = await launchAndWatch(cmd, [...args, ...ctx.appArgs], { timeoutMs, requireWindow: ctx.requireWindow });
     if (obs.spawnError) return { state: 'failed', reason: `could not execute the bundle: ${obs.spawnError}` };
     const res = evaluate(obs, { expect: ctx.expect });
     // A TRANSLATED PASS IS WEAKER EVIDENCE THAN A NATIVE ONE, and this is
@@ -676,7 +887,7 @@ async function probeAppImage(path, ctx) {
         cmd = 'xvfb-run';
         args = ['-a', copy, ...appArgs];
     }
-    const obs = await launchAndWatch(cmd, args, { timeoutMs: ctx.timeoutMs, env });
+    const obs = await launchAndWatch(cmd, args, { timeoutMs: ctx.timeoutMs, env, requireWindow: ctx.requireWindow });
     if (obs.spawnError) return { state: 'failed', reason: `could not execute the AppImage: ${obs.spawnError}` };
     return evaluate(obs, { expect: ctx.expect });
 }
@@ -694,11 +905,32 @@ export async function probeArtifact(path, {
     timeoutMs = 8000,
     expect = [],
     session,
+    requireWindow = false,
 } = {}) {
     const file = basename(path);
     const cls = classifyArtifact(file);
     const spec = LAUNCH_CLASSES[cls];
     if (!spec.host) return { file, class: cls, state: 'recorded', reason: `NOT PROBED: ${spec.what}` };
+    // Read, not run, so it covers the AppImage this host cannot launch: a
+    // wrong OS or CPU below is a skip, and a runtime that cannot start on a
+    // clean desktop must not hide behind one.
+    if (cls === 'linux-appimage' && appImageShape(path) === 'appimage') {
+        let missing;
+        try {
+            missing = missingOnCleanDesktop(path);
+        } catch (err) {
+            return { file, class: cls, state: 'failed', reason: `RUNTIME UNREADABLE: ${String(err?.message || err)}` };
+        }
+        if (missing.length) {
+            return {
+                file,
+                class: cls,
+                state: 'failed',
+                reason: `RUNTIME NEEDS ${missing.join(', ')}, which a clean Linux desktop does not have,`
+                    + ' so the AppImage cannot start there',
+            };
+        }
+    }
     if (spec.host !== platform) {
         return {
             file,
@@ -731,11 +963,12 @@ export async function probeArtifact(path, {
         arch,
         timeoutMs,
         expect,
+        requireWindow,
         needsXvfb: Boolean(sess.note),
         // THE ISOLATION. Electron reads this before the app's own code runs,
         // so the wallet's vault, settings and single-instance lock all land
         // in a directory that is deleted below and never in the operator's.
-        appArgs: [`--user-data-dir=${userData}`],
+        appArgs: [`--user-data-dir=${userData}`, ...(requireWindow ? ['--remote-debugging-port=0'] : [])],
     };
     try {
         const res = cls === 'mac-app-zip' ? await probeMacZip(path, ctx) : await probeAppImage(path, ctx);
@@ -798,7 +1031,7 @@ export function summarise(results) {
  * banner covers wrong-platform skips, and the blocked-facility refusal
  * covers a host that could not run what it should have (no Aqua session).
  */
-export async function run(dir, { releaseSet = 'release', timeoutMs = 8000, expect = [], requireProbed = 0 } = {}) {
+export async function run(dir, { releaseSet = 'release', timeoutMs = 45000, expect = [], requireProbed = 0 } = {}) {
     let names;
     try {
         names = readdirSync(dir, { withFileTypes: true }).filter((d) => d.isFile()).map((d) => d.name);
@@ -807,11 +1040,12 @@ export async function run(dir, { releaseSet = 'release', timeoutMs = 8000, expec
         return 1;
     }
     process.stdout.write(`launch probe: ${names.length} file(s) in the ${releaseSet} set,`
-        + ` host ${process.platform}/${process.arch}, ${timeoutMs / 1000}s window\n`);
+        + ` host ${process.platform}/${process.arch}, ${timeoutMs / 1000}s native window`
+        + ` (${TRANSLATED_MAC_MIN_TIMEOUT_MS / 1000}s minimum for x64 on arm64)\n`);
 
     const results = [];
     for (const name of names.sort()) {
-        results.push(await probeArtifact(join(dir, name), { timeoutMs, expect }));
+        results.push(await probeArtifact(join(dir, name), { timeoutMs, expect, requireWindow: true }));
     }
 
     // Everything that is not a plain pass is printed, failures and skips
@@ -890,8 +1124,8 @@ const invokedDirectly = isInvokedDirectly(import.meta.url);
 const USAGE = `launch-probe.mjs - does the packaged app actually START? (row 144.)
 
 Every other release gate reads an artifact. This one runs it: it launches the
-packaged app for the CURRENT HOST platform in a throwaway profile, waits, and
-requires the process to still be alive with no crash output.
+packaged app for the CURRENT HOST platform in a throwaway profile and requires
+its window to load and stay up with no crash output.
 
 Usage:
   node tools/release/launch-probe.mjs <artifact-dir> [release-set] [options]
@@ -901,7 +1135,8 @@ Arguments:
   [release-set]         release (default) or staging; reported, not gated on
 
 Options:
-  --timeout <seconds>   how long the app must stay up (default 8)
+  --timeout <seconds>   how long to wait for a loaded window (default 45).
+                        An x64 app on an arm64 Mac gets at least 120 seconds.
   --expect-log <regex>  require this pattern in the app's combined output.
                         REPEATABLE, and NOT comma-split: a regex may contain
                         a comma. Nothing is required by default.
@@ -922,7 +1157,7 @@ standing banner saying so. "We did not look" must never read as "we looked
 and it was fine".
 
 Exit codes:
-  0  every artifact this host could launch stayed up
+  0  every artifact this host could launch loaded its window
   1  an artifact died, crashed, or lacked a required pattern; this host is
      missing a facility it needed; or --require-probed was not met
   2  the arguments are unusable
@@ -937,7 +1172,7 @@ if (invokedDirectly) {
     const argv = process.argv.slice(2);
     const positional = [];
     const expect = [];
-    let timeoutMs = 8000;
+    let timeoutMs = 45000;
     let requireProbed = 0;
     for (let i = 0; i < argv.length; i += 1) {
         const a = argv[i];

@@ -11,6 +11,7 @@
 // must put the reveal txid on the row even when the cleanup after it throws.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { faithfulRegistry } from '../../helpers/atomicBuild/faithfulBuild.js';
 
 const submitWithSignerMock = vi.fn();
 vi.mock('../../../packages/core/src/sdk/submitWithSigner.js', async () => {
@@ -168,13 +169,13 @@ describe('submitWithSigner reveal cleanup', () => {
         clearMock.mockImplementation(() => { throw new Error('storage gone'); });
         const events = [];
         const encoder = {
-            createTx: async () => ({
+            createTx: vi.fn(async () => ({
                 psbt: 'c0', encoding: 'TAPROOT', revealPsbt: 'r0',
                 envelope: {
                     commitTxid: 'commit-txid', commitVout: 0, commitValue: 1,
                     commitAddress: 'addr', tapleafHash: 'leaf',
                 },
-            }),
+            })),
             broadcastTx: async () => {},
         };
         const signer = {
@@ -183,11 +184,11 @@ describe('submitWithSigner reveal cleanup', () => {
                 : { txid: 'commit-txid', txHex: 'cc', signedPsbtHex: 'c1' }),
         };
         const result = await real.submitWithSigner({
-            sdkRegistry: { get: () => ({ encoder, actions: { createAction: () => ({ actionString: 'x', action: 'ISSUE' }) }, wallet: {} }) },
+            sdkRegistry: faithfulRegistry({ encoder, actions: { createAction: () => ({ actionString: 'x', action: 'ISSUE' }) }, wallet: {} }),
             chainRegistry: { get: () => ({}) },
             chainId: 'bitcoin-regtest',
             actionData: { action: 'ISSUE', params: {} },
-            encoderOpts: { pubkey: '02aa' },
+            encoderOpts: { pubkey: '02aa', sourceAddress: 'own-address', change: 'own-address' },
             signer,
             signingPaths: [{ inputIndex: 0, path: 'm/0' }],
             onProgress: (phase, data) => { events.push([phase, data]); },

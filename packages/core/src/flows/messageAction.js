@@ -362,7 +362,7 @@ export async function messageAction(opts) {
  *
  * @param {object} opts
  * @param {any} opts.chainRegistry
- * @param {string} opts.chainId
+ * @param {string} opts.chainId destination network used for the protocol COIN
  * @param {object} opts.from
  * @param {string} opts.destination
  * @param {0 | 1} [opts.version]
@@ -403,7 +403,8 @@ export function buildHandshakeActionData(opts) {
  * so it works from hardware signers too.
  *
  * @param {object} opts  same plumbing as messageAction (vault/walletId/
- *   password/signer/bip39Passphrase/chainRegistry/sdkRegistry/chainId/from/
+ *   password/signer/bip39Passphrase/chainRegistry/sdkRegistry/chainId/
+ *   broadcastChainId/from/
  *   fee/feePerKb/rbf/waitForTxid/trackPendingTx/onProgress), plus:
  * @param {string} opts.destination   counterparty address
  * @param {0 | 1} [opts.version]      0 = request (default), 1 = response
@@ -411,6 +412,7 @@ export function buildHandshakeActionData(opts) {
  */
 export async function handshakeAction(opts) {
     const { actionData, source, version } = buildHandshakeActionData(opts);
+    const broadcastChainId = opts.broadcastChainId || opts.chainId;
 
     const pendingTxMeta = opts.trackPendingTx === false ? undefined : {
         fromAddress: source.address,
@@ -428,7 +430,7 @@ export async function handshakeAction(opts) {
         bip39Passphrase: opts.bip39Passphrase,
         chainRegistry: opts.chainRegistry,
         sdkRegistry: opts.sdkRegistry,
-        chainId: opts.chainId,
+        chainId: broadcastChainId,
         actionData,
         encoderOpts: {
             pubkey: source.publicKey,

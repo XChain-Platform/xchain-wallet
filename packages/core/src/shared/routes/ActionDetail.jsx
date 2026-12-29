@@ -21,6 +21,7 @@ import { actionDisplayLabel } from '../utils/actionDisplayLabel.js';
 import { titleCase } from '../utils/titleCase.js';
 import { normalizeHistoryRow } from '../utils/historyRow.js';
 import { useActionProofVerification } from '../hooks/useProofVerification.js';
+import { useContractOutcome } from '../hooks/useContractOutcome.js';
 import { useSettings } from '../hooks/useSettings.js';
 import { useNetworkOffline } from '../hooks/useNetworkOffline.js';
 import { useHideReachabilityNotice } from '../components/hideReachabilityNotice.js';
@@ -113,15 +114,18 @@ export function ActionDetail({ entry: entryProp, walletId, chainTip, indexerWate
     const proofSettings = useSettings();
     const verifyEnabled = proofSettings.settings?.verifyProofs !== false
         && source.live;
-    const verifyItems = useMemo(() => {
-        if (!entry || isPending) return [];
-        if (entry.actionIndex == null || entry.actionIndex === '') return [];
-        return [{ key: 'detail', chainId: entry.chainId, actionIndex: entry.actionIndex }];
-    }, [entry, isPending]);
+    // Key the verdict by the action itself, so a panel reused across rows never shows another action's proof.
+    const verifyKey = !entry || isPending || entry.actionIndex == null || entry.actionIndex === ''
+        ? ''
+        : `${entry.chainId}:${entry.actionIndex}`;
+    const verifyItems = useMemo(() => (verifyKey
+        ? [{ key: verifyKey, chainId: entry.chainId, actionIndex: entry.actionIndex }]
+        : []), [verifyKey, entry?.chainId, entry?.actionIndex]);
     const verifyMap = useActionProofVerification({
         messaging, items: verifyItems, enabled: verifyEnabled && browserOnline,
     });
-    const verdict = verifyMap.detail || null;
+    const verdict = (verifyKey && verifyMap[verifyKey]) || null;
+    const contractOutcome = useContractOutcome({ entry, messaging, enabled: source.live && browserOnline });
 
     if (!entry) {
         return (
@@ -173,6 +177,7 @@ export function ActionDetail({ entry: entryProp, walletId, chainTip, indexerWate
             backLabel={t('actionDetail.back')}
             networkAvailable={browserOnline}
             verdict={verdict}
+            contractOutcome={contractOutcome}
             chainTip={chainTip ?? entry.detailContext?.chainTip}
             indexerWatermark={indexerWatermark ?? entry.detailContext?.indexerWatermark}
             onOpenDispenser={onOpenDispenser}

@@ -47,7 +47,7 @@ import {
     SIDEBAR_NAV_GROUPS,
 } from '../routeRegistry.js';
 import {
-    walletLockAction, walletMenuRow, walletMenuRowLabel, walletMenuRowVisible,
+    walletLockAction, walletMenuRow, walletMenuRowLabel, walletMenuRowVisible, walletMenuUnread,
 } from '../walletMenu.js';
 import { NavSurfaceContext } from './navSurface.js';
 import { BETTING_SIDEBAR_TITLE_KEYS } from '../bettingSurface.js';
@@ -159,10 +159,12 @@ export function isNavItemActive(itemId, currentView) {
  * @param {() => void} [props.onLock]
  * @param {() => void} [props.onOpenSettings]
  * @param {boolean} [props.hasVmAddress] gates the Contracts row (the registry carries DEPLOY in COMMON_ACTIONS, so LTC and DOGE qualify too)
- * @param {boolean} [props.hasBtcAddress] gates the Staking row
+ * @param {boolean} [props.hasStakeAddress] gates the Staking row
+ * @param {boolean} [props.hasBtcAddress] stands in for hasStakeAddress when that is not passed
  * @param {boolean} [props.hasGovernanceAddress] gates the Governance row
  * @param {boolean} [props.hasDexSurface] false only in a build that compiled the DEX surface out; the tab is then absent, not disabled
  * @param {boolean} [props.isSignerMode] §20 air-gapped signer mode; drops Send + Receive from the nav
+ * @param {number} [props.messagingUnread] unread conversations, shown as a count pill on the Messaging row
  */
 export function LeftNav({
     currentView,
@@ -170,10 +172,12 @@ export function LeftNav({
     onLock,
     onOpenSettings,
     hasVmAddress = false,
+    hasStakeAddress,
     hasBtcAddress = false,
     hasGovernanceAddress = false,
     hasDexSurface = true,
     isSignerMode = false,
+    messagingUnread = 0,
 }) {
     const activeItem = activeLeftNavItem(currentView);
     // Signer mode's own hint promises "Send / receive screens
@@ -191,6 +195,7 @@ export function LeftNav({
         isSignerMode,
         hasDexSurface,
         hasVmAddress,
+        hasStakeAddress,
         hasBtcAddress,
         hasGovernanceAddress,
     };
@@ -210,6 +215,7 @@ export function LeftNav({
     // hides and shows the menu, and dragging the edge snaps between icons and
     // names. The footer carries no menu-size rows.
     const sideMenu = useContext(SideMenuContext);
+    const onIconRail = sideMenu?.state === 'icons';
 
     const handleKeyDown = (event) => {
         const direction = {
@@ -250,6 +256,7 @@ export function LeftNav({
                         <ul className={styles.list} role="list" aria-label={group.label}>
                             {group.rows.map((item) => {
                                 const active = activeItem === item.id;
+                                const unread = item.id === 'messaging' ? walletMenuUnread(item.label, messagingUnread) : null;
                                 return (
                                     <li key={item.id}>
                                         <button
@@ -257,12 +264,21 @@ export function LeftNav({
                                             className={`${NAV_ROW_BUTTON} ${active ? styles.itemActive : ''}`}
                                             aria-current={active ? 'page' : undefined}
                                             title={item.label}
+                                            aria-label={unread?.label}
                                             onClick={() => onSelect(item.id)}
                                         >
                                             <span className={styles.icon} aria-hidden="true">
                                                 <item.Icon />
                                             </span>
                                             <span className={styles.label}>{item.label}</span>
+                                            {/* Show the unread pill; the icon rail moves it onto the icon's corner. */}
+                                            {unread ? (
+                                                <span
+                                                    className={`${styles.unreadPill} ${onIconRail ? styles.unreadPillRail : ''}`}
+                                                    aria-hidden="true"
+                                                    data-xc-unread-pill=""
+                                                >{unread.text}</span>
+                                            ) : null}
                                         </button>
                                     </li>
                                 );

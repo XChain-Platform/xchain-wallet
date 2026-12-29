@@ -16,13 +16,15 @@ import { describe, it, expect } from 'vitest';
 import {
     explorerCoinCode,
     formatNativeBaseUnits,
+    isNativeTick,
+    nativeTickKey,
     nativeDecimalsFor,
     smallBalanceBaseUnitsFor,
     tickerForCoin,
     tickerForDescriptor,
     transactionExplorerLinks,
 } from '../../../packages/core/src/registry/coinTicker.js';
-import { defaultRegistry } from '../../../packages/core/src/registry/index.js';
+import { BUNDLED_DESCRIPTORS, defaultRegistry } from '../../../packages/core/src/registry/index.js';
 
 describe('explorerCoinCode', () => {
     it('maps coin+network to the platform coin path segment', () => {
@@ -108,6 +110,23 @@ describe('chain UI metadata', () => {
             icon: 'E',
             url: 'https://example.com/transaction/ab%2Fcd',
         }]);
+    });
+
+    it('keeps a custom display ticker out of native asset identity', () => {
+        const descriptor = { coin: 'bitcoin', nativeTicker: 'tBTC' };
+        expect(nativeTickKey(descriptor)).toBe('BTC');
+        expect(isNativeTick('btc', descriptor)).toBe(true);
+        expect(isNativeTick('tBTC', descriptor)).toBe(false);
+        expect(nativeTickKey(null)).toBeNull();
+        expect(isNativeTick('BTC', null)).toBe(false);
+    });
+
+    it('gives every bundled network the same display label and native identity', () => {
+        expect(BUNDLED_DESCRIPTORS.length).toBeGreaterThan(0);
+        const drift = BUNDLED_DESCRIPTORS
+            .filter((descriptor) => nativeTickKey(descriptor) !== tickerForDescriptor(descriptor))
+            .map((descriptor) => descriptor.id);
+        expect(drift).toEqual([]);
     });
 
     it('preserves bundled external explorer coverage by network', () => {

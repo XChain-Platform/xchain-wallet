@@ -12,18 +12,27 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMessaging } from '../useMessaging.js';
 import { withAutoLockHold } from './autoLockGuard.js';
 import { startVisibleInterval } from '../utils/visibleInterval.js';
+import { checkActivityFirst } from '../alertCopy.js';
+import { jobProgressView } from '../../flows/largeMultiSend/jobProgressView.js';
+import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/screens/largeMultiSend.js';
 
 export function useLargeMultiSend(walletId, { intervalMs = 2000 } = {}) {
     const { messaging } = useMessaging();
     const [unfinished, setUnfinished] = useState([]);
     const [job, setJobState] = useState(null);
     const [busy, setBusy] = useState(false);
+    const [resuming, setResuming] = useState(false);
+    const [starting, setStarting] = useState(null);
     const [error, setError] = useState(null);
+    const [statusError, setStatusError] = useState(null);
     const aliveRef = useRef(false);
     const busyRef = useRef(false);
     const operationRef = useRef(0);
     const viewRef = useRef(0);
     const jobRef = useRef(null);
+    // Follow the job while its start or resume request stays open, which lasts the whole run.
+    const following = resuming || starting !== null;
 
     const setJob = useCallback((nextJob) => {
         jobRef.current = nextJob;
@@ -38,6 +47,7 @@ export function useLargeMultiSend(walletId, { intervalMs = 2000 } = {}) {
         viewRef.current += 1;
         setBusy(true);
         setError(null);
+        setStatusError(null);
         return operation;
     }, []);
 
@@ -69,9 +79,12 @@ export function useLargeMultiSend(walletId, { intervalMs = 2000 } = {}) {
         }
     }, [begin, current, finish, messaging, walletId]);
 
-    const start = useCallback(async ({ chainId, from, rows, feeRate }) => {
+    // Take the job id from the estimate, so the job can be followed before the start answers.
+    const start = useCallback(async ({ chainId, from, rows, feeRate, jobId: plannedJobId }) => {
         const operation = begin();
         if (operation === null) return null;
+        setJob(null);
+        setStarting(plannedJobId ? { jobId: plannedJobId, chainId } : null);
         try {
             const started = await withAutoLockHold(() => messaging.largeMultiSendStart({
                 walletId,
@@ -86,9 +99,17 @@ export function useLargeMultiSend(walletId, { intervalMs = 2000 } = {}) {
             setJob({ jobId, ...status, chainId });
             return jobId;
         } catch (cause) {
-            if (current(operation)) setError(cause);
+            // Point to the unfinished job once any of its batch transactions may be out.
+            const jobs = await messaging.largeMultiSendList({ walletId }).then((response) => response?.jobs, () => [jobRef.current]);
+            const sent = jobs?.find((entry) => entry?.jobId === plannedJobId && entry?.batches?.some((batch) => batch.txids?.length > 0));
+            const { batchNumber, batchCount } = jobProgressView(sent ?? {});
+            if (current(operation)) {
+                setJob(null);
+                setError(sent ? `${checkActivityFirst()} ${t('screen.LargeMultiSend.resumeMessage', { batch: batchNumber.toLocaleString(), count: batchCount.toLocaleString() })}` : cause);
+            }
             return null;
         } finally {
+            setStarting(null);
             finish(operation);
         }
     }, [begin, current, finish, messaging, setJob, walletId]);
@@ -115,12 +136,16 @@ export function useLargeMultiSend(walletId, { intervalMs = 2000 } = {}) {
         }
     }, [begin, current, finish, messaging, setJob, unfinished, walletId]);
 
-    const resume = useCallback(async () => {
+    // Pass a rate only for a stored job that has none.
+    const resume = useCallback(async (feeRate) => {
         const operation = begin();
         if (operation === null) return null;
+        setResuming(true);
         const jobId = jobRef.current?.jobId;
         try {
-            await withAutoLockHold(() => messaging.largeMultiSendResume({ walletId, jobId }));
+            await withAutoLockHold(() => messaging.largeMultiSendResume({
+                walletId, jobId, ...(Number(feeRate) > 0 ? { feeRate: Number(feeRate) } : {}),
+            }));
             const status = await messaging.largeMultiSendStatus({ walletId, jobId });
             const response = await messaging.largeMultiSendList({ walletId });
             if (!current(operation)) return null;
@@ -132,6 +157,7 @@ export function useLargeMultiSend(walletId, { intervalMs = 2000 } = {}) {
             if (current(operation)) setError(cause);
             return null;
         } finally {
+            setResuming(false);
             finish(operation);
         }
     }, [begin, current, finish, messaging, setJob, walletId]);
@@ -149,23 +175,55 @@ export function useLargeMultiSend(walletId, { intervalMs = 2000 } = {}) {
         };
     }, [messaging, reload, setJob, walletId]);
 
+    // Pick up the job being started once the host lists it as running.
     useEffect(() => {
-        if (job?.state !== 'running' || busy) return undefined;
+        if (!starting || job) return undefined;
+        let cancelled = false;
+        let pending = false;
+        const find = async () => {
+            if (cancelled || pending) return;
+            pending = true;
+            try {
+                const response = await messaging.largeMultiSendList({ walletId });
+                const jobs = Array.isArray(response?.jobs) ? response.jobs : [];
+                const listed = jobs.find((entry) => entry?.jobId === starting.jobId);
+                if (!cancelled && aliveRef.current && listed?.state === 'running') {
+                    setJob({ ...listed, chainId: starting.chainId });
+                }
+            } catch { /* leave any failure to the open start request */ } finally {
+                pending = false;
+            }
+        };
+        const stopFind = startVisibleInterval(find, intervalMs);
+        return () => {
+            cancelled = true;
+            stopFind();
+        };
+    }, [intervalMs, job, messaging, setJob, starting, walletId]);
+
+    useEffect(() => {
+        if (job?.state !== 'running' || (busy && !following)) return undefined;
         const jobId = job.jobId;
         const view = viewRef.current;
         let cancelled = false;
         let pending = false;
         const poll = async () => {
-            if (cancelled || pending || busyRef.current) return;
+            if (cancelled || pending || (busyRef.current && !following)) return;
             pending = true;
             try {
                 const status = await messaging.largeMultiSendStatus({ walletId, jobId });
                 if (!cancelled && aliveRef.current && viewRef.current === view) {
                     const chainId = jobRef.current?.chainId;
                     setJob({ jobId, ...status, ...(chainId ? { chainId } : {}) });
+                    setUnfinished((jobs) => jobs.map((entry) => (
+                        entry?.jobId === jobId ? { ...entry, ...status } : entry
+                    )));
+                    setStatusError(null);
                 }
             } catch (cause) {
-                if (!cancelled && aliveRef.current && viewRef.current === view) setError(cause);
+                if (!cancelled && aliveRef.current && viewRef.current === view) {
+                    setStatusError(cause);
+                }
             } finally {
                 pending = false;
             }
@@ -175,7 +233,7 @@ export function useLargeMultiSend(walletId, { intervalMs = 2000 } = {}) {
             cancelled = true;
             stopPoll();
         };
-    }, [busy, intervalMs, job, messaging, setJob, walletId]);
+    }, [busy, following, intervalMs, job, messaging, setJob, walletId]);
 
-    return { unfinished, job, busy, error, start, open, resume, reload };
+    return { unfinished, job, busy, error: error || statusError, start, open, resume, reload };
 }

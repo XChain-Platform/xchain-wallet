@@ -55,7 +55,7 @@ import { VaultIncompleteError, vaultErrorKind } from '@xchain-wallet/core/storag
  * @typedef {Object} PreHostBackends
  * @property {{ load: () => Promise<Uint8Array | null>, save: (blob: Uint8Array) => Promise<void>, clear: () => Promise<void> }} storageBackend
  * @property {{ load: () => Promise<Uint8Array | null>, save: (blob: Uint8Array) => Promise<void>, clear: () => Promise<void> }} sessionBackend
- * @property {{ load: () => Promise<Uint8Array | null>, save: (blob: Uint8Array) => Promise<void>, clear: () => Promise<void> }} [signingSecretBackend]   extension-only session slot for the cached password (SignerPool rehydration after a service-worker restart); absent on desktop
+ * @property {{ load: () => Promise<Uint8Array | null>, save: (blob: Uint8Array) => Promise<void>, clear: () => Promise<void> }} [signingSecretBackend]   extension-only session slot for derived signing keys used to rehydrate SignerPool after a service-worker restart; absent on desktop
  * @property {{ load: () => Promise<unknown | null>, save: (obj: unknown) => Promise<void>, clear: () => Promise<void> }} metaBackend
  *
  * @typedef {PreHostBackends & {

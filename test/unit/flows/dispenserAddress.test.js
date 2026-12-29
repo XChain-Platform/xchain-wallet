@@ -34,22 +34,13 @@ function memCollection(initial = []) {
 }
 
 function makeVault({ accounts = [], addresses = [] } = {}) {
-    return {
-        accounts: memCollection(accounts),
-        addresses: memCollection(addresses),
-    };
+    return { accounts: memCollection(accounts), addresses: memCollection(addresses) };
 }
 
 // Minimal chain registry exposing the one descriptor dispenserAddress reads.
-const BTC_DESCRIPTOR = {
-    coin: 'bitcoin',
-    networkKind: 'regtest',
-    defaultAddressType: 'p2wpkh',
-    addressTypes: ['p2wpkh', 'p2pkh'],
-};
-const chainRegistry = {
-    get: (id) => (id === 'bitcoin' ? BTC_DESCRIPTOR : null),
-};
+const BTC_DESCRIPTOR = { coin: 'bitcoin', networkKind: 'regtest',
+    defaultAddressType: 'p2wpkh', addressTypes: ['p2wpkh', 'p2pkh'] };
+const chainRegistry = { get: (id) => (id === 'bitcoin' ? BTC_DESCRIPTOR : null) };
 const sdkRegistry = { get: () => ({}) };
 
 // Fake software signer: derives a deterministic address per path so the
@@ -80,13 +71,8 @@ const ACCOUNT_B = { schemaVersion: 1, id: 'acct-b', walletId: 'w1', name: 'B', i
 
 function base(vault, signer, overrides = {}) {
     return {
-        vault,
-        walletId: 'w1',
-        signer,
-        chainRegistry,
-        sdkRegistry,
-        chainId: 'bitcoin',
-        accountId: 'acct-a',
+        vault, walletId: 'w1', signer, chainRegistry, sdkRegistry,
+        chainId: 'bitcoin', accountId: 'acct-a',
         ...overrides,
     };
 }

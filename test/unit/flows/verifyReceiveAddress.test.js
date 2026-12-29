@@ -124,7 +124,7 @@ describe('verifyReceiveAddress asks only the device the address is linked to', (
         const signer = makeSigner('addr_real');
         await expect(
             verifyReceiveAddress({ vault, chainId: 'bitcoin', addressId: 'addr-1', signer, chainRegistry }),
-        ).rejects.toThrow(/not linked to a paired hardware wallet/);
+        ).rejects.toThrow(/predates hardware-device linking/);
         expect(signer.calls).toHaveLength(0);
     });
 

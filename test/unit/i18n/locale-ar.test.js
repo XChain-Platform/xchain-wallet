@@ -147,13 +147,14 @@ function protectedNamesAndTokens(message) {
 }
 
 function withoutAllowedNames(text, english = text) {
-    let rest = text
-        .replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s]*/giu, ' ')
-        .replace(/\bwww\.[^\s]+/giu, ' ')
-        .replace(/\b(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s]*)?/giu, ' ');
+    let rest = text;
     for (const name of [...PROTECTED_NAMES].sort((a, b) => b.length - a.length)) {
         rest = rest.replaceAll(name, ' ');
     }
+    rest = rest
+        .replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s]*/giu, ' ')
+        .replace(/\bwww\.[^\s]+/giu, ' ')
+        .replace(/\b(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s]*)?/giu, ' ');
     const englishText = literalText(english);
     rest = rest.replace(/[A-Za-z][A-Za-z0-9]*/gu, (word) => {
         const identifierLike = /\d/u.test(word)
@@ -212,6 +213,16 @@ describe('Arabic locale', () => {
                 : null;
         }));
         expect(empty.filter(Boolean)).toEqual([]);
+    });
+
+    it('merges every Arabic namespace file into the dictionary', async () => {
+        const missing = (await Promise.all(Object.entries(arNamespaces).map(async ([file, load]) => {
+            const messages = (await load()).default;
+            return Object.keys(messages)
+                .filter((key) => !Object.hasOwn(ar, key))
+                .map((key) => `${file.split('/locales/ar/').at(-1)}: ${key}`);
+        }))).flat();
+        expect(missing).toEqual([]);
     });
 
     it('reads every screens file Arabic has', () => {

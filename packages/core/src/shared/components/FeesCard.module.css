@@ -105,6 +105,11 @@
     gap: 0;
 }
 
+/* The locked pay-in-coin line: the switch's own 44px height is the row's. */
+.lockedSwitch {
+    padding-block: 0;
+}
+
 .visuallyHidden {
     position: absolute;
     width: 1px;

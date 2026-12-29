@@ -184,6 +184,10 @@ const buildMas = process.env.XCHAIN_BUILD_MAS === '1' && !isStaging;
 // it to renderer/dist/build-profile.txt; the mas beforePack reads it back.
 const MAS_RENDERER_PROFILE = 'apple-store';
 
+// Bundle id of the iOS app (apple id 6798476360) whose universal-purchase
+// record carries the Mac App Store build.
+const MAS_APP_ID = 'io.xchain.wallet.ios';
+
 function assertMasRendererProfile(distDir) {
     const stampPath = join(distDir, 'build-profile.txt');
     const stamp = existsSync(stampPath) ? readFileSync(stampPath, 'utf8').split('\n')[0].trim() : null;
@@ -625,6 +629,13 @@ const config = {
     // mount carries them into the container. Normalized here, before
     // anything reads the icons; scripts/deterministic-modes.cjs has the rule.
     beforePack: async (context) => {
+        // Fail the build on the warning that means dependencies were left out of the package.
+        const { log } = require(require.resolve('builder-util', { paths: [require.resolve('electron-builder')] }));
+        const warn = log.warn.bind(log);
+        log.warn = (fields, message) => {
+            warn(fields, message);
+            if (message === 'unresolved duplicate dependency references') throw new Error(message);
+        };
         // The Mac App Store package carries the `apple-store` renderer, which
         // has the betting surface compiled out (operator ruling 2026-12-09,
         // App Review 2.5.19). The renderer build stamps its profile; a mas
@@ -772,6 +783,11 @@ const config = {
         'build/icon.png',
         'package.json',
         '!**/node_modules/*/{test,__tests__,tests,example,examples}',
+        // TypeScript test files of dependencies, and the browser extension's
+        // own build tooling. Matched by file suffix and by exact path, never
+        // by a folder name a dependency could use for code it loads.
+        '!**/node_modules/**/*.test.ts',
+        '!**/node_modules/@xchain-wallet/extension/{Dockerfile,scripts}',
         '!**/*.map',
         '!**/.DS_Store',
     ],
@@ -955,6 +971,18 @@ const config = {
         // not reintroduce it on a channel whose whole point is that it
         // goes somewhere else.
         artifactName: 'xchain-wallet-${version}-${arch}-mas.${ext}',
+        // The macOS app ships as the universal-purchase half of the iOS
+        // App Store record, so the store bundle must carry the iOS bundle
+        // id. With the desktop id App Store Connect rejects the upload
+        // (error 90055). The override lives here, not on the command line,
+        // so no build can forget it; dmg, win and linux keep the top-level
+        // appId because only this block is deep-assigned for the mas target.
+        appId: MAS_APP_ID,
+        // The store integer for this release (packages/mobile/scripts/
+        // version.js, first field), passed in by the build step. Left
+        // unset on a local smoke, where electron-builder falls back to the
+        // package version.
+        ...(process.env.MAS_BUNDLE_VERSION ? { bundleVersion: process.env.MAS_BUNDLE_VERSION } : {}),
         entitlements: 'build/entitlements.mas.plist',
         entitlementsInherit: 'build/entitlements.mas.inherit.plist',
         hardenedRuntime: false,
@@ -1275,6 +1303,25 @@ const config = {
         // `_<version>_<arch>` shape rather than our `-` convention, because
         // that shape is Debian's and not ours to choose.
         artifactName: 'xchain-wallet_${version}_${arch}.${ext}',
+        // Setting this replaces electron-builder's default list, so its nine
+        // entries are restated first. The app also links the graphics buffer
+        // and sound libraries, which none of the nine pulls in. Debian 13 and
+        // Ubuntu 24.04 renamed libasound2 to libasound2t64; the new name comes
+        // first because on those releases the old one is a virtual package
+        // that more than one package provides.
+        depends: [
+            'libgtk-3-0',
+            'libnotify4',
+            'libnss3',
+            'libxss1',
+            'libxtst6',
+            'xdg-utils',
+            'libatspi2.0-0',
+            'libuuid1',
+            'libsecret-1-0',
+            'libgbm1',
+            'libasound2t64 | libasound2',
+        ],
         // Pin compression + omit non-deterministic build fields.
         // fpm (which electron-builder invokes) respects SOURCE_DATE_EPOCH
         // for ar-archive mtimes and the data/control tar mtimes, and writes
@@ -1358,10 +1405,11 @@ const config = {
 
     // --- electron-updater --------------------------------------------
     // Update channel config (§40.12 Step 19 Q3: electron-updater over
-    // generic https). `publish: null` means the build CLI doesn't
-    // auto-upload; we control release cadence manually. The renderer
-    // still gets update checks at runtime via `main/updater.js`, which
-    // points at the URL below.
+    // generic https). The generic entry bakes app-update.yml and names the
+    // update-info files. Uploading is disabled by `--publish never` in the
+    // package scripts; without it, electron-builder enables publishing in CI
+    // and a package-specific target can select its own publisher. The renderer
+    // still gets update checks at runtime via `main/updater.js`.
     //
     // `generic` provider reads an `app-update.yml` shipped in the
     // bundle + fetches the matching artifact + the update-info file from

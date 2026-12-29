@@ -1255,6 +1255,7 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
                     onChange={setFeePick}
                     customEstimate={feeCustomEstimate}
                     revealKey={sectionErrorKey('fee')}
+                    advanced={{ encoding: false }}
                 />
             )}
         >

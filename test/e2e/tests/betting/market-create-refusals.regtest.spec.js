@@ -62,6 +62,7 @@ import {
     waitForTokenBalance,
     approveConfirm,
     openFromAddress,
+    watchBatchBudget,
 } from '../../fixtures/regtest.js';
 import { freshMempoolSize } from '../../fixtures/venueHealth.js';
 import { fieldByLabel } from '../../fixtures/fields.js';
@@ -70,6 +71,8 @@ const PASSWORD = 'regtestpassword123';
 const FUNDING = 1;
 const MINT_XCHAIN = 1000;
 const RUN_TAG = `REF${Date.now().toString().slice(-6)}`;
+// Count one balance read per regtest chain the wallet holds addresses on.
+const PICKER_BATCH_READS = 3;
 
 async function explorerJson(path) {
     const res = await fetch(`${EXPLORER_URL}/${REGTEST_COIN}/api/${path}`, {
@@ -141,6 +144,14 @@ function toLocalDateTimeInput(unixSec) {
  * caller changes. `pickToken: false` leaves the wager tick unchosen, which is
  * itself one of the cases.
  */
+const batchBudgets = new WeakMap();
+
+// Attach one batch-bucket watcher per page, before the page's first explorer read.
+function batchBudget(page) {
+    if (!batchBudgets.has(page)) batchBudgets.set(page, watchBatchBudget(page));
+    return batchBudgets.get(page);
+}
+
 async function openValidForm(page, { label, pickToken = true, deadlineOffsetSec = 2 * 86_400 }) {
     await openPaletteCommand(page, 'Prediction markets');
     await page.getByRole('button', { name: 'Create market', exact: true }).click();
@@ -150,6 +161,7 @@ async function openValidForm(page, { label, pickToken = true, deadlineOffsetSec 
     if (pickToken) {
         const tokenField = main.getByRole('button', { name: /^Token:/ });
         await expect(tokenField).toBeVisible({ timeout: 30_000 });
+        await batchBudget(page).ready(PICKER_BATCH_READS);
         await tokenField.click();
         await page.locator('[data-balance-key$=":XCHAIN"]').first().click();
     }
@@ -198,6 +210,7 @@ test.describe(`refusing a bad market, and the promise that it cannot be edited (
         let mempoolBefore;
 
         await test.step('onboard, fund, and hold the wager token', async () => {
+            batchBudget(page);
             await createWallet(page, { password: PASSWORD, name: 'Market Refusal Wallet' });
             await switchToRegtest(page, PASSWORD);
 
@@ -235,11 +248,11 @@ test.describe(`refusing a bad market, and the promise that it cannot be edited (
             // a user who reads the coin as bettable has misunderstood the whole
             // product, not mistyped a field.
             const main = await openValidForm(page, { label: `${RUN_TAG} notoken`, pickToken: false });
-            await expectRefusal(page, main, 'Choose the token used to buy positions.',
+            await expectRefusal(page, main, 'Choose the token this market uses.',
                 'a market with no wager token was not refused');
             await expect(page.getByRole('alert'),
                 'the refusal does not explain that the network coin cannot be wagered')
-                .toContainText("token-only: the network coin can't be used");
+                .toContainText("Every purchase and payout is in this token, and the network coin can't be used");
         });
 
         await test.step('a single outcome, which nobody could lose', async () => {

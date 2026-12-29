@@ -45,6 +45,7 @@ describe.skipIf(!sdkInstalled())('native-fee re-quote reads fresh', () => {
         };
         const sdk = installSdkNetworkPolicy({
             explorer,
+            wallet: { getBitcoinNetwork: () => ({ dustThreshold: 5460 }) },
             // The SDK's quoteNativeFee splits the action string and asks getFeeQuote.
             async quoteNativeFee(actionString, opts = {}) {
                 const [action, ...params] = String(actionString).split('|');
@@ -83,6 +84,7 @@ describe.skipIf(!sdkInstalled())('native-fee re-quote reads fresh', () => {
         expect(sent[0].url).toBe(sent[1].url);
         expect(sent[1].config.fetchOptions).toEqual({ cache: 'no-store' });
         expect(res.result.requiredFeeSats).not.toBe(composed.requiredFeeSats);
+        expect(res.result).toMatchObject({ requiredFeeSats: 5460, dustThresholdSats: 5460 });
     });
 
     it('sends reads fresh only while the scope is open', async () => {

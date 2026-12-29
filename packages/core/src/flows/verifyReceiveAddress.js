@@ -26,7 +26,7 @@
 // calls); the PRIMARY protection is the human comparing the device screen
 // to the address the wallet shows. The caller must surface both.
 
-import { isDeviceAddressSource, isDeviceSignerKind } from '../schemas/constants.js';
+import { isDeviceAddressSource, isDeviceSignerKind, UNLINKED_DEVICE_ADDRESS_MESSAGE } from '../schemas/constants.js';
 export class HardwareAddressMismatchError extends Error {
     /**
      * @param {{ expected: string, deviceAddress: string, path?: string }} info
@@ -63,7 +63,7 @@ function assertLinkedDeviceSigner(signer, record) {
         throw new Error('verifyReceiveAddress: the signer is not the hardware wallet this address belongs to');
     }
     if (typeof record.signerId !== 'string' || record.signerId.length === 0) {
-        throw new Error('verifyReceiveAddress: this address is not linked to a paired hardware wallet');
+        throw new Error(UNLINKED_DEVICE_ADDRESS_MESSAGE);
     }
     if (signer.id !== record.signerId) {
         throw new Error('verifyReceiveAddress: the signer is not the device this address is linked to');

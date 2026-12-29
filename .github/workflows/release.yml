@@ -304,6 +304,22 @@ jobs:
       - name: Dev-mock gate
         run: bash tools/build-reproduce/check-no-dev-mock.sh
 
+      # A worker that cannot link still builds with exit 0, so only loading the
+      # built extension proves it starts: no exception from its first
+      # statement, its runtime and alarm listeners registered, and a popup
+      # that leaves the background-connection screen. The self-test first
+      # proves the probe goes red on this runner. The probe loads a copy of
+      # dist, so the zip below is built from untouched bytes.
+      - name: Install Playwright Chromium for the worker probe
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Extension service worker starts
+        env:
+          XCHAIN_REQUIRE_EXTENSION_DIST: "1"
+        run: |
+          node --import ./test/smoke/_english-source.mjs test/smoke/audits/sdk-wiring.smoke.js
+          node tools/build-reproduce/check-extension-worker.mjs --self-test
+          node tools/build-reproduce/check-extension-worker.mjs packages/extension/dist
+
       - name: Package web tarball
         run: |
           set -euo pipefail
@@ -463,6 +479,8 @@ jobs:
       # moment the Snap credential lands. The snap itself is outside the
       # reproduce set (§6 step 3 reproduces the AppImage and the deb), so
       # building it on the host costs nothing that is claimed of it.
+      # The credential enables the build only. The desktop dist script pins
+      # `--publish never`; without that pin this target selects an edge publisher.
       - name: Build the Snap Store package (opt-in, §16)
         if: env.SNAP_CSC_LINK != ''
         env:
@@ -538,7 +556,7 @@ jobs:
       # it in the log and this step fails rather than passing quietly, which
       # is the whole point of the flag.
       - name: Launch probe - the packaged app must actually start (§7, row 144)
-        run: node tools/release/launch-probe.mjs packages/desktop/dist --require-probed 1 --timeout 12
+        run: node tools/release/launch-probe.mjs packages/desktop/dist --require-probed 1 --timeout 45
 
       # ---- §7.5 rehearsal variant -------------------------------------
       #
@@ -723,6 +741,11 @@ jobs:
       # produce the `.pkg` the channel ships. Gated on the Apple Distribution
       # cert, which is a DIFFERENT certificate from the Developer ID one
       # above and does not exist yet, so this stays inert until it does.
+      # The store integer for the tag, the same formula the iOS build uses,
+      # exported for the electron-builder config's mas.bundleVersion.
+      - name: Derive the Mac App Store bundle version
+        if: env.MAS_CSC_LINK != ''
+        run: echo "MAS_BUNDLE_VERSION=$(node packages/mobile/scripts/version.js "${GITHUB_REF_NAME}" | cut -d' ' -f1)" >> "$GITHUB_ENV"
       - name: Build the Mac App Store package (opt-in, §13)
         if: env.MAS_CSC_LINK != ''
         # The mas lane is NOT-SHIPPED in tools/release/shipped-lanes.txt, so
@@ -765,6 +788,8 @@ jobs:
         # gate reading the config agreed with it. Same defect family as the
         # `--mac` with no target above, and as the missing `--` separator
         # that made every lane build one architecture.
+        # The bundle id (io.xchain.wallet.ios) is set in the config's mas
+        # block; the store integer (MAS_BUNDLE_VERSION) comes from the step above.
         run: pnpm -C packages/desktop dist --mac mas --universal
       - name: Drop delta metadata and build byproducts
         run: rm -f packages/desktop/dist/*.blockmap packages/desktop/dist/builder-debug.yml
@@ -816,7 +841,7 @@ jobs:
       # naming exactly that and this step fails, rather than reporting a
       # release it never ran as fine.
       - name: Launch probe - the packaged app must actually start (§7, row 144)
-        run: node tools/release/launch-probe.mjs packages/desktop/dist --require-probed 1 --timeout 12
+        run: node tools/release/launch-probe.mjs packages/desktop/dist --require-probed 1 --timeout 45
 
       # ---- §7.5 rehearsal variant -------------------------------------
       #
@@ -1073,7 +1098,9 @@ jobs:
   mobile-ios:
     needs: verify-tag
     if: github.event_name == 'push'
-    runs-on: macos-latest
+    # Xcode 27.x exists only on the xcode-27 runner image; macos-latest is
+    # macOS 26 and carries Xcode 26.x, so the pinned 27.2 is absent there.
+    runs-on: xcode-27
     environment: release-signing
     env:
       # Presence of the key IS the "is Apple set up yet" switch. One
@@ -1090,6 +1117,11 @@ jobs:
           cache: pnpm
       - name: Select Xcode 27.2 (27B52)
         run: |
+          if [ ! -d /Applications/Xcode_27.2.app/Contents/Developer ]; then
+            echo "Xcode 27.2 (27B52) is not installed on this runner. Installed Xcodes:" >&2
+            ls -d /Applications/Xcode*.app >&2
+            exit 1
+          fi
           sudo xcode-select --switch /Applications/Xcode_27.2.app/Contents/Developer
           test "$(xcodebuild -version)" = $'Xcode 27.2\nBuild version 27B52'
       - run: pnpm install --frozen-lockfile

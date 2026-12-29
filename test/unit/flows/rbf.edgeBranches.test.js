@@ -13,6 +13,7 @@ import {
     RbfNotSupportedError,
     sendRbfRequest,
 } from '../../../packages/core/src/flows/rbfReplace.js';
+import { WALLET_POLICY_ACTIVATION_CASES } from '../../helpers/walletPolicyActivations.js';
 
 const SOURCE = 'bcrt1qsource';
 const DESTINATION = 'bcrt1qdestination';
@@ -70,7 +71,7 @@ describe('RBF plan validation edges', () => {
 
     it('rejects a default bump that would consume every input', () => {
         const conflict = transaction();
-        conflict.outputs = [{ address: SOURCE, value: 1_000 }];
+        conflict.outputs = [{ address: SOURCE, value: 100 }];
         expect(() => plan({ conflict })).toThrow(/replacement fee consumes every input/);
     });
 
@@ -84,28 +85,37 @@ describe('RBF plan validation edges', () => {
         expect(result.encoderOpts.customOutputs).toEqual([{ address: DESTINATION, value: 7_000 }]);
     });
 
+    it('uses one adjusted vbyte of incremental relay fee instead of a flat floor', () => {
+        const result = plan({ feeRate: '4.5', transactionBytes: 250 });
+
+        expect(result.originalFeeSats).toBe('1000');
+        expect(result.replacementFeeSats).toBe('1250');
+        expect(result.feeIncreaseSats).toBe('250');
+    });
+
     it.each([
         [{ feeRate: 0, transactionBytes: 100 }, /positive satoshi-per-vbyte/],
-        [{ feeRate: 20 }, /transactionBytes is required/],
         [{ feeRate: Number.MAX_VALUE, transactionBytes: 100 }, /inexact satoshi amount/],
     ])('rejects an unusable explicit fee %#', (overrides, message) => {
         expect(() => plan(overrides)).toThrow(message);
     });
 
-    it('refuses a non-addressed non-data output it cannot reproduce', () => {
+    it('preserves a non-addressed output by exact script and value', () => {
         const conflict = transaction();
         conflict.outputs = [
             { address: null, value: 1, scriptType: 'p2pkh', scriptPubKeyHex: '76' },
             { address: SOURCE, value: 8_000 },
         ];
-        expect(() => plan({ conflict })).toThrow(/output 0 cannot be reproduced safely/);
+        expect(plan({ conflict }).fixedOutputs).toContainEqual(expect.objectContaining({
+            index: 0, scriptPubKey: '76', value: 1,
+        }));
     });
 
     it('refuses a bump larger than the wallet change output', () => {
         const conflict = transaction();
         conflict.outputs = [
-            { address: DESTINATION, value: 9_000 },
-            { address: SOURCE, value: 500 },
+            { address: DESTINATION, value: 9_800 },
+            { address: SOURCE, value: 100 },
         ];
         expect(() => plan({ conflict })).toThrow(/change output cannot cover/);
     });
@@ -115,24 +125,24 @@ describe('RBF plan validation edges', () => {
         const conflict = transaction();
         conflict.inputs[0].value = input.toString();
         conflict.outputs = [
-            { address: DESTINATION, value: (input - 2_000n).toString() },
-            { address: SOURCE, value: 1_000 },
+            { address: DESTINATION, value: (input - 3_000n).toString() },
+            { address: SOURCE, value: 2_000 },
         ];
 
         const result = plan({ conflict, ownAddresses: null });
 
         expect(result.encoderOpts.utxos[0].value).toBe(input.toString());
-        expect(result.encoderOpts.customOutputs[0].value).toBe((input - 2_000n).toString());
+        expect(result.encoderOpts.customOutputs[0].value).toBe((input - 3_000n).toString());
     });
 });
 
-const descriptor = { displayName: 'Bitcoin', feeStrategy: { rbfSupported: true } };
+const descriptor = { coin: 'bitcoin', displayName: 'Bitcoin', feeStrategy: { rbfSupported: true } };
 const entry = (overrides = {}) => ({
     txHash: HASH,
     chainId: 'bitcoin-regtest',
     blockIndex: 0,
     action: 'SEND',
-    pending: { rbf: true },
+    pending: { rbf: true, hasStoredPlan: true },
     ...overrides,
 });
 
@@ -142,8 +152,6 @@ describe('RBF history eligibility guards', () => {
         [entry({ txHash: '' }), { descriptor }, /hash/i],
         [entry({ blockIndex: 1 }), { descriptor }, /confirmed/i],
         [entry({ pending: { rbf: true, chainConfirmed: true } }), { descriptor }, /confirmed/i],
-        [entry({ action: 'SWEEP' }), { descriptor }, /SWEEP/],
-        [entry({ action: 'MINT' }), { descriptor }, /MINT/],
         [entry(), { descriptor: null }, /isn't supported/i],
         [entry({ pending: {} }), { descriptor }, /did not allow/i],
         [entry({ pending: { rbf: true, failed: true } }), { descriptor }, /did not allow/i],
@@ -154,8 +162,19 @@ describe('RBF history eligibility guards', () => {
         expect(result.reason).toMatch(reason);
     });
 
-    it('accepts a legacy top-level RBF flag when the pending record has none', () => {
-        expect(isEntryReplaceable(entry({ pending: {}, rbf: true }), { descriptor })).toEqual({ ok: true });
+    it('accepts a top-level RBF flag when the pending record proves a stored plan', () => {
+        expect(isEntryReplaceable(entry({ pending: { hasStoredPlan: true }, rbf: true }), { descriptor })).toEqual({
+            ok: true,
+            canSpeedUp: true,
+            canCancel: true,
+        });
+    });
+
+    it.each(['SWEEP', 'MINT'])('offers RBF speed-up and cancel for %s', (action) => {
+        expect(isEntryReplaceable(entry({ action }), { descriptor })).toMatchObject({
+            canSpeedUp: true,
+            canCancel: true,
+        });
     });
 });
 
@@ -215,5 +234,112 @@ describe('RBF request guard and cleanup branches', () => {
             messaging: { replaceTx }, entry: entry({ blockIndex: 2 }), strategy: 'speedup', descriptor,
         })).rejects.toBeInstanceOf(RbfInvalidEntryError);
         expect(replaceTx).not.toHaveBeenCalled();
+    });
+
+    it('routes stale non-RBF records to CPFP only above the descriptor gate', async () => {
+        const doge = {
+            coin: 'dogecoin', networkKind: 'regtest', feeStrategy: { rbfSupported: false },
+        };
+        const pending = { rbf: true, hasStoredPlan: true, hasWalletChange: true };
+        const replaceTx = vi.fn(async () => ({ replacementTxHash: '22'.repeat(32) }));
+        const cpfpTx = vi.fn(async () => ({ replacementTxHash: '33'.repeat(32) }));
+        const regtest = entry({ chainId: 'dogecoin-regtest', pending });
+        const mainnet = entry({ chainId: 'dogecoin-mainnet', pending });
+
+        await expect(replaceFromHistoryEntry({
+            messaging: { replaceTx, cpfpTx }, entry: regtest, strategy: 'speedup', descriptor: doge,
+        })).resolves.toMatchObject({ replacementTxHash: '33'.repeat(32) });
+        await expect(replaceFromHistoryEntry({
+            messaging: { replaceTx, cpfpTx }, entry: mainnet, strategy: 'speedup', descriptor: doge,
+        })).resolves.toMatchObject({ replacementTxHash: '22'.repeat(32) });
+        expect(cpfpTx).toHaveBeenCalledOnce();
+        expect(replaceTx).toHaveBeenCalledOnce();
+    });
+
+    it.each(WALLET_POLICY_ACTIVATION_CASES)(
+        'routes %s through RBF at height - 1 and CPFP at the activation height',
+        async (chainId, activation) => {
+            const descriptorWithoutRbf = {
+                coin: chainId.split('-')[0],
+                networkKind: chainId.split('-')[1],
+                feeStrategy: { rbfSupported: false },
+            };
+            const candidate = entry({
+                chainId,
+                pending: { rbf: true, hasStoredPlan: true, hasWalletChange: true },
+            });
+            const runAt = async (watermark) => {
+                const replaceTx = vi.fn(async () => ({ replacementTxHash: '22'.repeat(32) }));
+                const cpfpTx = vi.fn(async () => ({ replacementTxHash: '33'.repeat(32) }));
+                await replaceFromHistoryEntry({
+                    messaging: {
+                        replaceTx,
+                        cpfpTx,
+                        getIndexerWatermark: vi.fn(async () => ({ watermark })),
+                    },
+                    entry: candidate,
+                    strategy: 'speedup',
+                    descriptor: descriptorWithoutRbf,
+                });
+                return { replaceTx, cpfpTx };
+            };
+
+            const before = await runAt(activation - 1);
+            expect(before.replaceTx).toHaveBeenCalledOnce();
+            expect(before.cpfpTx).not.toHaveBeenCalled();
+            const active = await runAt(activation);
+            expect(active.replaceTx).not.toHaveBeenCalled();
+            expect(active.cpfpTx).toHaveBeenCalledOnce();
+        },
+    );
+});
+
+describe('RBF cancel acknowledgement for XChain actions', () => {
+    const actionEntries = [
+        ['OP_RETURN', entry({
+            raw: { tick: 'XCP', amount: '50', destination: DESTINATION },
+            pending: {
+                rbf: true, hasStoredPlan: true,
+                data: `SEND|0|XCP|50|${DESTINATION}|`, carrier: 'OP_RETURN',
+            },
+        })],
+        ['MULTISIGN', entry({
+            raw: { tick: 'XCP', amount: '50', destination: DESTINATION },
+            pending: { rbf: true, hasStoredPlan: true, data: null, carrier: 'MULTISIGN' },
+        })],
+    ];
+
+    it.each(actionEntries)('refuses an unacknowledged %s action cancel', async (_carrier, candidate) => {
+        const replaceTx = vi.fn();
+        await expect(replaceFromHistoryEntry({
+            messaging: { replaceTx }, entry: candidate, strategy: 'cancel', descriptor,
+        })).rejects.toThrow(/explicit acknowledgement/i);
+        expect(replaceTx).not.toHaveBeenCalled();
+    });
+
+    it.each(actionEntries)('allows an acknowledged %s action cancel', async (_carrier, candidate) => {
+        const replaceTx = vi.fn().mockResolvedValue({ replacementTxHash: '22'.repeat(32) });
+        await expect(replaceFromHistoryEntry({
+            messaging: { replaceTx },
+            entry: candidate,
+            strategy: 'cancel',
+            descriptor,
+            actionCancelAcknowledged: true,
+        })).resolves.toMatchObject({ replacementTxHash: '22'.repeat(32) });
+        expect(replaceTx).toHaveBeenCalledTimes(1);
+        expect(replaceTx.mock.calls[0][0]).toMatchObject({ acknowledgeActionLoss: true });
+    });
+
+    it.each([undefined, false, true])('keeps a plain BTC payment cancel unchanged with acknowledgement %s', async (actionCancelAcknowledged) => {
+        const replaceTx = vi.fn().mockResolvedValue({ replacementTxHash: '33'.repeat(32) });
+        await expect(replaceFromHistoryEntry({
+            messaging: { replaceTx },
+            entry: entry({ raw: { tick: 'BTC', amount: '0.01', destination: DESTINATION } }),
+            strategy: 'cancel',
+            descriptor,
+            actionCancelAcknowledged,
+        })).resolves.toMatchObject({ replacementTxHash: '33'.repeat(32) });
+        expect(replaceTx).toHaveBeenCalledTimes(1);
+        expect(replaceTx.mock.calls[0][0]).not.toHaveProperty('acknowledgeActionLoss');
     });
 });

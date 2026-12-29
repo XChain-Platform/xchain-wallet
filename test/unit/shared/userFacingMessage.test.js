@@ -273,7 +273,46 @@ describe('encoder refusals the wallet words itself', () => {
         const shown = submitFailureMessage(err, { coinTicker: 'DOGE' });
         expect(shown).toMatch(copy);
         expect(shown).not.toMatch(/utxo|Encoder RPC error|feePerKb|base units/i);
-        expect(userFacingMessage(err, FALLBACK)).toBe(FALLBACK);
+        const general = userFacingMessage(err, FALLBACK);
+        if (/tracker/.test(_label)) expect(general).toMatch(/still catching up\. This delay is on our side/);
+        else expect(general).toBe(FALLBACK);
+    });
+
+    it.each([
+        'utxo-tracker has not reconverged its mempool yet, so an already-spent confirmed output cannot be filtered; refusing to fetch UTXOs',
+        'utxo-tracker is lagging by 9 blocks; refusing to fetch UTXOs',
+        'utxo-tracker is an unknown number of blocks ahead of the node (node reset or reorged below its tip); refusing to fetch UTXOs',
+        'utxo-tracker has not indexed any blocks yet; refusing to fetch UTXOs',
+    ])('words the coin read refusal "%s" plainly, with or without its code', (text) => {
+        const error = Object.assign(new Error(`Encoder RPC error: ${text}`), {
+            name: 'SDKEncoderError', code: 'ENCODER_RPC_ERROR', details: { rpcError: { code: -32603, message: text } },
+        });
+        for (const err of [error, acrossBoundary(error)]) {
+            expect(submitFailureMessage(err)).toMatch(/still catching up.*nothing was signed or sent/);
+            expect(userFacingMessage(err, FALLBACK)).toMatch(/still catching up/);
+            expect(userFacingMessage(err, FALLBACK)).not.toMatch(/signed|sent|utxo/i);
+        }
+        expect(userFacingMessage(error.message, FALLBACK)).toMatch(/still catching up/);
+    });
+
+    it.each(['fetch UTXOs', 'select utxos from it'])('hides the service words for a halted coin list (%s)', (end) => {
+        const text = `utxo-tracker is halted (unrecoverable reorg); refusing to ${end}`;
+        const error = inProcess('UTXO_TRACKER_HALTED', text);
+        for (const err of [error, acrossBoundary(error)]) {
+            expect(submitFailureMessage(err)).toMatch(/nothing was signed or sent/i);
+            expect(submitFailureMessage(err)).not.toMatch(/utxo-tracker|catching up/);
+            expect(userFacingMessage(err, FALLBACK)).toBe(FALLBACK);
+        }
+    });
+
+    it('never says nothing was sent for a status read or a text that only quotes the refusal', () => {
+        for (const text of [
+            'utxo-tracker is lagging by 9 blocks; transaction status is indeterminate, retry',
+            'broadcast failed after: utxo-tracker has not reconverged its mempool yet',
+        ]) {
+            expect(submitFailureMessage(new Error(text), { fallback: FALLBACK })).not.toMatch(/catching up/);
+            expect(userFacingMessage(new Error(text), FALLBACK)).not.toMatch(/catching up/);
+        }
     });
 
     it('still shows a protocol verdict the wallet has no sentence for as written', () => {

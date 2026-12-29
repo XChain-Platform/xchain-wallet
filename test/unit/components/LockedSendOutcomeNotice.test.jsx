@@ -65,6 +65,25 @@ describe('LockedSendOutcomeNotice', () => {
         expect(notice.textContent).toContain('A send of 2 BTC. The wallet locked before it was sent. Nothing left the wallet.');
     });
 
+    it('says to check activity first when the refusal may come from the payment itself', async () => {
+        outcomes = [{ id: 'p1', kind: 'failed', mayHaveSent: true, txid: TXID, amount: '2', tick: 'BTC', summary: null }];
+        render(<LockedSendOutcomeNotice walletId="w1" routeKey="home" />);
+        const notice = await screen.findByTestId('locked-send-outcome');
+        expect(notice.getAttribute('data-variant')).toBe('warning');
+        expect(notice.textContent).toContain('Failed transaction');
+        expect(notice.textContent).toContain('A send of 2 BTC. The network refused this transaction for good');
+        expect(notice.textContent).toContain('Check your activity first: it may already have gone through.');
+        expect(notice.textContent).not.toMatch(/Not sent|Nothing left/);
+    });
+
+    it('still says nothing left the wallet for any other refusal', async () => {
+        outcomes = [{ id: 'p1', kind: 'failed', mayHaveSent: false, txid: TXID, amount: '2', tick: 'BTC', summary: null }];
+        render(<LockedSendOutcomeNotice walletId="w1" routeKey="home" />);
+        const notice = await screen.findByTestId('locked-send-outcome');
+        expect(notice.textContent).toContain('Not sent.');
+        expect(notice.textContent).toContain('Nothing left the wallet.');
+    });
+
     it('forgets the outcomes when the person moves to another page', async () => {
         outcomes = [{ id: 'p1', kind: 'sent', txid: TXID, amount: '1', tick: 'BTC', summary: null }];
         const { rerender } = render(<LockedSendOutcomeNotice walletId="w1" routeKey="home" />);

@@ -22,10 +22,12 @@
 // that resolves here drops the tick records its request named, matching what
 // the extension does for the same reason.
 
+import { checkActivityFirst } from '@xchain-wallet/core/shared/alertCopy.js';
 import { invalidateTokenInfoForAction } from '@xchain-wallet/core/shared/utils/tokenInfoCache.js';
 import { isWalletDataWriteType } from '@xchain-wallet/core/shared/utils/broadcastRoutes.js';
 import { markWalletDataStale } from '@xchain-wallet/core/shared/utils/walletDataFreshness.js';
 import { hydrateEnvelopeError } from '@xchain-wallet/extension/src/background/MessageHost.js';
+import { mayHaveSent } from '@xchain-wallet/extension/src/shared/chromeMessaging.js';
 
 /**
  * @param {string} type
@@ -40,7 +42,12 @@ export async function sendMessage(type, request) {
         );
     }
     const response = await bridge.sendMessage({ type, request });
-    if (!response || typeof response !== 'object') {
+    const lost = !response || typeof response !== 'object';
+    // Main answers with this text when its handler threw, which can follow a send.
+    if ((lost || response.error?.message === 'desktop: message handling failed') && mayHaveSent(type)) {
+        throw Object.assign(new Error(checkActivityFirst()), { name: 'RuntimeConnectionError', code: 'RUNTIME_NO_RESPONSE', userFacing: true });
+    }
+    if (lost) {
         throw new Error(`no response for "${type}"`);
     }
     if (response.ok) {

@@ -14,6 +14,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { quoteMaxSendable, insufficientFundsQuote } from '../../../packages/core/src/flows/maxSendable.js';
+import { coinReadRefusal, LAGGING, NOT_READY } from '../../helpers/trackerRefusals.js';
 import { createDefaultSettings } from '../../../packages/core/src/schemas/settings.js';
 
 // A fixed coin price: a due $5.00 queue is 0.00005 coin = 5,000 sats.
@@ -94,6 +95,17 @@ const ARGS = (h, over = {}) => ({
 });
 
 describe('quoteMaxSendable', () => {
+
+    it.each([
+        ['UTXO_TRACKER_NOT_READY', NOT_READY],
+        ['UTXO_TRACKER_STALE', LAGGING],
+    ])('names %s for the form and asks once', async (code, text) => {
+        const h = makeHarness();
+        h.sdk.encoder.getUTXOs.mockRejectedValue(coinReadRefusal(text));
+        await expect(quoteMaxSendable(ARGS(h))).resolves.toEqual({ trackerCatchingUp: code });
+        expect(h.sdk.encoder.getUTXOs).toHaveBeenCalledOnce();
+        expect(h.sdk.encoder.createTx).not.toHaveBeenCalled();
+    });
 
     it('offers balance minus the fee the encoder would actually charge, not the static estimate', async () => {
         const h = makeHarness();

@@ -72,6 +72,7 @@ const messages = {
     'screen.OrderActionPanel.allowListHelp': 'このリストにあるアドレスだけが注文とマッチングできます。自分が所有するリストを選択してください。変更しない項目には現在のリストが維持されます。',
     'screen.OrderActionPanel.blockListHelp': 'このリストにあるアドレスは注文とマッチングできません。自分が所有するリストを選択してください。変更しない項目には現在のリストが維持されます。',
     'screen.OrderActionPanel.cancelResultCopy': 'キャンセルが確定すると注文は終了し、エスクローされている資産はすべて返却されます。',
+    'screen.OrderActionPanel.cancelWaits': '未完了の支払いがすべて処理されるとキャンセルできます。',
     'screen.OrderActionPanel.editResultCopy': '注文の更新は確定すると有効になります。',
     'screen.OrderActionPanel.orderCancel': '注文のキャンセル',
     'screen.OrderActionPanel.orderEdit': '注文の編集',

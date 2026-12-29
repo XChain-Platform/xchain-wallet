@@ -86,6 +86,9 @@ test.describe('MV3 service-worker kill during confirm (extension)', () => {
         const stillPresent = await approve.count() > 0;
 
         if (stillPresent && await approve.isEnabled()) {
+            // A tap before the review settles is dropped by design. One tap only:
+            // an explicit error after it is an allowed outcome, judged below.
+            await expect(approve).toHaveAttribute('data-settled', 'true');
             await approve.click();
         }
 

@@ -44,6 +44,7 @@ import { allowedTokensText } from '../utils/coSignerPolicyLimit.js';
 import { WarningCard, WarningLine } from '../components/WarningCard.jsx';
 import { normalizeAllowedTicks, nativeTickForChain } from '../../cosigner/allowedTicks.js';
 import { describePolicyReason } from '../components/coSignPolicyReasons.js';
+import { coSignPauseText } from '../utils/coSignPause.js';
 import { formatRelativeTime } from '../utils/dateTime.js';
 import { copyText } from '../clipboard.js';
 import { t } from '../../i18n/index.js';
@@ -215,9 +216,7 @@ export function CoSignerAccountDetail({ accountId, walletId, onBack, embedded = 
 
     function tryApproveRequest(request) {
         if (!request.policyOk) {
-            const reason = t('coSigner.detail.pendingOutside', {
-                reason: describePolicyReason(request.policyReason) || request.policyReason || '',
-            });
+            const reason = refusalText(request);
             setApproveRefusals((current) => ({ ...current, [request.id]: reason }));
             return;
         }
@@ -488,6 +487,7 @@ export function CoSignerAccountDetail({ accountId, walletId, onBack, embedded = 
                     onChange={setPolicyDraft}
                     tokenIds={account?.policy?.tickIds || null}
                     tokenErrors={tokenErrors}
+                    savedAccount={account}
                 />
             </FormPage>,
         );
@@ -535,17 +535,22 @@ export function CoSignerAccountDetail({ accountId, walletId, onBack, embedded = 
             {/* Whatever the agent is waiting on sits on top: what it wants,
                 why it waits, Refuse and Approve. Approve opens the request's
                 approval window, where the password and the signing checks are. */}
-            {pending.map((request) => (
+            {pending.map((request) => {
+                // A limit still filling its first window is a wait, not a fault:
+                // a plain note, and the tap's answer takes the line's place.
+                const paused = coSignPauseText(request) !== null;
+                const refusal = request.policyOk ? null : approveRefusals[request.id];
+                return (
                 <section key={request.id} className={local.pending} aria-label={t('coSigner.detail.pendingWhy')}>
                     <p className={local.pendingTitle}>{t('coSigner.detail.pendingTitle', { what: requestText(request) })}</p>
-                    <p className={local.pendingWhy}>
-                        {request.policyOk
-                            ? t('coSigner.detail.pendingWhy')
-                            : t('coSigner.detail.pendingOutside', { reason: describePolicyReason(request.policyReason) || request.policyReason || '' })}
-                    </p>
-                    {approveRefusals[request.id] ? (
-                        <Notice tone="danger" role="alert" testId="cosign-approve-refusal" flush>
-                            {approveRefusals[request.id]}
+                    {paused && refusal ? null : (
+                        <p className={local.pendingWhy}>
+                            {request.policyOk ? t('coSigner.detail.pendingWhy') : refusalText(request)}
+                        </p>
+                    )}
+                    {refusal ? (
+                        <Notice tone={paused ? 'info' : 'danger'} role="alert" testId="cosign-approve-refusal" flush>
+                            {refusal}
                         </Notice>
                     ) : null}
                     <div className={local.pendingActions}>
@@ -558,7 +563,8 @@ export function CoSignerAccountDetail({ accountId, walletId, onBack, embedded = 
                         </Button>
                     </div>
                 </section>
-            ))}
+                );
+            })}
 
             {/* The identity card: name, what it holds and its status (G16). No
                 network chip and no fact chips: the network and the allowed
@@ -907,6 +913,14 @@ function DetailRow({ label, value, mono = false }) {
 function requestText(request) {
     if (!request || !request.action) return t('coSigner.detail.pendingWhy');
     return [actionDisplayLabel(request.action), request.amount, request.tick].filter((part) => part != null && part !== '').join(' ');
+}
+
+// Why a waiting request cannot be approved: the wait while a new limit fills
+// its first window, else the rule it breaks.
+function refusalText(request) {
+    return coSignPauseText(request) || t('coSigner.detail.pendingOutside', {
+        reason: describePolicyReason(request.policyReason) || request.policyReason || '',
+    });
 }
 
 // A signed request from the spending window, e.g. "Send MYTOKEN".

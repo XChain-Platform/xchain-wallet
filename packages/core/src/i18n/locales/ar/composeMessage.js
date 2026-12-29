@@ -17,6 +17,9 @@ const messages = {
     'composeMessage.encryptionLabel': 'التشفير',
     'composeMessage.fromHelp': 'العنوان الذي يرسل هذه الرسالة ويدفع رسوم الشبكة الخاصة به. تعود الردود إليه. Dogecoin هي أسرع وأرخص شبكة للإرسال، وBitcoin هي الأبطأ والأقوى.',
     'composeMessage.recipientHelp': 'العنوان الذي يستقبل الرسالة. اختر عنوانًا من جهات اتصالك باستخدام الأيقونة، أو الصق أي عنوان على هذه الشبكة.',
+    'composeMessage.recipientNetworkLabel': 'شبكة المستلم',
+    'composeMessage.recipientNetworkHelp': 'يستخدم Bitcoin وLitecoin تنسيق العنوان هذا. اختر الشبكة التي يستخدم فيها المستلم هذا العنوان.',
+    'composeMessage.recipientNetworkPlaceholder': 'اختر Bitcoin أو Litecoin',
     'composeMessage.messageHelp': 'النص المراد إرساله. يبقى على سلسلة الكتل إلى الأبد، ويتم تشفيره ما لم تختر نصًا عاديًا.',
     'composeMessage.sendMessage': 'إرسال رسالة',
     'composeMessage.preparingReview': 'جارٍ إعداد المراجعة…',
@@ -33,6 +36,7 @@ const messages = {
     'composeMessage.keyMissing': 'لا يمكننا التشفير لهذا العنوان بعد، لأن مفتاحه لا يصبح معروفاً إلا بعد أن يرسل معاملة XChain. اختر "نص عادي" أدناه، أو اطلب مفتاحه.',
     'composeMessage.requestSession': 'طلب جلسة مشفرة (انشر مفتاحك)',
     'composeMessage.keyRequestSent': 'تم إرسال طلب المفتاح. بمجرد الرد أو إرسال أي معاملة، يمكنك مراسلتهم بشكل مشفر.',
+    'composeMessage.keyRequestRefused': 'تم بث طلب المفتاح، ولكن من المتوقع أن ترفضه الشبكة. راجع السجل لمعرفة النتيجة.',
     'composeMessage.keyLookingUp': 'جارٍ البحث عن المفتاح العام للمستلم...',
     'composeMessage.keyFound': '✓ تم العثور على المفتاح العام للمستلم.',
     'composeMessage.keyUnavailable': 'لم يعد مفتاح التشفير الخاص بالمستلم متاحًا. قم بالتحديث وحاول مرة أخرى.',
@@ -43,6 +47,7 @@ const messages = {
     'composeMessage.loadFailed': 'فشل تحميل العناوين.',
     'composeMessage.noSigningAddress': 'لا يتوفر عنوان توقيع على شبكة التسليم هذه.',
     'composeMessage.enterRecipient': 'أدخل عنوان المستلم.',
+    'composeMessage.chooseRecipientNetwork': 'اختر شبكة المستلم.',
     'composeMessage.enterMessage': 'اكتب رسالة لإرسالها.',
     'composeMessage.invalidAddress': 'أدخل عنوانا صالحا',
     'composeMessage.incorrectPassword': 'كلمة مرور غير صحيحة.',
@@ -55,7 +60,7 @@ const messages = {
     'composeMessage.whatKeyRequest': 'طلب المفتاح',
     'composeMessage.whatMessage': 'رسالة',
     'composeMessage.feeSummary': 'رسوم الشبكة: {amount}',
-    'composeMessage.networkHelp': 'الشبكة التي تخرج عليها الرسالة؛ المرسل والمستلم والرسوم كلها عليها.',
+    'composeMessage.networkHelp': 'الشبكة التي تسجل الرسالة وتدفع رسومها. يمكن للمستلم استخدام شبكة أخرى مدعومة.',
 };
 
 export default messages;

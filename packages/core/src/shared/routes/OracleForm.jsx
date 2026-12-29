@@ -699,7 +699,8 @@ export function OracleForm({ walletId, onBack, initialChainId, initialFromAddres
     } : null), [chainId, reviewDecoded]);
     const confirmComposed = useMemo(() => {
         const composed = actionConfirm.confirmAction.composed;
-        if (!composed) return composed;
+        // An action the host could not read stays unreadable, so the page refuses it.
+        if (!composed || ('decoded' in composed && !composed.decoded)) return composed;
         return {
             ...composed,
             decoded: {

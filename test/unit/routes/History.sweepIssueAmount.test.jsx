@@ -4,7 +4,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // Home prints an amount on its Sweep and Issue rows; History printed only the
-// ticker. Both now format the record's base-unit amount with the same helper.
+// ticker. Both now format the record's amount with the same helper: a
+// `quantity` counts base units, an `amount` whole tokens.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, waitFor } from '@testing-library/react';
@@ -30,9 +31,10 @@ afterEach(() => {
 });
 
 describe('activityRowAmount', () => {
-    it('reads base units for non-SEND actions and whole units for SEND', () => {
+    it('reads a quantity in base units and an amount in whole tokens', () => {
         expect(formatBaseUnits('2500000', 8)).toBe('0.025');
-        expect(activityRowAmount({ action: 'SWEEP', raw: { amount: '2500000' } }, { divisibility: 8 })).toBe('0.025');
+        expect(activityRowAmount({ action: 'SWEEP', raw: { quantity: '2500000' } }, { divisibility: 8 })).toBe('0.025');
+        expect(activityRowAmount({ action: 'SWEEP', raw: { amount: '2500000' } }, { divisibility: 8 })).toBe('2,500,000');
         expect(activityRowAmount({ action: 'SEND', raw: { amount: '100' } }, { divisibility: 8 })).toBe('100');
         expect(activityRowAmount({ action: 'SWEEP', raw: {} }, { divisibility: 8 })).toBe('');
     });

@@ -26,7 +26,6 @@ const { submitAction } = await import('../../../../packages/core/src/flows/submi
 const { BroadcastFailedError } = await import('../../../../packages/core/src/sdk/submitWithSigner.js');
 const { bookQueuedDelivery, bookLandedCommit } = await import('../../../../packages/core/src/flows/adsDelivery.js');
 const { drainQueuedBroadcast } = await import('../../../../packages/core/src/flows/queuedBroadcast.js');
-const { MAINNET_LAUNCH_EPOCH } = await import('../../../../packages/core/src/flows/mainnetPrelaunch.js');
 const { createDefaultSettings, validateSettings } = await import('../../../../packages/core/src/schemas/settings.js');
 
 const CHAINS = {
@@ -219,16 +218,11 @@ describe('a landed commit whose second leg is refused', () => {
         await expect(send(w)).rejects.toBeInstanceOf(BroadcastFailedError);
         const [row] = w.rows();
         expect(row).toMatchObject({ status: 'queued', commitLanded: true });
-        const now = vi.spyOn(Date, 'now').mockReturnValue(MAINNET_LAUNCH_EPOCH * 1000 + 1);
-        try {
-            const out = await drainQueuedBroadcast({
-                vault: w.vault, chainRegistry, pendingTxId: row.id,
-                sdkRegistry: { get: () => ({ encoder: { broadcastTx: async () => 'reveal-txid' } }) },
-            });
-            expect(out.broadcast).toBe(true);
-        } finally {
-            now.mockRestore();
-        }
+        const out = await drainQueuedBroadcast({
+            vault: w.vault, chainRegistry, pendingTxId: row.id,
+            sdkRegistry: { get: () => ({ encoder: { broadcastTx: async () => 'reveal-txid' } }) },
+        });
+        expect(out.broadcast).toBe(true);
         expect(w.ads()).toMatchObject({ queued: '0.10', donated: '30', donationCount: 1 });
     });
 

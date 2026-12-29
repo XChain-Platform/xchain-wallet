@@ -14,6 +14,7 @@ const messages = {
     'confirmStandard.change': 'Сдача',
     'confirmStandard.changeNone': 'Нет, менее {amount} {ticker} уйдёт на комиссию',
     'confirmStandard.notRefunded': '{value}, не возвращается при отклонении',
+    'confirmStandard.minerCountedSize': 'Размер подсчитывается так же, как его подсчитывают майнеры для выходов данных этого типа.',
     'confirmStandard.sentence.sendTo': 'Отправить {amount} {tick} на адрес',
     'confirmStandard.sentence.sendMany': 'Отправить {totals} получателям: {count}',
     'confirmStandard.sentence.assetCount': 'Активов: {count}',
@@ -58,6 +59,7 @@ const messages = {
     'confirmStandard.blocked.wallet': 'Выберите кошелёк для одобрения.',
     'confirmStandard.blocked.signInAddress': 'Выберите адрес для входа с подписью.',
     'confirmStandard.blocked.confirmStep': 'Завершите шаг над кнопкой «Одобрить», затем одобрите действие.',
+    'confirmStandard.unreadable': 'Не удалось прочитать это действие из подготовленной транзакции. Подтвердить его нельзя. Вернитесь назад и попробуйте ещё раз.',
 };
 
 export default messages;

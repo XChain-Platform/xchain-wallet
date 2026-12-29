@@ -17,6 +17,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import React from 'react';
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
 import { Send } from '../../../packages/core/src/shared/routes/Send.jsx';
+import { coinReadRefusal } from '../../helpers/trackerRefusals.js';
 import { publishWalletModes, resetWalletModes } from '../../../packages/core/src/shared/hooks/useWalletMode.js';
 
 vi.mock('../../../packages/core/src/shared/routes/TokenPicker.jsx', () => ({
@@ -110,8 +111,48 @@ async function startDelayedMultiSend() {
 }
 
 afterEach(() => {
+    vi.useRealTimers();
     cleanup();
     resetWalletModes();
+});
+
+describe('Send: form while the balance service is catching up', () => {
+    async function startWait() {
+        const messaging = mount(vi.fn(async () => { throw coinReadRefusal(); }));
+        await act(async () => { messaging.rerenderWithPrefill({ chainId: CHAIN, tick: 'PEPE' }); });
+        fireEvent.change(await screen.findByLabelText(/^To$/), { target: { value: ALICE } });
+        fireEvent.change(await screen.findByLabelText(/^Amount \(/), { target: { value: '9' } });
+        const send = screen.getByRole('button', { name: /^Send$/ });
+        await waitFor(() => expect(send).toBeEnabled());
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+        fireEvent.click(send);
+        await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+        expect(messaging.composeForConfirm).toHaveBeenCalledOnce();
+        return messaging.composeForConfirm;
+    }
+    const later = () => act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+
+    it('keeps its buttons frozen and shows nothing until it gives up', async () => {
+        const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const compose = await startWait();
+        fireEvent.click(screen.getByRole('button', { name: 'Use max available amount' }));
+        expect(screen.getByLabelText(/^Amount \(/)).toHaveValue('9');
+        expect(screen.queryByText(/catching up/)).toBeNull();
+        await later();
+        expect(document.body).toHaveTextContent(/still catching up.*nothing was signed or sent/);
+        expect(compose.mock.calls.length).toBeGreaterThan(3);
+        expect(logged).toHaveBeenCalledOnce();
+        logged.mockRestore();
+    });
+
+    it('asks no more once the amount is changed', async () => {
+        const compose = await startWait();
+        fireEvent.input(screen.getByLabelText(/^Amount \(/), { target: { value: '8' } });
+        await later();
+        expect(compose).toHaveBeenCalledOnce();
+        expect(screen.queryByTestId('confirm-modal')).toBeNull();
+        expect(document.body).not.toHaveTextContent(/catching up/);
+    });
 });
 
 describe('Send: form while the request composes', () => {

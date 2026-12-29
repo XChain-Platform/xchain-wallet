@@ -26,7 +26,7 @@ import {
 import { activityRowAmount, activityRowAmountQualifier, activityRowTick } from '../utils/activityAmount.js';
 import { activityEntryLabel } from '../utils/homeListFilter.js';
 import styles from './History.module.css';
-import { DoubleChevron, PENDING_WARNING_STATES, chainRegistry, coinOfChainId, describePendingAction, historyAmountDirection, pendingCopyFor, pendingStateOf } from './HistoryShared.jsx';
+import { DoubleChevron, PENDING_WARNING_STATES, chainRegistry, coinOfChainId, describePendingAction, historyAmountDirection, ownPendingOutputs, pendingCopyFor, pendingStateOf } from './HistoryShared.jsx';
 import { DetailCard } from './HistoryDetailCard.jsx';
 
 /**
@@ -64,9 +64,11 @@ function pendingAmountAnnotation(entry) {
     if (!entry?.pending) return null;
     const desc = describePendingAction(entry);
     if (desc.kind !== 'send' && desc.kind !== 'local') return null;
-    const outputs = desc.outputs.filter((o) => o.amount !== '' && o.tick !== '');
+    const direction = entry.pending.direction ?? null;
+    const outputs = ownPendingOutputs(entry, desc.outputs, direction)
+        .filter((o) => o.amount !== '' && o.tick !== '');
     if (outputs.length === 0) return null;
-    return { direction: entry.pending.direction ?? null, outputs };
+    return { direction, outputs };
 }
 
 /**
@@ -235,8 +237,8 @@ export const EntryRow = memo(function EntryRow({ entry, selected, splitRow = fal
     const nativeTick = tickerForDescriptor(d || { coin: coinOfChainId(entry.chainId) });
     const rawTick = activityRowTick(entry);
     const tick = String(settledAmount?.tick || rawTick || nativeTick || '?');
-    // Sweep and issue records carry base units, and market and dividend
-    // records carry the paid side; other actions keep the ticker alone.
+    // Sweep and issue rows print the amount they state, and market and
+    // dividend rows the paid side; other actions keep the ticker alone.
     const rowAmountShown = actionKind === 'sweep' || actionKind === 'issue'
         || ['ORDER', 'SWAP', 'DIVIDEND'].includes(String(entry.action || '').toUpperCase());
     const rowAmount = !settledAmount && rowAmountShown

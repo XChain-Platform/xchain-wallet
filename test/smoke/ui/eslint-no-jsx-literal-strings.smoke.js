@@ -125,6 +125,11 @@ const template = (...chunks) => ({
     quasis: chunks.map((cooked) => ({ type: 'TemplateElement', value: { cooked, raw: cooked } })),
     expressions: [],
 });
+const templateWith = (chunks, expressions) => ({
+    type: 'TemplateLiteral',
+    quasis: chunks.map((cooked) => ({ type: 'TemplateElement', value: { cooked, raw: cooked } })),
+    expressions,
+});
 // Toggle copy: `open ? 'Hide filters' : 'Show filters'` and `custom || 'Pin'`.
 const identifier = (name) => ({ type: 'Identifier', name });
 const conditional = (consequent, alternate) => ({
@@ -190,6 +195,50 @@ assert.strictEqual(v.length, 1, 'flags copy in a trailing template chunk');
 // 11. Pure interpolation stays silent: every static chunk is trivial.
 v = findViolations(jsxAttr('aria-label', jsxExpr(template('', '/', ''))));
 assert.strictEqual(v.length, 0, 'allows a pure-interpolation template');
+
+// Interpolations can carry copy even when every static chunk is trivial.
+const buySellTemplate = () => templateWith(
+    ['', ' ', ''],
+    [conditional(literal('Buy'), literal('Sell')), identifier('asset')],
+);
+v = findViolations(jsxAttr('title', jsxExpr(buySellTemplate())));
+assert.strictEqual(v.length, 1, 'flags ternary copy inside an attribute template');
+assert.match(v[0].message, /Buy/);
+v = findViolations(jsxElement([jsxExpr(buySellTemplate())]));
+assert.strictEqual(v.length, 1, 'flags ternary copy inside a JSX child template');
+v = findViolations(jsxAttr('className', jsxExpr(buySellTemplate())));
+assert.strictEqual(v.length, 0, 'ignores interpolation copy on a technical attribute');
+v = findViolations(jsxAttr('title', jsxExpr(templateWith(
+    ['', ''],
+    [conditional(literal(''), literal('s'))],
+))));
+assert.strictEqual(v.length, 0, 'ignores trivial suffixes inside template branches');
+v = findViolations(jsxAttr('title', jsxExpr(templateWith(
+    ['', '/', ''],
+    [identifier('left'), identifier('right')],
+))));
+assert.strictEqual(v.length, 0, 'ignores identifier-only template interpolations');
+v = findViolations(jsxAttr('title', jsxExpr(templateWith(['', ''], [literal('Hello there')]))));
+assert.strictEqual(v.length, 1, 'flags a bare string literal inside a template');
+v = findViolations(jsxAttr('title', jsxExpr(templateWith(
+    ['', ''],
+    [template('Nested copy ', '')],
+))));
+assert.strictEqual(v.length, 1, 'flags a nested template inside a template');
+v = findViolations(jsxAttr('title', jsxExpr(templateWith(
+    ['', ''],
+    [logical(identifier('custom'), literal('Pin to top'))],
+))));
+assert.strictEqual(v.length, 1, 'flags logical fallback copy inside a template');
+v = findViolations(jsxAttr('title', jsxExpr(templateWith(
+    ['', ''],
+    [{
+        type: 'CallExpression',
+        callee: identifier('format'),
+        arguments: [literal('Hidden helper copy')],
+    }],
+))));
+assert.strictEqual(v.length, 0, 'does not descend into helper calls inside templates');
 
 // 12. A technical attribute's template is still ignored.
 v = findViolations(jsxAttr('className', jsxExpr(template('btn btn--', ''))));
@@ -661,6 +710,11 @@ const tCallKey = (key, value) => ({
     callee: identifier('t'),
     arguments: [literal('test.key'), objectExpr(prop(key, value))],
 });
+v = findViolations(tCall(templateWith(
+    ['', ''],
+    [conditional(literal('Buy'), literal('Sell'))],
+)));
+assert.strictEqual(v.length, 1, 'flags branch copy inside a template passed to t()');
 // `computed` models HINTS[mode]: the property is a runtime value, not a key.
 const member = (object, name, computed = false) => ({
     type: 'MemberExpression', object, computed, property: identifier(name),
@@ -1059,6 +1113,21 @@ tableVisitors.JSXExpressionContainer({
     parent: { type: 'JSXElement' },
 });
 assert.strictEqual(tableReports.length, 2, 'create() judges each table value once per file');
+
+const interpolationReports = [];
+const interpolationVisitors = pluginRule.create({
+    ...fakeContext,
+    report(r) { interpolationReports.push(r); },
+});
+interpolationVisitors.JSXAttribute(jsxAttr('title', jsxExpr(buySellTemplate())));
+assert.strictEqual(interpolationReports.length, 1,
+    'create() flags branch copy inside an attribute template');
+interpolationVisitors.JSXExpressionContainer({
+    ...jsxExpr(buySellTemplate()),
+    parent: { type: 'JSXElement' },
+});
+assert.strictEqual(interpolationReports.length, 2,
+    'create() flags branch copy inside a JSX child template');
 
 // `ignoreFiles` takes regex sources tested against the absolute filename;
 // glob notation fails loudly rather than dying on a SyntaxError or

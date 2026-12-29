@@ -15,7 +15,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { NativeFeeToggle } from '../components/NativeFeeToggle.jsx';
 import { isFeeBearingAction } from '../../flows/feeBearingActions.js';
 import { NATIVE_FEE_WARNING } from '../../sdk/nativeFeePreflight.js';
-import { submitFailureMessage } from '../utils/submitFailureMessage.js';
+import { isNetworkRefusal, submitFailureMessage } from '../utils/submitFailureMessage.js';
 import { Button, FieldNote, FormNotice, Icon, Input, ListPage, PageHeader, Screen, Select, StatusMessage, Textarea } from '@xchain-wallet/core/ui';
 // The Wallet Form Standard frame.
 import { FeeSection, FormAction, FormFrame, FormSection, FromSection, useFormSections } from '../components/formStandard/index.js';
@@ -55,6 +55,7 @@ import {
     displayRateToSettingsCustom,
 } from '../../flows/feeEstimate.js';
 import { customFeeReviewStop } from '../../flows/feeEstimate.js';
+import { contractActionKind } from '../../flows/feeQuoteRetry.js';
 import styles from './IssueTokenForm.module.css';
 import { actionSelectOptions } from '../utils/actionOptionIcon.jsx';
 import { useNativeFee } from '../hooks/useNativeFee.js';
@@ -232,6 +233,7 @@ export function AdvancedActionsForm({ walletId, onBack, hasDexSurface = true }) 
     // The field named by the blank-form refusal, so its input carries the error too.
     const [blankField, setBlankField] = useState(/** @type {string | null} */ (null));
     const [submitError, setSubmitError] = useState(/** @type {string | null} */ (null));
+    const [networkRefused, setNetworkRefused] = useState(false);
     const [result, setResult] = useState(/** @type {any | null} */ (null));
     const [password, setPassword] = useState('');
     const [sourcePickerOpen, setSourcePickerOpen] = useState(false);
@@ -536,7 +538,11 @@ export function AdvancedActionsForm({ walletId, onBack, hasDexSurface = true }) 
     // host-side and confirms it on the shared confirm page, hardware
     // included. Watcher mode still branches: it encodes, it
     // never signs.
-    const actionConfirm = useActionConfirmFlow({ messaging, walletId });
+    const actionConfirm = useActionConfirmFlow({
+        messaging,
+        walletId,
+        formKey: JSON.stringify([chainId, fromAddressId, action, actionParams, feePick, payFeeInNativeCoin]),
+    });
     const singleEncode = !isWatcherMode;
     // The confirm page's password field writes `password` state; the approve
     // callback reads the ref so it sees the latest keystrokes.
@@ -597,6 +603,7 @@ export function AdvancedActionsForm({ walletId, onBack, hasDexSurface = true }) 
                 chainId,
                 coinTicker,
                 mandatory: nativeFeeMandatory,
+                action: contractActionKind({ action, params: actionParams }),
                 fallback: err?.message || t('screen.AdvancedActionsForm.actionFailed', undefined, 'Action failed.'),
             }));
         }
@@ -654,6 +661,7 @@ export function AdvancedActionsForm({ walletId, onBack, hasDexSurface = true }) 
             setStage('done'); // i18n-ignore: internal state
         } catch (err) {
             const isBadPassword = err?.name === 'InvalidPasswordError';
+            setNetworkRefused(isNetworkRefusal(err));
             setSubmitError(
                 isBadPassword
                     ? t('composeMessage.incorrectPassword', undefined, 'Incorrect password.')
@@ -661,6 +669,7 @@ export function AdvancedActionsForm({ walletId, onBack, hasDexSurface = true }) 
                         chainId,
                         coinTicker,
                         mandatory: nativeFeeMandatory,
+                        action: contractActionKind({ action, params: actionParams }),
                         fallback: err?.message || t('screen.AdvancedActionsForm.actionFailed', undefined, 'Action failed.'),
                     }),
             );
@@ -792,6 +801,7 @@ export function AdvancedActionsForm({ walletId, onBack, hasDexSurface = true }) 
                 chainLabel={descriptor?.displayName || chainId}
                 screenVariant={variant}
                 error={submitError}
+                networkRefused={networkRefused}
                 sourceAddress={fromAddress?.address}
                 nativeTicker={coinTicker}
                 credentialsReady={typedConfirmOk}

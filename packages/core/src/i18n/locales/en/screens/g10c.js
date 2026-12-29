@@ -74,6 +74,7 @@ const messages = {
     "screen.OrderActionPanel.allowListHelp": "Only addresses on this list can match the order. Pick a list you own; a field you leave alone keeps the current list.",
     "screen.OrderActionPanel.blockListHelp": "Addresses on this list can't match the order. Pick a list you own; a field you leave alone keeps the current list.",
     "screen.OrderActionPanel.cancelResultCopy": "The order will close and any escrow returns to you once the cancel confirms.",
+    "screen.OrderActionPanel.cancelWaits": "You can cancel once the open payments are settled.",
     "screen.OrderActionPanel.editResultCopy": "The order update will take effect once it confirms.",
     "screen.OrderActionPanel.orderCancel": "order cancel",
     "screen.OrderActionPanel.orderEdit": "order edit",

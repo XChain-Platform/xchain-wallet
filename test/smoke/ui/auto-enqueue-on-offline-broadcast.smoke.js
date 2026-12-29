@@ -47,12 +47,12 @@ assert.ok(
 );
 // Phase-1 broadcast wrap.
 assert.ok(
-    /try \{\s*await broadcastSigned\(encoder, signed\.txHex\);\s*\} catch[\s\S]+?throw new BroadcastFailedError\(\{[\s\S]+?phase: 'phase1'/.test(sws),
+    /try \{\s*await broadcastSigned\(sdk, signed, encoderOpts\?\.sourceAddress\);\s*\} catch[\s\S]+?throw new BroadcastFailedError\(\{[\s\S]+?phase: 'phase1'/.test(sws),
     'submitWithSigner wraps phase-1 broadcastTx rejection in BroadcastFailedError',
 );
 // Phase-2 broadcast wrap.
 assert.ok(
-    /try \{\s*await broadcastSigned\(encoder, phase2Signed\.txHex\);\s*\} catch[\s\S]+?throw new BroadcastFailedError\(\{[\s\S]+?phase: 'phase2'/.test(sws),
+    /try \{\s*await broadcastSigned\(sdk, phase2Signed, encoderOpts\?\.sourceAddress\);\s*\} catch[\s\S]+?throw new BroadcastFailedError\(\{[\s\S]+?phase: 'phase2'/.test(sws),
     'submitWithSigner wraps phase-2 broadcastTx rejection in BroadcastFailedError',
 );
 // Each error carries signedTxHex + txid + chainId so the queue can

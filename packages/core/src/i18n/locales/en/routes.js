@@ -150,6 +150,7 @@ const messages = {
     'routes.listTransfer.networkHelp': 'The network this list lives on, where its ownership moves and the fee is paid.',
     'routes.psbtSign.fileHelp': 'A partly signed transaction file from another wallet or app that this wallet should sign.',
     'routes.psbtSign.passwordHelp': 'Your wallet password, which unlocks the key that signs this transaction.',
+    'routes.addressList.cannotSign': "Can't sign here",
 };
 
 addEnglish(messages);

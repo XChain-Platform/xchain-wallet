@@ -77,7 +77,7 @@ function detail(actionIndex, status, giveRemaining) {
     return {
         ...orderRow(actionIndex),
         action: 'ORDER',
-        state: { give_remaining: giveRemaining, get_remaining: '0', expiration: String(FUTURE), status },
+        state: { give_remaining: giveRemaining, get_remaining: giveRemaining, expiration: String(FUTURE), status },
     };
 }
 
@@ -391,7 +391,8 @@ describe('MyOrdersView: fills', () => {
         expect(utils.queryByRole('button', { name: /^Edit order/ })).toBeNull();
         expect(utils.queryByRole('button', { name: /^Cancel order/ })).toBeNull();
         // The matches stay available on a closed order, under Details.
-        expect(fact(utils, 'Filled')).toHaveTextContent('500 of 500 DOGESWAP');
+        expect(utils.queryByText('Filled', { selector: 'dt' })).toBeNull();
+        expect(fact(utils, 'Remaining')).toHaveTextContent('0 DOGESWAP');
         expect(utils.getByRole('region', { name: 'Matches' })).toBeTruthy();
     });
 
@@ -497,16 +498,29 @@ describe('deriveStatus with a fill state', () => {
         expect(deriveStatus({ ...base, fill: { status: 'expiring', giveRemaining: '500' } }, new Set(), 0)).toBe('expiring');
         expect(deriveStatus({ ...base, fill: { status: 'expired', giveRemaining: '0' } }, new Set(), 0)).toBe('expired');
         expect(deriveStatus({ ...base, fill: { status: 'open', giveRemaining: '500' } }, new Set(), 0)).toBe('open');
-        expect(deriveStatus({ ...base, fill: { status: 'open', giveRemaining: '0' } }, new Set(), 0)).toBe('filled');
+        // Fully taken: open while a coin payment may be outstanding, filled at once between tokens.
+        expect(deriveStatus({ ...base, fill: { status: 'open', giveRemaining: '0' } }, new Set(), 0)).toBe('open');
+        expect(deriveStatus({ ...base, row: orderRow(9, { get_tick: 'PEPE' }), fill: { status: 'open', giveRemaining: '0' } }, new Set(), 0)).toBe('filled');
     });
 
-    it('lets an applied cancel outrank an in-flight lifecycle status', () => {
-        expect(deriveStatus({ ...base, fill: { status: 'cancelling', giveRemaining: '500' } }, new Set([base.key]), 0)).toBe('cancelled');
+    it('reads an applied cancel of a sell order as closing until its last payment is settled', () => {
+        expect(deriveStatus({ ...base, fill: { status: 'cancelling', giveRemaining: '500' } }, new Set([base.key]), 0)).toBe('cancelling');
+        for (const status of ['open', 'cancelled', 'complete']) {
+            expect(deriveStatus({ ...base, fill: { status, giveRemaining: '0' } }, new Set([base.key]), 0)).toBe('cancelled');
+        }
+        expect(deriveStatus({ ...base, fill: null }, new Set([base.key]), 0)).toBe('cancelled');
+    });
+
+    it('reads an applied cancel of a buy order as closed whatever its state still says', () => {
+        const buy = { ...base, row: orderRow(9, { give_tick: null, get_tick: 'DOGESWAP' }) };
+        for (const status of ['cancelling', 'cancelled', 'complete']) {
+            expect(deriveStatus({ ...buy, fill: { status, giveRemaining: '0' } }, new Set([base.key]), 0)).toBe('cancelled');
+        }
     });
 
     it('reads the state block off a detail and nothing else', () => {
         expect(fillStateOf(detail(1, 'complete', '0'))).toEqual({
-            status: 'complete', giveRemaining: '0', expiration: String(FUTURE),
+            status: 'complete', giveRemaining: '0', getRemaining: '0', expiration: String(FUTURE),
         });
         expect(fillStateOf({ action: 'ORDER' })).toBeNull();
         expect(fillStateOf(null)).toBeNull();

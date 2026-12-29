@@ -76,6 +76,51 @@ const PRUNED_PREFIX = BROADCAST_QUEUE_PRUNED_PREFIX;
 /** Journal length cap, shared by the engine and the lease reload. */
 export const OWED_SETTLEMENT_LIMIT = 50;
 
+const SIGNED_BYTE_FIELD = /^(?:signed|reveal)?txhex$/i;
+
+/** Whether an owed payload contains signed transaction bytes that never belong in the journal. */
+export function hasSignedByteField(value) {
+    if (!value || typeof value !== 'object') return false;
+    if (Array.isArray(value)) return value.some(hasSignedByteField);
+    return Object.entries(value).some(([key, nested]) => (
+        SIGNED_BYTE_FIELD.test(key) || hasSignedByteField(nested)
+    ));
+}
+
+/** Copy a payload without its signed transaction bytes, at any depth. */
+export function withoutSignedByteFields(value) {
+    if (!value || typeof value !== 'object') return value;
+    if (Array.isArray(value)) return value.map(withoutSignedByteFields);
+    return Object.fromEntries(Object.entries(value)
+        .filter(([key]) => !SIGNED_BYTE_FIELD.test(key))
+        .map(([key, nested]) => [key, withoutSignedByteFields(nested)]));
+}
+
+/**
+ * The same owed write without signed bytes. A patch that moved a record from
+ * its landed commit to its reveal becomes a reveal record, whose replay takes
+ * the bytes from the PendingTx; any other patch keeps every remaining field,
+ * so the write still applies and the record still retires.
+ *
+ * @param {any} record
+ * @returns {any}       `record` itself when it carries no signed bytes
+ */
+export function byteFreeSettlement(record) {
+    if (!hasSignedByteField(record?.patch)) return record;
+    const patch = withoutSignedByteFields(record.patch);
+    if (record.op === 'reveal' || patch.commitLanded !== true) return { ...record, patch };
+    return {
+        ...record,
+        op: 'reveal',
+        reveal: {
+            txid: typeof patch.txid === 'string' ? patch.txid : null,
+            commitTxid: typeof patch.commitTxid === 'string' ? patch.commitTxid : null,
+        },
+        patch,
+        ...(record.op === 'discard' ? { discard: true } : {}),
+    };
+}
+
 /** Keep the newest ordinary records without ever trimming a reveal repair. */
 export function capOwedSettlementRecords(records) {
     const kept = Array.isArray(records) ? records.slice() : [];
@@ -104,6 +149,11 @@ export function owedRecordKey(record) {
 /** PendingTx statuses an owed patch can still write over; any other is terminal. */
 const WRITABLE_OWED_STATUSES = new Set(['queued', 'broadcasting']);
 
+/** Whether an owed patch moves its PendingTx to a final status. */
+export function isFinalOwedPatch(patch) {
+    return typeof patch?.status === 'string' && !WRITABLE_OWED_STATUSES.has(patch.status);
+}
+
 /**
  * Fold a later owed write for one PendingTx into the earlier one, giving the
  * record whose replay equals replaying both in order. Patches stack, and a
@@ -121,8 +171,7 @@ const WRITABLE_OWED_STATUSES = new Set(['queued', 'broadcasting']);
 export function foldOwedSettlement(prior, next) {
     if (!prior || typeof prior !== 'object' || prior.pendingTxId !== next?.pendingTxId) return next;
     if (prior.op === 'discard' || prior.discard === true) return prior;
-    const priorStatus = prior.patch?.status;
-    if (typeof priorStatus === 'string' && !WRITABLE_OWED_STATUSES.has(priorStatus)) return prior;
+    if (isFinalOwedPatch(prior.patch)) return prior;
     if (prior.op === 'reveal') {
         // A later reveal is the same promotion, dropped unless it already
         // carries the patch or discard folded onto it in memory.

@@ -23,6 +23,7 @@
 // radius of any future logging or telemetry bug in the popup layer.
 
 import { schemas } from '@xchain-wallet/core';
+import { Transaction } from 'bitcoinjs-lib';
 import {
     hydrateCustomChainsFromSettings,
     reconcileCustomChainsFromSettings,
@@ -48,6 +49,10 @@ import {
     QUEUED_BROADCAST_IN_FLIGHT_NAME,
     classifyBroadcastFailure,
     isAlreadyOnNetworkRejection,
+    isBroadcastUnanswered,
+    isSpendConflictRejection,
+    refusalMayMeanSent,
+    REPLACEMENT_LOST_ERROR,
 } from '@xchain-wallet/core/flows/broadcastPermanence.js';
 import {
     BROADCAST_QUEUE_UNAVAILABLE_NAME,
@@ -56,6 +61,7 @@ import {
     inputAddresses,
 } from '@xchain-wallet/core/flows/inputLiveness.js';
 import { unconfirmedPendingDeltas } from '@xchain-wallet/core/flows/pendingDeltas.js';
+import { awaitsRevealOfMinedCommit } from '@xchain-wallet/core/flows/twoPartConfirmation.js';
 import { assertSigningAllowed } from '@xchain-wallet/core/flows/panicMode.js';
 import { defaultAddressTypeForAccount } from '@xchain-wallet/core/flows/_addressIndexSpace.js';
 import { defaultAddressTypeForWallet } from '@xchain-wallet/core/flows/_defaultAddressType.js';
@@ -93,11 +99,37 @@ import {
     isOriginBlocked,
     removeBlockedOrigin,
 } from '@xchain-wallet/core/flows/blocklist.js';
-import { planRbfReplacement } from '@xchain-wallet/core/flows/rbfPlan.js';
+import { planRbfReplacement, RbfPlanError } from '@xchain-wallet/core/flows/rbfPlan.js';
+import { sigopAdjustedVsize } from '@xchain-wallet/core/flows/txVsize.js';
+import {
+    CPFP_DESCRIPTOR_PARITY_ACTIVATION_HEIGHTS,
+    resolveWalletSignedPolicyActive,
+} from '@xchain-wallet/core/flows/protocolActivations.js';
+import {
+    assertReplacementPsbt as assertCoreReplacementPsbt,
+    assertStoredRevealReplacement as assertCoreStoredRevealReplacement,
+    buildReplacementPsbt,
+    rebuildRevealPsbt as rebuildCoreRevealPsbt,
+    recoverReplacementActionString as recoverCoreReplacementActionString,
+} from '@xchain-wallet/core/flows/replacementBuild.js';
+import {
+    assertCpfpChildPsbt as assertCoreCpfpChildPsbt,
+    buildCpfpChildPsbt,
+    signedParentEstimate as coreSignedParentEstimate,
+    transactionForSizing as coreTransactionForSizing,
+} from '@xchain-wallet/core/flows/cpfpBuild.js';
+import {
+    CpfpPlanError,
+    cpfpAncestor,
+    pendingSpentOutpoints,
+    planCpfpChild,
+} from '@xchain-wallet/core/flows/cpfpPlan.js';
+import { batchedCallRefusal, dustThresholdForCoin, resolveDustThreshold } from '../../../core/src/sdk/nativeFeePreflight.js';
 import { WALLET_VERSION } from '@xchain-wallet/core/buildInfo.js';
 import { sharedListDirectory } from '@xchain-wallet/core/flows/sharedLists.js';
 import { listTickCoinSupport } from '@xchain-wallet/core/flows/listTickCoinSupport.js';
 import { listAnyCoinItemsSupport } from '@xchain-wallet/core/flows/listAnyCoinItemsSupport.js';
+import { listRemoveByAddressIdSupport } from '@xchain-wallet/core/flows/listRemoveByAddressIdSupport.js';
 import { sdkSupportedAddressTypes } from '@xchain-wallet/core/flows/sdkAddressTypes.js';
 import { supplyHistoryFor } from '@xchain-wallet/core/flows/supplyHistory.js';
 import { walletHistoryBatch, walletNativeHistoryBatch } from '@xchain-wallet/core/flows/walletValueReads.js';
@@ -105,6 +137,7 @@ import { getSignerRecord } from '@xchain-wallet/core/flows/registerSigner.js';
 import { accountDeviceSignerId } from '@xchain-wallet/core/flows/addressCustody/accountCustody.js';
 import { mintedAmountForAddress } from '@xchain-wallet/core/flows/mintedAmount.js';
 import { capRbfToDescriptor } from '@xchain-wallet/core/flows/rbfCap.js';
+import { isBareOneOfThreeMultisigOutput } from '@xchain-wallet/core/flows/psbtCarrierOutput.js';
 import { assertWalletUnlockedForReveal } from '@xchain-wallet/core/flows/revealAccess.js';
 import { multipartPairSizes } from '@xchain-wallet/core/flows/uploadMethod.js';
 import { createFileRefResolver } from '@xchain-wallet/core/flows/fileRefSource.js';
@@ -116,7 +149,11 @@ import { logConsole } from '@xchain-wallet/core/shared/utils/logConsole.js';
 import { getDefaultAlertInbox } from '@xchain-wallet/core/shared/alertInbox.js';
 import { rawTxid } from '@xchain-wallet/core/signers/verifySignedTx.js';
 import { PREVOUT_NOT_UNSPENT, assertBroadcastSignaturesVerify } from '@xchain-wallet/core/signers/verifyTxSignatures.js';
+import { decodeWatcherBundle } from '@xchain-wallet/core/flows/watcherPsbtBundle.js';
+import { assertRevealSpendsCommitLegs } from '../../../core/src/sdk/p2shRevealInputs.js';
+import { broadcastWatcherBundle } from '@xchain-wallet/core/flows/broadcastWatcherBundle.js';
 import { spentInputsVerdict } from '@xchain-wallet/core/flows/deployLegWait.js';
+import { MAYBE_LANDED_MESSAGE, isOnNetwork } from '@xchain-wallet/core/flows/landedLookup.js';
 import { MessageHost } from './MessageHost.js';
 import { registerBridgeHandlers } from '../bridge/handlers.js';
 import {
@@ -665,6 +702,19 @@ async function addressesByWallet(_req, { vault, chainRegistry }) {
     return out;
 }
 
+// Routes that record a change address before the encoder has answered.
+const CHANGE_ROTATING_ROUTES = [
+    'action.composeForConfirm',
+    'action.quoteMaxSendable',
+    'action.vote.composeForConfirm',
+    'action.bet.composeForConfirm',
+    'action.gatedPublish.composeForConfirm',
+    'action.message.composeForConfirm',
+];
+
+/** The change address each running request recorded, by its request object. */
+const recordedChange = new WeakMap();
+
 /**
  * confirm-path preamble shared by every `*.composeForConfirm` route:
  * settle where the change output pays, then collect the wallet's own
@@ -714,6 +764,7 @@ async function confirmChangeAndOwnAddresses({
                 settings: await vault.settings.get(),
             });
             if (resolved?.address) change = resolved.address;
+            if (resolved?.record) recordedChange.set(req, resolved.record);
         }
     } catch {
         // Fail open to the spending address: a privacy preference must never
@@ -780,23 +831,17 @@ function isDeviceSource(source) {
 
 /**
  * The spending Address record that decides whether an oversized payload may
- * ride the Taproot envelope: the vault's own record when the request names one,
- * else the request's `from`. A wrong claim cannot strand coin, because the
- * submit path signs the reveal before it broadcasts the commit.
+ * ride the Taproot envelope. Use the signing path's wallet-scoped lookup so
+ * compose and signing agree when a request names the address by any supported
+ * id field or by its address string.
  *
  * @param {any} vault
  * @param {any} req
  * @returns {Promise<{ source?: string }|null>}
  */
 async function envelopeSignerOf(vault, req) {
-    const id = req?.from?.addressId;
-    if (typeof id === 'string' && id.length > 0) {
-        // An unreadable record falls back to the request, never to a guess.
-        try {
-            const record = await vault.addresses.get(id);
-            if (record) return record;
-        } catch { /* fall through */ }
-    }
+    const record = await storedRecordForSigning(req, vault);
+    if (record) return record;
     return req?.from && typeof req.from === 'object' ? req.from : null;
 }
 
@@ -966,7 +1011,7 @@ async function linkedDeviceSignerForVerify(req, vault) {
         throw new Error('receive.verifyAddress: on-device verification is only for hardware addresses');
     }
     if (!address.signerId) {
-        throw new Error('receive.verifyAddress: this address is not linked to a paired hardware wallet; re-pair it');
+        throw new Error(schemas.UNLINKED_DEVICE_ADDRESS_MESSAGE);
     }
     const descriptor = await resolveSigner({ vault, address });
     if (!schemas.isDeviceSignerKind(descriptor.kind)) {
@@ -1002,6 +1047,14 @@ function pooledSoftwareSession(signerPool, walletId, password) {
     let masterKey = null;
     try { masterKey = pooled.getMasterKey(); } catch { return null; }
     return masterKey instanceof Uint8Array && masterKey.length > 0 ? { signer: pooled, masterKey } : null;
+}
+
+async function syncSigningKeyCache(vaultKeyring, vault, signerPool, knownWalletKeys) {
+    try {
+        await vaultKeyring?.syncSigningKeys?.(vault, signerPool, knownWalletKeys);
+    } catch (err) {
+        console.error('[xchain] signing-key session refresh failed:', err);
+    }
 }
 
 /**
@@ -1064,7 +1117,12 @@ const SPENDING_ACTION_TYPES = [
 
 // Software-signed routes outside the action.* namespace that spend coins and
 // broadcast; each claims them like the action routes above.
-const SPENDING_ROUTES_OUTSIDE_ACTIONS = ['messaging.handshake', 'wallet.publishLabels'];
+const SPENDING_ROUTES_OUTSIDE_ACTIONS = [
+    'messaging.handshake',
+    'wallet.publishLabels',
+    'tx.cpfp',
+    'broadcast.watcherBundle',
+];
 
 /**
  * The stored Address a signing request names: by id when that resolves, else by
@@ -1139,10 +1197,10 @@ async function storedRecordForSigning(req, vault) {
  * that names no device: the flow would fall back to unlocking the wallet's
  * software seed and sign the address's path with the wrong key. A route whose
  * flow refuses those two itself, or that signs nothing, passes `leaveToFlow`
- * and gets back true for a device address that names no device, which means
- * "hand the flow no signer". A record that cannot be found is left to the
- * flow, which reports the missing address. A request with no id is resolved by
- * its address string within the request wallet before that rule applies.
+ * and gets back true for either case, which means "hand the flow no signer".
+ * A record that cannot be found is left to the flow, which reports the missing
+ * address. A request with no id is resolved by its address string within the
+ * request wallet before that rule applies.
  *
  * @param {any} req
  * @param {any} vault
@@ -1155,11 +1213,12 @@ async function checkSignerAgainstStoredAddress(req, vault, leaveToFlow) {
     const named = record.id;
     const signerId = typeof req?.signerId === 'string' && req.signerId.length > 0 ? req.signerId : null;
     if (record.source === 'watch-only') {
-        if (leaveToFlow) return false;
+        if (leaveToFlow) return true;
         throw new Error(`address "${named}" is watch-only; it has no signer`);
     }
     if (isDeviceSource(record.source)) {
         if (signerId === null && leaveToFlow) return true;
+        if (!record.signerId) throw new Error(schemas.UNLINKED_DEVICE_ADDRESS_MESSAGE);
         if (signerId !== record.signerId) {
             throw new Error(`address "${named}" is a ${record.source} address; sign it with its own device`);
         }
@@ -1342,20 +1401,83 @@ function permanentReleasePatch(entry, failure) {
 }
 
 /**
- * The refusal a queued entry settles with when its inputs are spent and the chain,
- * not a node, said why. `conflict` retires the entry as permanent, `unknown` backs
- * it off as transient. The settlement reads the same text classifier it applies to
- * a node's refusal, so each wording is chosen to land on its side of that split
- * (spent-conflict wording is permanent; a network-read failure is transient), and
- * neither reads as "already on the network".
+ * Preserve the landed commit identity when a replacement reveal enters the
+ * live broadcast queue. Plain replacement entries carry no marker.
  *
- * @param {'conflict'|'unknown'} verdict
+ * @param {{ commitLanded?: boolean, commitTxid?: string }|null} pending
+ * @returns {{ commitLanded: true, commitTxid?: string }|{}}
+ */
+export function replacementQueueCommitFields(pending) {
+    if (pending?.commitLanded !== true) return {};
+    return {
+        commitLanded: true,
+        ...(typeof pending.commitTxid === 'string' && pending.commitTxid
+            ? { commitTxid: pending.commitTxid }
+            : {}),
+    };
+}
+
+/**
+ * Word the refusal a queued entry settles with when the chain says its inputs are spent.
+ * The failure classifier reads the text: `conflict` is permanent, the others transient.
+ *
+ * @param {'conflict'|'unknown'|'unseen'} verdict
  * @returns {Error}
  */
 function spentInputsError(verdict) {
+    if (verdict === 'unseen') {
+        return new Error('The commit this transaction spends is not visible on the network yet. Try again shortly.');
+    }
     return new Error(verdict === 'conflict'
         ? 'The coins this transaction spends were already spent by another transaction, so it can never confirm. Compose a fresh transaction.'
-        : 'The coins this transaction spends appear spent, but the network could not confirm whether this transaction landed. Check your history before discarding it.');
+        : MAYBE_LANDED_MESSAGE);
+}
+
+/** Longest a queue listing waits for its lookups; slower ones settle behind it. */
+const QUEUE_LIST_LOOKUP_WAIT_MS = 2_000;
+
+/** Tell whether every attempt to send a queued entry ended in a clear refusal. */
+function everyAttemptRefused(entry) {
+    return entry?.broadcastUnanswered === false && entry.resumedClaim !== true;
+}
+
+/** Tell whether a send that ended without an answer reached the network anyway. */
+async function landedUnanswered(sdk, err, txid, address) {
+    return isBroadcastUnanswered(err) && isOnNetwork({ sdk, txid, address });
+}
+
+/**
+ * Tell whether every one of these coins is an output of the queued reveal's own
+ * commit, named by the entry or by its vault record.
+ *
+ * @param {object} vault
+ * @param {{ commitTxid?: string, pendingTxId?: string }} entry
+ * @param {Array<{ txid?: string }|undefined>} outpoints
+ * @returns {Promise<boolean>}
+ */
+async function spendsOwnCommit(vault, entry, outpoints) {
+    const spent = String(outpoints[0]?.txid ?? '').toLowerCase();
+    if (!spent || outpoints.some((outpoint) => String(outpoint?.txid ?? '').toLowerCase() !== spent)) return false;
+    if (String(entry.commitTxid ?? '').toLowerCase() === spent) return true;
+    if (!entry.pendingTxId) return false;
+    try {
+        const record = await vault.pendingTxs.get(entry.pendingTxId);
+        return String(record?.commitTxid ?? '').toLowerCase() === spent;
+    } catch {
+        return false;
+    }
+}
+
+/** Tell whether a queued pair's reveal can be sent, which proves its commit landed. */
+async function pairCommitLanded(sdk, reveal) {
+    try {
+        await assertBroadcastSignaturesVerify({
+            sdk, txHex: reveal.txHex, signerId: 'broadcast.queue.broadcast', envelopeReveal: true,
+        });
+        return true;
+    } catch {
+        return false;
+    }
 }
 
 const QUEUED_BROADCAST_RETRY_BASE_MS = 1_000;
@@ -1364,6 +1486,68 @@ const QUEUED_BROADCAST_RETRY_MAX_MS = 60_000;
 function queuedBroadcastRetryDelay(attempt) {
     const exponent = Math.max(0, Math.min(16, attempt - 1));
     return Math.min(QUEUED_BROADCAST_RETRY_MAX_MS, QUEUED_BROADCAST_RETRY_BASE_MS * (2 ** exponent));
+}
+
+function importedPsbtAction(req, sdk, psbtHex) {
+    const shown = req?.decodedAction;
+    if (!shown || typeof shown !== 'object' || typeof shown.actionString !== 'string') return null;
+    try {
+        const decoded = sdk?.decoder?.decodeActionStringFromPsbt?.(psbtHex);
+        if (decoded?.ok !== true || decoded.actionString !== shown.actionString) return null;
+        const described = typeof sdk?.decoder?.parse === 'function'
+            ? sdk.decoder.parse(decoded.actionString, { carrier: decoded.carrier })
+            : null;
+        if (described && described.ok !== true) return null;
+        return {
+            ...shown,
+            actionString: decoded.actionString,
+            action: described?.action || decoded.action || shown.action || null,
+            version: described?.version ?? shown.version ?? null,
+            params: described?.params || shown.params || null,
+            carrier: decoded.carrier || shown.carrier || null,
+            carrierOutputs: decoded.carrierOutputs ?? shown.carrierOutputs ?? null,
+        };
+    } catch {
+        return null;
+    }
+}
+
+function importedCarrier(decomposed, decodedAction) {
+    const outputs = Array.isArray(decomposed?.outputs) ? decomposed.outputs : [];
+    const scripts = outputs.map((output) => String(output?.scriptPubKeyHex || '').toLowerCase());
+    if (outputs.some(isBareOneOfThreeMultisigOutput)) return 'MULTISIGN';
+    if (scripts.some((script) => script.startsWith('6a'))) return 'OP_RETURN';
+    if (outputs.some((output, index) => (
+        output?.scriptType === 'p2sh' || /^a914[0-9a-f]{40}87$/.test(scripts[index])
+    ))) return 'P2SH';
+    if (outputs.some((output, index) => (
+        output?.scriptType === 'p2wsh' || /^0020[0-9a-f]{64}$/.test(scripts[index])
+    ))) return 'P2WSH';
+    if (outputs.some((output, index) => (
+        output?.scriptType === 'p2tr' || /^5120[0-9a-f]{64}$/.test(scripts[index])
+    ))) return 'TAPROOT';
+    const declared = String(decodedAction?.carrier || '').toUpperCase();
+    return ['OP_RETURN', 'P2SH', 'P2WSH', 'MULTISIGN', 'TAPROOT'].includes(declared)
+        ? declared
+        : null;
+}
+
+function importedCarrierOutputs(decomposed, decodedAction) {
+    const outputs = Array.isArray(decomposed?.outputs) ? decomposed.outputs : [];
+    const carrier = decodedAction?.carrier;
+    const matches = outputs.filter((output) => {
+        const script = String(output?.scriptPubKeyHex || '').toLowerCase();
+        if (carrier === 'MULTISIGN') return isBareOneOfThreeMultisigOutput(output);
+        if (carrier === 'OP_RETURN') return script.startsWith('6a');
+        if (carrier === 'P2SH') return output?.scriptType === 'p2sh' || /^a914[0-9a-f]{40}87$/.test(script);
+        if (carrier === 'P2WSH') return output?.scriptType === 'p2wsh' || /^0020[0-9a-f]{64}$/.test(script);
+        if (carrier === 'TAPROOT') return output?.scriptType === 'p2tr' || /^5120[0-9a-f]{64}$/.test(script);
+        return false;
+    });
+    const count = decodedAction?.carrierOutputs == null
+        ? null
+        : Number(decodedAction.carrierOutputs);
+    return Number.isInteger(count) && count >= 0 ? matches.slice(0, count) : matches;
 }
 
 async function retainReplacementPlan(vault, result, fallbackPsbtHex, requestedRbf, descriptor) {
@@ -1388,81 +1572,18 @@ async function retainReplacementPlan(vault, result, fallbackPsbtHex, requestedRb
     return result;
 }
 
-function assertReplacementPsbt({ replacement, plan, actionString, decodeActionStringFromPsbt, psbtHex }) {
-    const exact = (value, label) => {
-        if (typeof value === 'bigint' && value >= 0n) return value;
-        if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return BigInt(value);
-        if (typeof value === 'string' && /^\d+$/.test(value)) return BigInt(value);
-        throw new Error(`tx.replace: replacement ${label} is not an exact satoshi amount`);
-    };
-    if (!replacement || !Array.isArray(replacement.inputs) || !Array.isArray(replacement.outputs)) {
-        throw new Error('tx.replace: replacement PSBT could not be inspected');
-    }
-    const expectedInputs = plan.encoderOpts.utxos;
-    if (replacement.inputs.length !== expectedInputs.length) {
-        throw new Error('tx.replace: encoder changed the replacement input count');
-    }
-    for (let i = 0; i < expectedInputs.length; i += 1) {
-        const got = replacement.inputs[i];
-        const want = expectedInputs[i];
-        if (String(got?.prevTxHash || '').toLowerCase() !== want.txid
-            || Number(got?.prevTxIndex) !== want.vout
-            || exact(got?.value, `input ${i}`) !== exact(want.value, `planned input ${i}`)
-            || String(got?.scriptPubKeyHex || '').toLowerCase() !== want.scriptPubKey
-            || !Number.isInteger(got?.sequence)
-            || got.sequence >= 0xfffffffe) {
-            throw new Error(`tx.replace: encoder changed replacement input ${i}`);
-        }
-    }
+function exactCpfpSats(value, label) {
+    if (typeof value === 'bigint' && value >= 0n) return value;
+    if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return BigInt(value);
+    if (typeof value === 'string' && /^\d+$/.test(value)) return BigInt(value);
+    throw new Error(`tx.cpfp: ${label} is not an exact satoshi amount`);
+}
 
-    const consumed = new Set();
-    for (const wanted of plan.encoderOpts.customOutputs) {
-        const index = replacement.outputs.findIndex((output, candidate) => (
-            !consumed.has(candidate)
-            && output?.address === wanted.address
-            && exact(output?.value, `output ${candidate}`) === exact(wanted.value, 'planned output')
-        ));
-        if (index < 0) throw new Error('tx.replace: encoder changed a replacement payment');
-        consumed.add(index);
-    }
-    let changeTotal = 0n;
-    let changeCount = 0;
-    let carrierCount = 0;
-    for (let i = 0; i < replacement.outputs.length; i += 1) {
-        if (consumed.has(i)) continue;
-        const output = replacement.outputs[i];
-        const value = exact(output?.value, `output ${i}`);
-        const carrier = actionString && value === 0n
-            && String(output?.scriptPubKeyHex || '').toLowerCase().startsWith('6a');
-        if (carrier) {
-            carrierCount += 1;
-            continue;
-        }
-        if (output?.address !== plan.encoderOpts.change) {
-            throw new Error(`tx.replace: encoder added unexpected output ${i}`);
-        }
-        changeCount += 1;
-        changeTotal += value;
-    }
-
-    const inputTotal = expectedInputs.reduce((sum, input) => sum + exact(input.value, 'planned input'), 0n);
-    const fixedTotal = plan.encoderOpts.customOutputs
-        .reduce((sum, output) => sum + exact(output.value, 'planned output'), 0n);
-    const expectedChange = inputTotal - fixedTotal - BigInt(plan.replacementFeeSats);
-    const expectedChangeCount = expectedChange > 0n ? 1 : 0;
-    if (changeTotal !== expectedChange || changeCount !== expectedChangeCount) {
-        throw new Error('tx.replace: encoder changed the replacement fee or change amount');
-    }
-    if (actionString) {
-        if (carrierCount !== 1) {
-            throw new Error('tx.replace: encoder changed the replacement action carrier');
-        }
-        const decoded = decodeActionStringFromPsbt(psbtHex);
-        const encodedAction = typeof decoded === 'string' ? decoded : decoded?.actionString;
-        if (decoded?.ok === false || encodedAction !== actionString) {
-            throw new Error('tx.replace: encoder changed the replacement action');
-        }
-    }
+function coinAmountFromSats(value) {
+    const amount = BigInt(value);
+    const whole = amount / 100000000n;
+    const fraction = String(amount % 100000000n).padStart(8, '0').replace(/0+$/, '');
+    return fraction ? `${whole}.${fraction}` : String(whole);
 }
 
 const NETWORK_SWITCH_CANCEL_REASON = 'Network changed, request cancelled';
@@ -1564,6 +1685,11 @@ function toSafeWallet(w) {
  * @property {string | null} action
  * @property {number | null} version
  * @property {object | null} params
+ * @property {string | null} carrier
+ * @property {number | null} carrierOutputs
+ * @property {string | null} summary
+ * @property {Array<{label:string,value:string}>} details
+ * @property {string[]} warnings
  */
 
 /**
@@ -1732,6 +1858,9 @@ export function createBackgroundHost(deps) {
                 kind,
                 at: Date.now(),
                 finished: false,
+                // Keep a used-up coins refusal, so neither the notice nor History says nothing was sent.
+                // Keep '' for any other refusal, since a missing reason reads as maybe sent.
+                ...(kind === 'failed' && !err.commitLanded ? { error: refusalMayMeanSent(err) ? String(err.message) : '' } : {}),
                 ...commitMark,
             });
         } catch (noteErr) {
@@ -1895,15 +2024,18 @@ export function createBackgroundHost(deps) {
             if (nameClaim) await ownSpends.release(nameClaim);
             throw err;
         }
-        const claimDeps = deps?.sdkRegistry
-            ? {
-                ...deps,
+        const claimDeps = {
+            ...deps,
+            claimSpend: (builtChain, builtSdk, psbtHex) => (
+                route.claim(builtChain, psbtOutpoints(builtSdk, psbtHex))
+            ),
+            ...(deps?.sdkRegistry ? {
                 sdkRegistry: claimingSdkRegistry(deps.sdkRegistry, {
                     onBuilt: (builtChain, builtSdk, psbtHex) => route.claim(builtChain, psbtOutpoints(builtSdk, psbtHex)),
                     onSent: (sentChain, txHex) => route.sent(sentChain, rawTxOutpoints(txHex), txidOfRaw(txHex)),
                 }),
-            }
-            : deps;
+            } : {}),
+        };
         let wentOut = false;
         try {
             const result = await run(claimDeps);
@@ -2431,6 +2563,7 @@ export function createBackgroundHost(deps) {
                 });
             } catch { /* best-effort: fallback is per-op password prompt */ }
         }
+        await syncSigningKeyCache(vaultKeyring, vault, signerPool);
         // 'preserve': the vault already holds the other wallets' contacts and
         // labels, and an added wallet's published copy must not overwrite a
         // record the user edited here since.
@@ -2485,7 +2618,9 @@ export function createBackgroundHost(deps) {
     // reimplementing it, so a second copy would only be a second thing to
     // drift. The vault this reads is the host's own, opened for the session,
     // not the short-lived one the pre-host unlock handler closes.
-    host.register('wallet.passphrase.capture', async (req, { vault, chainRegistry, sdkRegistry, signerPool }) => {
+    host.register('wallet.passphrase.capture', async (req, {
+        vault, chainRegistry, sdkRegistry, signerPool, vaultKeyring,
+    }) => {
         const walletId = req?.walletId;
         if (typeof walletId !== 'string' || !walletId) {
             throw new Error('wallet.passphrase.capture: walletId is required');
@@ -2509,6 +2644,7 @@ export function createBackgroundHost(deps) {
             chainRegistry,
             sdkRegistry,
         });
+        await syncSigningKeyCache(vaultKeyring, vault, signerPool);
         // The safe projection carries `passphraseStored: true`, which is the
         // whole answer the UI needs: this wallet no longer asks for anything
         // but the password.
@@ -2758,12 +2894,13 @@ export function createBackgroundHost(deps) {
         if (patch && Object.prototype.hasOwnProperty.call(patch, 'sdkEndpoints')
             && typeof sdkRegistry?.applyEndpointOverridesFromSettings === 'function') {
             const applied = sdkRegistry.applyEndpointOverridesFromSettings(result);
-            // Live sockets were opened on the instances just dropped; a shell
-            // that holds them re-syncs here. A network event is not used: it
-            // remounts the popup's network state.
+            // Re-sync live sockets held by the dropped instances.
+            // Return before the socket handshake because web reload waits here.
             if (applied?.changed?.length > 0 && typeof onSdkEndpointsChanged === 'function') {
                 try {
-                    await onSdkEndpointsChanged(applied.changed);
+                    Promise.resolve(onSdkEndpointsChanged(applied.changed)).catch((err) => {
+                        console.error('[xchain] endpoint change follow-up failed:', err);
+                    });
                 } catch (err) {
                     console.error('[xchain] endpoint change follow-up failed:', err);
                 }
@@ -3273,7 +3410,9 @@ export function createBackgroundHost(deps) {
     // + conflict policy. Returns the imported walletId + write/skip
     // counts so the shell can surface "Imported wallet 'X' with N
     // addresses" copy.
-    host.register('wallet.importBackup', async (req, { vault, vaultKeyring, chainRegistry, sdkRegistry }) => {
+    host.register('wallet.importBackup', async (req, {
+        vault, vaultKeyring, chainRegistry, sdkRegistry, signerPool,
+    }) => {
         await assertRestoreDevicePassword(req?.devicePassword, vault, vaultKeyring);
         // The re-seal's key, lent so the recovery record needs no second derivation.
         let lentKey = null;
@@ -3296,6 +3435,12 @@ export function createBackgroundHost(deps) {
                 chainRegistry,
             });
             if (r.writes?.settings) await rehydrateAfterSettingsRestore(vault, chainRegistry, sdkRegistry);
+            await syncSigningKeyCache(
+                vaultKeyring,
+                vault,
+                signerPool,
+                lentKey && r.walletId ? new Map([[r.walletId, lentKey]]) : undefined,
+            );
             await publishSurfaceState('wallets', { change: 'added', walletId: r.walletId });
             // Copied synchronously inside, so the finally below may zero ours.
             refreshPhraseRecoveryAfterAdd({ vault, vaultKeyring }, req?.devicePassword,
@@ -3322,30 +3467,43 @@ export function createBackgroundHost(deps) {
     // locations are fetched; on-chain FILE references are a follow-up
     // that needs SDK wiring and are rejected explicitly rather than
     // silently ignored.
-    host.register('wallet.importBackupPointer', async (req, { vault, vaultKeyring, chainRegistry, sdkRegistry }) => {
+    host.register('wallet.importBackupPointer', async (req, {
+        vault, vaultKeyring, chainRegistry, sdkRegistry, signerPool,
+    }) => {
         await assertRestoreDevicePassword(req?.devicePassword, vault, vaultKeyring);
-        const r = await restoreFromBackupPointer({
-            vault,
-            pointer: req?.pointer,
-            password: req?.password,
-            walletPassword: req?.walletPassword,     // As wallet.importBackup above
-            devicePassword: req?.devicePassword,
-            onConflict: req?.onConflict,
-            mode: req?.mode,
-            chainRegistry,
-            resolveBackupContent: resolveBackupPointerContent,
-        });
-        if (r.writes?.settings) await rehydrateAfterSettingsRestore(vault, chainRegistry, sdkRegistry);
-        await publishSurfaceState('wallets', { change: 'added', walletId: r.walletId });
-        refreshPhraseRecoveryAfterAdd({ vault, vaultKeyring }, req?.devicePassword);
-        return {
-            walletId: r.walletId,
-            writes: r.writes,
-            skipped: r.skipped,
-            rekeyed: r.rekeyed,
-            walletName: r.payload?.wallet?.name,
-            pointer: r.pointer,
-        };
+        let lentKey = null;
+        try {
+            const r = await restoreFromBackupPointer({
+                onDeviceKey: (key) => {
+                    if (lentKey) lentKey.fill(0);
+                    lentKey = new Uint8Array(key);
+                },
+                vault,
+                pointer: req?.pointer,
+                password: req?.password,
+                walletPassword: req?.walletPassword,     // As wallet.importBackup above
+                devicePassword: req?.devicePassword,
+                onConflict: req?.onConflict,
+                mode: req?.mode,
+                chainRegistry,
+                resolveBackupContent: resolveBackupPointerContent,
+            });
+            if (r.writes?.settings) await rehydrateAfterSettingsRestore(vault, chainRegistry, sdkRegistry);
+            const walletKeys = lentKey && r.walletId ? new Map([[r.walletId, lentKey]]) : undefined;
+            await syncSigningKeyCache(vaultKeyring, vault, signerPool, walletKeys);
+            await publishSurfaceState('wallets', { change: 'added', walletId: r.walletId });
+            refreshPhraseRecoveryAfterAdd({ vault, vaultKeyring }, req?.devicePassword, walletKeys);
+            return {
+                walletId: r.walletId,
+                writes: r.writes,
+                skipped: r.skipped,
+                rekeyed: r.rekeyed,
+                walletName: r.payload?.wallet?.name,
+                pointer: r.pointer,
+            };
+        } finally {
+            if (lentKey) lentKey.fill(0);
+        }
     });
 
     // §35.1: destructively remove a wallet and all its descendants.
@@ -3366,6 +3524,7 @@ export function createBackgroundHost(deps) {
         if (signerPool && typeof signerPool.evict === 'function') {
             try { signerPool.evict(walletId); } catch { /* best-effort */ }
         }
+        await syncSigningKeyCache(vaultKeyring, vault, signerPool);
         // The queued-broadcast surface is keyed by walletId on its own storage
         // key, so `removeWallet`'s PendingTx prune does not reach it. Left
         // alone, the removed wallet's entries keep their signed spends in the
@@ -4005,6 +4164,8 @@ export function createBackgroundHost(deps) {
                 ...(req.feePerKb !== undefined && { feePerKb: req.feePerKb }),
                 ...(req.rbf !== undefined && { rbf: req.rbf }),
                 ...(Array.isArray(req.utxos) && req.utxos.length > 0 ? { utxos: req.utxos } : {}),
+                ...(req.encoding ? { encoding: req.encoding } : {}),
+                ...(req.options ? { options: req.options } : {}),
             };
         }
 
@@ -4106,12 +4267,14 @@ export function createBackgroundHost(deps) {
         return free.length === rows.length ? null : free;
     }
 
-    // The Advanced section's coin and change choices for the routes that
+    // Apply the Advanced section's spend and encoding choices to routes that
     // build their own encoder options (vote, bet, message, gated publish).
     // The change address must be one of this wallet's, as on the generic route.
     function withCallerSpendChoices(req, encoderOpts, ownAddresses, route) {
         let next = encoderOpts;
         if (Array.isArray(req?.utxos) && req.utxos.length > 0) next = { ...next, utxos: req.utxos };
+        if (req?.encoding) next = { ...next, encoding: req.encoding };
+        if (req?.options) next = { ...next, options: { ...(next.options || {}), ...req.options } };
         if (typeof req?.change === 'string' && req.change) {
             if (!ownAddresses.includes(req.change)) {
                 throw new Error(`${route}: change address does not belong to this wallet`);
@@ -4263,13 +4426,36 @@ export function createBackgroundHost(deps) {
         }
         // The Approve-time re-quote must see an oracle round that landed after
         // compose, never compose's own quote reused or served from the cache.
-        return flows.explorerFreshScope(sdk, () => sdk.quoteNativeFee(actionString, { source: req?.source }));
+        const rawQuote = await flows.explorerFreshScope(
+            sdk,
+            () => sdk.quoteNativeFee(actionString, { source: req?.source }),
+        );
+        const quote = await flows.selectDeployConstructorFee(rawQuote, {
+            sdk,
+            action: actionString.split('|')[0],
+            actionString,
+        });
+        const quotedRaw = quote?.requiredFeeSatsExact ?? quote?.requiredFeeSats;
+        const quotedText = String(quotedRaw ?? '').trim();
+        const dustThresholdSats = resolveDustThreshold(sdk);
+        if (!/^\d+$/.test(quotedText) || dustThresholdSats === null) return quote;
+        const payable = BigInt(quotedText) > 0n && BigInt(dustThresholdSats) > BigInt(quotedText)
+            ? dustThresholdSats
+            : Number(quotedText);
+        return {
+            ...quote,
+            requiredFeeSats: payable,
+            ...(quote?.requiredFeeSatsExact != null ? { requiredFeeSatsExact: String(payable) } : {}),
+            dustThresholdSats,
+        };
     });
 
     // Price the draft action for display while the form is being edited. This
     // uses the SDK's normal cached reads because only the Approve-time guard
     // needs a fresh-scoped quote, and this preview never signs or spends.
-    host.register('action.quoteProtocolFee', async (req, { sdkRegistry }) => {
+    // A newer request with the same `previewId` ends the older one's reads.
+    const feePreviews = new Map();
+    host.register('action.quoteProtocolFee', async (req, { sdkRegistry, vault }) => {
         const chainId = req?.chainId;
         if (typeof chainId !== 'string' || !chainId) {
             throw new Error('action.quoteProtocolFee: chainId is required');
@@ -4284,13 +4470,39 @@ export function createBackgroundHost(deps) {
         }
         const sdk = sdkRegistry.get(chainId);
         if (typeof sdk?.quoteNativeFee !== 'function') return null;
+        const previewId = typeof req.previewId === 'string' && req.previewId ? req.previewId : null;
+        const abort = new AbortController();
+        if (previewId) {
+            feePreviews.get(previewId)?.abort();
+            feePreviews.set(previewId, abort);
+        }
         try {
-            return await sdk.quoteNativeFee(
+            if (actionData.action === 'DEPLOY' && typeof actionData.params.CODE === 'string') {
+                const total = await flows.quoteDeployPublish({
+                    vault,
+                    sdkRegistry,
+                    chainId,
+                    source: req.source,
+                    params: actionData.params,
+                    resumeId: req.resumeId,
+                    payFeeInNativeCoin: req.payFeeInNativeCoin !== false,
+                    signal: abort.signal,
+                });
+                if (total !== undefined) return total;
+            }
+            const rawQuote = await sdk.quoteNativeFee(
                 { action: actionData.action, params: actionData.params },
                 { source: req.source },
             );
-        } catch {
-            return null;
+            const selected = await flows.selectDeployConstructorFee(rawQuote, {
+                sdk, action: actionData.action, params: actionData.params,
+            });
+            return await flows.applyNativeDustFloor(selected, resolveDustThreshold(sdk));
+        } catch (error) {
+            // A batch the network will not price is an answer; any other failure is none.
+            return batchedCallRefusal(error)?.quote ?? null;
+        } finally {
+            if (previewId && feePreviews.get(previewId) === abort) feePreviews.delete(previewId);
         }
     });
 
@@ -4304,12 +4516,22 @@ export function createBackgroundHost(deps) {
         if (typeof chainId !== 'string' || !chainId) {
             throw new Error('action.preflight: chainId is required');
         }
-        if (typeof req?.actionString !== 'string' || !req.actionString) {
-            throw new Error('action.preflight: actionString is required');
-        }
         const sdk = sdkRegistry.get(chainId);
         if (typeof sdk?.preflight !== 'function') {
             throw new Error(`action.preflight: SDK for "${chainId}" lacks preflight`);
+        }
+        let actionString = req?.actionString;
+        if (typeof actionString !== 'string' || !actionString) {
+            const actionData = req?.actionData;
+            if (!actionData || typeof actionData !== 'object' || Array.isArray(actionData)
+                || typeof actionData.action !== 'string' || !actionData.action
+                || !actionData.params || typeof actionData.params !== 'object' || Array.isArray(actionData.params)) {
+                throw new Error('action.preflight: actionString or actionData is required');
+            }
+            if (typeof sdk?.actions?.createAction !== 'function') {
+                throw new Error(`action.preflight: SDK for "${chainId}" lacks actions.createAction`);
+            }
+            actionString = sdk.actions.createAction(actionData).actionString;
         }
         // §4.7: net the host-shared reservations for this chain into localDeltas
         // so a second approval window sees the first's approved-but-unbroadcast
@@ -4335,7 +4557,7 @@ export function createBackgroundHost(deps) {
             }
         } catch { /* best-effort; a pending-read hiccup must not fail the pre-flight */ }
         const localDeltas = [...callerDeltas, ...reserved, ...pendingDeltas];
-        const run = (attempt) => sdk.preflight(req.actionString, {
+        const run = (attempt) => sdk.preflight(actionString, {
             source: req.source,
             chain: chainId,
             localDeltas: localDeltas.length ? localDeltas : undefined,
@@ -4355,10 +4577,26 @@ export function createBackgroundHost(deps) {
         // listing as a balance of 0. A copy cached from before an ISSUE once
         // refused a dispenser for a token its seller held. Fresh reads change
         // no URL or header, so they add no CORS preflight.
-        const report = await flows.retryRateLimitedPreflight(sdk, (attempt) => (
-            flows.explorerFreshScope(sdk, () => run(attempt))
-        ));
-        return settleAmountRule(sdk, req.actionString, report);
+        let report = null;
+        try {
+            report = await flows.retryRateLimitedPreflight(sdk, (attempt) => (
+                flows.explorerFreshScope(sdk, () => run(attempt))
+            ));
+        } catch (error) {
+            // A transport timeout must not erase wallet-owned height rules. If
+            // none applies, preserve the existing best-effort rejection path.
+            const local = await flows.applyWalletPreflightPolicy({
+                sdk, chainId, actionString, report: null,
+                allowHeightRequest: req.mode !== 'local',
+            });
+            if (local) return local;
+            throw error;
+        }
+        const settled = await settleAmountRule(sdk, actionString, report);
+        return flows.applyWalletPreflightPolicy({
+            sdk, chainId, actionString, report: settled,
+            allowHeightRequest: req.mode !== 'local',
+        });
     });
 
     // Retain the amount marker when dry-run approval downgrades a client format refusal.
@@ -4567,6 +4805,7 @@ export function createBackgroundHost(deps) {
         restoreQueueFromVault,
         reconcileRestoredEntries,
         syncEntryToDurableRecord,
+        lookupDue,
         enqueueOnBroadcastFailure,
         enqueueSignedBroadcast,
         isWalletRemoved,
@@ -4594,6 +4833,7 @@ export function createBackgroundHost(deps) {
             .map((e) => ({
                 id: e.id,
                 kind: e.kind,
+                mayHaveSent: e.kind === 'failed' && e.error !== '',
                 chainId: e.chainId,
                 txid: e.txid,
                 amount: e.amount,
@@ -4624,6 +4864,8 @@ export function createBackgroundHost(deps) {
             // the two statuses the reconcile keeps anyway.
             await reconcileRestoredEntries(vault, req.walletId, sdkRegistry);
             await restoreQueueFromVault(vault, chainRegistry, req.walletId);
+            await closeSupersededEntries(vault, req.walletId);
+            await closeLandedEntries(req.walletId, { vault, chainRegistry, sdkRegistry });
         }
         return [...getQueue(req?.walletId)];
     });
@@ -4694,6 +4936,386 @@ export function createBackgroundHost(deps) {
         }
     });
 
+    async function cpfpTx(req, {
+        vault, chainRegistry, sdkRegistry, signerPool, claimSpend,
+    }) {
+        const chainId = req?.chainId;
+        const walletId = req?.walletId;
+        const requestedTxid = req?.txid ?? req?.originalTxHash;
+        if (typeof chainId !== 'string' || !chainId) throw new Error('tx.cpfp: chainId is required');
+        if (typeof walletId !== 'string' || !walletId) throw new Error('tx.cpfp: walletId is required');
+        if (typeof requestedTxid !== 'string' || !requestedTxid) throw new Error('tx.cpfp: txid is required');
+
+        const descriptor = chainRegistry.get(chainId);
+        if (!descriptor) throw new Error(`tx.cpfp: unknown chain "${chainId}"`);
+        const sdk = sdkRegistry.get(chainId);
+        if (typeof sdk?.wallet?.decomposePsbt !== 'function'
+            || typeof sdk?.encoder?.broadcastTx !== 'function') {
+            throw new Error(`tx.cpfp: SDK for "${chainId}" lacks child transaction methods`);
+        }
+
+        const accounts = await vault.accounts.findBy('walletId', walletId);
+        const accountIds = new Set(accounts.map((account) => account.id));
+        const addresses = await vault.addresses.list();
+        const importedAddressIds = await importedAddressIdsForStrict(vault, walletId);
+        const walletAddresses = addresses.filter((address) => (
+            addressBelongsToWallet(address, accountIds, importedAddressIds)
+        ));
+        await flushOwedSettlements(vault);
+        const records = await vault.pendingTxs.list();
+        const lowerHash = (value) => String(value || '').toLowerCase();
+        const record = records.find((candidate) => (
+            candidate?.revealKept !== true
+            && [candidate?.txid, candidate?.commitTxid, candidate?.revealTxid]
+                .some((value) => lowerHash(value) === lowerHash(requestedTxid))
+            && candidate.chain === descriptor.coin
+            && candidate.network === descriptor.networkKind
+            && walletAddresses.some((address) => (
+                address.address === candidate.fromAddress
+                && address.chain === candidate.chain
+                && address.network === candidate.network
+            ))
+        ));
+        if (!record) throw new Error('tx.cpfp: transaction is not a pending transaction in this wallet');
+        if (record.chainConfirmed === true || record.status === 'indexed'
+            || awaitsRevealOfMinedCommit(record)) {
+            throw new Error('This transaction is already confirmed.');
+        }
+        if (!['broadcast', 'broadcasting'].includes(record.status)) {
+            throw new Error('tx.cpfp: transaction is no longer pending on the network');
+        }
+        const source = walletAddresses.find((address) => (
+            address.address === record.fromAddress
+            && address.chain === record.chain
+            && address.network === record.network
+        ));
+        if (!source || typeof source.publicKey !== 'string' || !source.publicKey) {
+            throw new Error('tx.cpfp: source address is not signable by this wallet');
+        }
+
+        const pairCarrier = ['P2SH', 'P2WSH', 'TAPROOT'].includes(String(record.carrier || '').toUpperCase());
+        const commitIsParent = pairCarrier && record.commitLanded !== true
+            && typeof record.commitTxid === 'string' && record.commitTxid
+            && lowerHash(record.txid) === lowerHash(record.commitTxid);
+        const parentTxid = commitIsParent
+            ? record.commitTxid
+            : (record.revealTxid || record.txid);
+        const parentPsbtHex = commitIsParent
+            ? (record.commitPsbtHex || record.psbtHex)
+            : (record.revealPsbtHex || record.psbtHex);
+        const parentTxHex = commitIsParent
+            ? record.txHex
+            : (record.revealTxHex || record.txHex);
+        if (records.some((candidate) => lowerHash(candidate?.parentTxid) === lowerHash(parentTxid)
+            && ['broadcast', 'broadcasting', 'queued'].includes(candidate.status))) {
+            throw new Error('tx.cpfp: a fee-paying child already exists for this transaction');
+        }
+        if (typeof parentTxid !== 'string' || !parentTxid
+            || typeof parentPsbtHex !== 'string' || !parentPsbtHex) {
+            throw new Error('tx.cpfp: parent signing plan is unavailable');
+        }
+        const parent = sdk.wallet.decomposePsbt(parentPsbtHex);
+        const parentPrevouts = parent.inputs.map((input, index) => {
+            const scriptHex = String(input?.scriptPubKeyHex || input?.scriptPubKey || '');
+            if (!/^(?:[0-9a-fA-F]{2})+$/.test(scriptHex)) {
+                throw new Error(`tx.cpfp: parent input ${index} has no prevout script`);
+            }
+            const script = Uint8Array.from(scriptHex.match(/../g).map((byte) => Number.parseInt(byte, 16)));
+            return { script, value: Number(exactCpfpSats(input?.value, `parent input ${index}`)) };
+        });
+        let storedParentTransaction;
+        let verifyParentTxid = false;
+        if (typeof parentTxHex === 'string' && parentTxHex) {
+            try {
+                storedParentTransaction = Transaction.fromHex(parentTxHex);
+                verifyParentTxid = true;
+            } catch {
+                throw new Error('tx.cpfp: stored parent transaction is unreadable');
+            }
+        } else {
+            storedParentTransaction = coreSignedParentEstimate(parentPsbtHex, parent);
+        }
+        if (verifyParentTxid && lowerHash(storedParentTransaction.getId()) !== lowerHash(parentTxid)) {
+            throw new Error('tx.cpfp: stored parent transaction does not match its txid');
+        }
+        const parentTransaction = coreTransactionForSizing(storedParentTransaction);
+
+        const descriptorParityActive = await resolveWalletSignedPolicyActive({
+            chainId,
+            heights: CPFP_DESCRIPTOR_PARITY_ACTIVATION_HEIGHTS,
+            getBlockHeight: async () => (
+                await indexerWatermark({ sdkRegistry, chainId, fresh: true })
+            ).watermark,
+        });
+
+        let feeRate = Number(req?.feeRate);
+        if (!Number.isFinite(feeRate) || feeRate <= 0) {
+            const owner = typeof sdk?.getFeeTiers === 'function' ? sdk : sdk?.encoder;
+            const read = typeof owner?.getFeeTiers === 'function'
+                ? owner.getFeeTiers
+                : owner?.estimate_fee;
+            const tiers = typeof read === 'function' ? await read.call(owner) : null;
+            feeRate = Number(tiers?.high ?? tiers?.fast ?? tiers?.medium ?? tiers?.normal);
+        }
+        if (!Number.isFinite(feeRate) || feeRate <= 0) {
+            throw new Error('tx.cpfp: a positive fee rate is required');
+        }
+        // Encoder tiers are base units per vbyte on every chain; the division stays
+        // below the gate so its child transactions keep their bytes.
+        if (!descriptorParityActive && descriptor.feeStrategy?.unit === 'sats-per-kbyte') feeRate /= 1000;
+        let networkParams = {};
+        try {
+            networkParams = typeof sdk.wallet.getBitcoinNetwork === 'function'
+                ? sdk.wallet.getBitcoinNetwork() || {}
+                : {};
+        } catch { networkParams = {}; }
+        const childNetwork = {
+            ...networkParams,
+            dustThreshold: Number(networkParams.dustThreshold) || dustThresholdForCoin(descriptor.coin),
+            supportsSegwit: Array.isArray(descriptor.addressTypes)
+                ? descriptor.addressTypes.some((type) => String(type).includes('wpkh') || type === 'p2tr')
+                : true,
+        };
+        const ownedAddresses = new Set(walletAddresses.map((address) => address.address));
+        const fundingAddress = [...parent.outputs].reverse().find((output) => (
+            typeof output?.address === 'string' && ownedAddresses.has(output.address)
+        ))?.address ?? null;
+        const livePending = records.filter((candidate) => (
+            candidate?.chain === descriptor.coin && candidate?.network === descriptor.networkKind
+            && candidate.chainConfirmed !== true
+            && ['broadcast', 'broadcasting', 'queued'].includes(candidate.status)
+        ));
+        const decomposedOrNull = (psbtHex) => {
+            if (typeof psbtHex !== 'string' || !psbtHex) return null;
+            try { return sdk.wallet.decomposePsbt(psbtHex); } catch { return null; }
+        };
+        const heldOutpoints = [
+            ...await ownSpends.heldOutpoints(chainId),
+            ...await queuedOutpoints(chainId),
+        ].map(({ txid, vout }) => `${String(txid).toLowerCase()}:${Number(vout)}`);
+        const excludeOutpoints = [...new Set([...pendingSpentOutpoints({
+            txHexes: livePending.flatMap((candidate) => [candidate.txHex, candidate.revealTxHex]),
+            decomposed: livePending.flatMap((candidate) => [...new Set([
+                candidate.psbtHex, candidate.commitPsbtHex, candidate.revealPsbtHex,
+            ])].map(decomposedOrNull)),
+        }), ...heldOutpoints])];
+        const ancestors = [];
+        if (pairCarrier && !commitIsParent && typeof record.commitTxid === 'string' && record.commitTxid) {
+            const commit = decomposedOrNull(record.commitPsbtHex);
+            if (commit) {
+                try {
+                    let commitTx = null;
+                    try { commitTx = typeof record.txHex === 'string' ? Transaction.fromHex(record.txHex) : null; } catch { commitTx = null; }
+                    if (!commitTx || lowerHash(commitTx.getId()) !== lowerHash(record.commitTxid)) {
+                        commitTx = coreSignedParentEstimate(record.commitPsbtHex, commit);
+                    }
+                    ancestors.push(cpfpAncestor({
+                        txid: record.commitTxid,
+                        decomposed: commit,
+                        transaction: coreTransactionForSizing(commitTx),
+                    }));
+                } catch {
+                    // Size the child for parent and child alone when the commit is unreadable.
+                }
+            }
+        }
+        const planArgs = {
+            parentTxid,
+            parent,
+            parentTransaction,
+            parentPrevouts,
+            sourceAddress: source.address,
+            ownAddresses: [...ownedAddresses],
+            feeRate,
+            network: childNetwork,
+            ancestors,
+            excludeOutpoints,
+        };
+        let plan;
+        try {
+            plan = planCpfpChild(planArgs);
+        } catch (err) {
+            if (!(err instanceof CpfpPlanError) || !/cannot cover the child fee/.test(err.message)) throw err;
+            if (typeof sdk?.encoder?.getUTXOs !== 'function') {
+                throw new Error('tx.cpfp: confirmed wallet funds are unavailable for the child');
+            }
+            let listed;
+            try {
+                const response = await sdk.encoder.getUTXOs(fundingAddress);
+                listed = Array.isArray(response) ? response : response?.utxos;
+            } catch {
+                throw new Error('tx.cpfp: confirmed wallet funds could not be read for the child');
+            }
+            try {
+                plan = planCpfpChild({ ...planArgs, fundingUtxos: Array.isArray(listed) ? listed : [] });
+            } catch (fundingErr) {
+                if (fundingErr instanceof CpfpPlanError && /cannot cover the child fee/.test(fundingErr.message)) {
+                    throw new Error('tx.cpfp: confirmed wallet funds cannot cover the child fee');
+                }
+                throw fundingErr;
+            }
+        }
+        if (descriptorParityActive) {
+            plan = {
+                ...plan,
+                encoderOpts: capRbfToDescriptor(descriptor, plan.encoderOpts),
+            };
+        }
+        const feeQuote = {
+            method: 'cpfp',
+            originalFee: coinAmountFromSats(plan.parentFeeSats),
+            replacementFee: coinAmountFromSats(plan.packageFeeSats),
+            feeIncrease: coinAmountFromSats(plan.childFeeSats),
+            parentVbytes: plan.parentVbytes,
+            childVbytes: plan.childVbytes,
+            packageVbytes: plan.packageVbytes,
+        };
+        if (req?.preview === true) return feeQuote;
+
+        await assertActiveSendNetwork({ chainId, vault, chainRegistry }, REVIEW_ACTION_AGAIN);
+        const childSource = walletAddresses.find((address) => (
+            address.address === plan.spendAddress
+            && address.chain === record.chain
+            && address.network === record.network
+        ));
+        if (!childSource) throw new Error('tx.cpfp: wallet change address is not signable by this wallet');
+        const sourceSigner = await resolveSigner({ vault, address: childSource });
+        const signer = await pickSignerFromRequest({
+            vault,
+            walletId,
+            signerId: sourceSigner.kind === 'software' ? null : sourceSigner.signerRecord.id,
+            signerPool,
+        });
+        if (!signer) throw new Error('tx.cpfp: wallet must be unlocked before speeding up a transaction');
+        const childPsbtHex = buildCpfpChildPsbt({
+            plan,
+            network: networkParams,
+            parentTxHex: typeof parentTxHex === 'string' && parentTxHex ? parentTxHex : undefined,
+        });
+        const child = sdk.wallet.decomposePsbt(childPsbtHex);
+        assertCoreCpfpChildPsbt(child, plan);
+        if (typeof claimSpend !== 'function') throw new Error('tx.cpfp: spend claim is unavailable');
+        await claimSpend(chainId, sdk, childPsbtHex);
+        const signingSource = typeof childSource.derivationPath === 'string' && childSource.derivationPath
+            ? { path: childSource.derivationPath }
+            : { addressId: childSource.id };
+        const signed = await signPsbtFlow({
+            vault,
+            walletId,
+            signer,
+            chainRegistry,
+            sdkRegistry,
+            chainId,
+            psbtHex: childPsbtHex,
+            signingPaths: child.inputs.map((_input, inputIndex) => ({ inputIndex, ...signingSource })),
+        });
+        if (typeof signed?.txHex !== 'string' || !signed.txHex
+            || typeof signed?.txid !== 'string' || !signed.txid) {
+            throw new Error('tx.cpfp: signer did not return a complete transaction');
+        }
+        const adsCommit = await accrueOnlyAdsCommit(vault, chainRegistry, chainId, signed.txid);
+        flows.assertSigningAllowed();
+        await assertActiveSendNetwork({ chainId, vault, chainRegistry }, REVIEW_ACTION_AGAIN);
+
+        let pending = schemas.createPendingTx({
+            chain: descriptor.coin,
+            network: descriptor.networkKind,
+            fromAddress: childSource.address,
+            toAddress: childSource.address,
+            action: 'SEND',
+            actionSummary: `Speed up ${record.actionSummary}`,
+            psbtHex: childPsbtHex,
+            rbf: descriptorParityActive ? plan.encoderOpts.rbf === true : true,
+        });
+        pending = {
+            ...pending,
+            status: 'broadcasting',
+            txid: signed.txid,
+            txHex: signed.txHex,
+            parentTxid,
+            adsCommit,
+        };
+        await vault.pendingTxs.put(pending);
+
+        let broadcast;
+        try {
+            broadcast = await sdk.encoder.broadcastTx(signed.txHex);
+        } catch (err) {
+            if (flows.isAlreadyOnNetworkRejection(err)
+                || await landedUnanswered(sdk, err, signed.txid, childSource.address)) {
+                broadcast = signed.txid;
+            } else if (flows.classifyBroadcastFailure(err) === 'permanent') {
+                await settleOrJournalPatch(vault, walletId, pending.id, {
+                    status: 'failed', error: err?.message ? String(err.message) : String(err),
+                });
+                if (err && typeof err === 'object') {
+                    try { err.name = flows.BROADCAST_FAILED_PERMANENT_NAME; } catch { /* keep immutable error */ }
+                }
+                throw err;
+            } else {
+                const failure = err?.message ? String(err.message) : String(err);
+                const broadcastUnanswered = isBroadcastUnanswered(err);
+                await settleOrJournalPatch(vault, walletId, pending.id, { status: 'queued', error: failure, broadcastUnanswered });
+                await enqueueSignedBroadcast(walletId, {
+                    chainId,
+                    broadcastUnanswered,
+                    signedTxHex: signed.txHex,
+                    summary: 'Fee-paying child waiting to broadcast',
+                    txid: signed.txid,
+                    pendingTxId: pending.id,
+                    adsCommit,
+                });
+                if (err && typeof err === 'object') {
+                    try { err.name = flows.BROADCAST_FAILED_TRANSIENT_NAME; } catch { /* keep immutable error */ }
+                }
+                throw err;
+            }
+        }
+        const childTxHash = typeof broadcast === 'string'
+            ? broadcast
+            : (broadcast?.txid ?? broadcast?.tx_hash ?? null);
+        if (lowerHash(childTxHash) !== lowerHash(signed.txid)) {
+            const reason = typeof childTxHash === 'string' && childTxHash
+                ? 'broadcast txid did not match signed transaction'
+                : 'SDK did not return a txid';
+            await settleOrJournalPatch(vault, walletId, pending.id, { status: 'queued', error: reason });
+            await enqueueSignedBroadcast(walletId, {
+                chainId,
+                signedTxHex: signed.txHex,
+                summary: 'Fee-paying child with an unconfirmed broadcast',
+                txid: signed.txid,
+                pendingTxId: pending.id,
+                resumedClaim: true,
+                adsCommit,
+            });
+            const uncertain = new Error(`tx.cpfp: ${reason}`);
+            uncertain.name = flows.BROADCAST_FAILED_TRANSIENT_NAME;
+            throw uncertain;
+        }
+        const broadcastedAt = new Date().toISOString();
+        const deliveryEntry = { chainId, pendingTxId: pending.id, adsCommit };
+        const bookFirst = await flows.canBookQueuedDeliveryBeforeTerminal({ chainRegistry, adsCommit });
+        if (bookFirst) await bookLandedAds(vault, chainRegistry, deliveryEntry, { accrue: true });
+        await settleOrJournalPatch(vault, walletId, pending.id, {
+            status: 'broadcast',
+            txid: childTxHash,
+            broadcastAt: broadcastedAt,
+            error: null,
+        });
+        await flushOwedSettlements(vault);
+        if (!bookFirst) await bookLandedAds(vault, chainRegistry, deliveryEntry, { accrue: true });
+        return {
+            ...feeQuote,
+            txid: childTxHash,
+            childTxHash,
+            replacementTxHash: childTxHash,
+            parentTxid,
+            broadcastedAt,
+        };
+    }
+
+    host.register('tx.cpfp', cpfpTx);
+
     host.register('tx.replace', async (req, {
         vault, chainRegistry, sdkRegistry, signerPool,
     }) => {
@@ -4739,7 +5361,9 @@ export function createBackgroundHost(deps) {
         const records = await vault.pendingTxs.list();
         const lowerHash = (value) => String(value || '').toLowerCase();
         const recordFor = (txid) => records.find((record) => (
-            lowerHash(record?.txid) === lowerHash(txid)
+            record?.revealKept !== true
+            && (lowerHash(record?.txid) === lowerHash(txid)
+                || lowerHash(record?.commitTxid) === lowerHash(txid))
             && record.chain === descriptor.coin
             && record.network === descriptor.networkKind
             && walletAddresses.some((address) => (
@@ -4750,22 +5374,56 @@ export function createBackgroundHost(deps) {
         ));
         const conflictRecord = recordFor(originalTxHash);
         if (!conflictRecord) throw new Error('tx.replace: transaction is not a pending transaction in this wallet');
-        if (conflictRecord.chainConfirmed === true || conflictRecord.status === 'indexed') {
+        if (conflictRecord.chainConfirmed === true || conflictRecord.status === 'indexed'
+            || awaitsRevealOfMinedCommit(conflictRecord)) {
             throw new Error('This transaction is already confirmed.');
         }
         if (!['broadcast', 'broadcasting'].includes(conflictRecord.status)) {
             throw new Error('tx.replace: transaction is no longer replaceable');
         }
+        const pairCarrier = ['P2SH', 'P2WSH', 'TAPROOT'].includes(String(conflictRecord.carrier || '').toUpperCase());
+        const pairStored = Boolean(
+            conflictRecord.revealTxHex || conflictRecord.revealTxid || conflictRecord.commitTxid
+            || conflictRecord.commitPsbtHex || conflictRecord.revealPsbtHex,
+        );
+        const pairPlanStored = typeof conflictRecord.commitPsbtHex === 'string' && conflictRecord.commitPsbtHex
+            && typeof conflictRecord.revealPsbtHex === 'string' && conflictRecord.revealPsbtHex
+            && typeof conflictRecord.commitTxid === 'string' && conflictRecord.commitTxid;
+        if (pairStored && (!pairCarrier || !pairPlanStored)) {
+            const refusal = new Error(pairCarrier
+                ? 'tx.replace: two-transaction signing plan is unavailable'
+                : 'tx.replace: legacy two-transaction carrier cannot be established');
+            refusal.code = 'RBF_UNAVAILABLE';
+            throw refusal;
+        }
+        if (strategy === 'cancel' && req?.preview !== true
+            && conflictRecord.action && req?.acknowledgeActionLoss !== true) {
+            const refusal = new Error('tx.replace: cancelling this transaction would remove its XChain action');
+            refusal.code = 'ACTION_LOSS_UNACKNOWLEDGED';
+            throw refusal;
+        }
         if (conflictRecord.rbf !== true) {
-            throw new Error('tx.replace: transaction did not signal replaceability');
+            const refusal = new Error('tx.replace: transaction did not signal replaceability');
+            refusal.code = 'RBF_UNAVAILABLE';
+            throw refusal;
         }
         const templateRecord = strategy === 'restore' ? recordFor(req.restoreTxHash) : conflictRecord;
         if (!templateRecord) throw new Error('tx.replace: restore transaction is not available in this wallet');
-        if (typeof conflictRecord.psbtHex !== 'string' || !conflictRecord.psbtHex) {
-            throw new Error('tx.replace: original signing plan is unavailable');
+        const replacingCommit = strategy === 'speedup'
+            && lowerHash(conflictRecord.commitTxid) === lowerHash(originalTxHash)
+            && typeof conflictRecord.commitPsbtHex === 'string'
+            && typeof conflictRecord.revealPsbtHex === 'string';
+        const conflictPsbtHex = replacingCommit ? conflictRecord.commitPsbtHex : conflictRecord.psbtHex;
+        const templatePsbtHex = strategy === 'restore' ? templateRecord.psbtHex : conflictPsbtHex;
+        if (typeof conflictPsbtHex !== 'string' || !conflictPsbtHex) {
+            const refusal = new Error('tx.replace: original signing plan is unavailable');
+            if (strategy === 'speedup') refusal.code = 'RBF_UNAVAILABLE';
+            throw refusal;
         }
-        if (typeof templateRecord.psbtHex !== 'string' || !templateRecord.psbtHex) {
-            throw new Error('tx.replace: restore signing plan is unavailable');
+        if (typeof templatePsbtHex !== 'string' || !templatePsbtHex) {
+            const refusal = new Error('tx.replace: restore signing plan is unavailable');
+            if (strategy === 'speedup') refusal.code = 'RBF_UNAVAILABLE';
+            throw refusal;
         }
 
         const source = walletAddresses.find((address) => (
@@ -4776,30 +5434,63 @@ export function createBackgroundHost(deps) {
         if (!source || typeof source.publicKey !== 'string' || !source.publicKey) {
             throw new Error('tx.replace: source address is not signable by this wallet');
         }
-        const conflict = sdk.wallet.decomposePsbt(conflictRecord.psbtHex);
-        const template = sdk.wallet.decomposePsbt(templateRecord.psbtHex);
-        const transactionBytes = typeof conflictRecord.txHex === 'string' && conflictRecord.txHex
-            ? Math.ceil(conflictRecord.txHex.length / 2)
-            : 10 + (conflict.inputs.length * 148) + (conflict.outputs.length * 34);
-        const plan = planRbfReplacement({
-            strategy,
-            conflict,
-            template,
-            sourceAddress: source.address,
-            ownAddresses: walletAddresses.map((address) => address.address),
-            feeRate: req?.feeRate,
-            transactionBytes,
-        });
-        const coinAmount = (value) => {
-            const amount = BigInt(value);
-            const whole = amount / 100000000n;
-            const fraction = String(amount % 100000000n).padStart(8, '0').replace(/0+$/, '');
-            return fraction ? `${whole}.${fraction}` : String(whole);
+        const conflict = sdk.wallet.decomposePsbt(conflictPsbtHex);
+        const template = sdk.wallet.decomposePsbt(templatePsbtHex);
+        let transaction = null;
+        let prevouts = null;
+        let transactionBytes = 10 + (conflict.inputs.length * 148) + (conflict.outputs.length * 34);
+        try {
+            transaction = Transaction.fromHex(conflictRecord.txHex);
+            prevouts = conflict.inputs.map((input) => ({
+                script: Buffer.from(input.scriptPubKeyHex, 'hex'),
+                value: Number(input.value),
+            }));
+            transactionBytes = Math.max(transactionBytes, sigopAdjustedVsize(transaction, prevouts));
+        } catch {
+            transaction = null;
+            prevouts = null;
+        }
+        let descendantFeeSats = 0;
+        if (replacingCommit && lowerHash(conflictRecord.txid) !== lowerHash(conflictRecord.commitTxid)) {
+            const storedReveal = sdk.wallet.decomposePsbt(conflictRecord.revealPsbtHex);
+            const sum = (rows) => rows.reduce((total, row) => total + BigInt(row?.value ?? 0), 0n);
+            const revealFee = sum(storedReveal.inputs || []) - sum(storedReveal.outputs || []);
+            descendantFeeSats = revealFee > 0n ? String(revealFee) : 0;
+        }
+        const sdkNetwork = typeof sdk.wallet.getBitcoinNetwork === 'function'
+            ? sdk.wallet.getBitcoinNetwork() || {}
+            : {};
+        const networkDust = Number(sdkNetwork.dustThreshold);
+        const network = {
+            ...sdkNetwork,
+            dustThreshold: Number.isSafeInteger(networkDust) && networkDust > 0
+                ? networkDust
+                : dustThresholdForCoin(descriptor.coin),
         };
+        let plan;
+        try {
+            plan = planRbfReplacement({
+                strategy,
+                conflict,
+                template,
+                sourceAddress: source.address,
+                ownAddresses: walletAddresses.map((address) => address.address),
+                feeRate: req?.feeRate,
+                transactionBytes,
+                transaction,
+                prevouts,
+                network,
+                descendantFeeSats,
+            });
+        } catch (err) {
+            if (strategy !== 'speedup' || !(err instanceof RbfPlanError)) throw err;
+            err.code = 'RBF_UNAVAILABLE';
+            throw err;
+        }
         const feeQuote = {
-            originalFee: coinAmount(plan.originalFeeSats),
-            replacementFee: coinAmount(plan.replacementFeeSats),
-            feeIncrease: coinAmount(plan.feeIncreaseSats),
+            originalFee: coinAmountFromSats(plan.originalFeeSats),
+            replacementFee: coinAmountFromSats(plan.replacementFeeSats),
+            feeIncrease: coinAmountFromSats(plan.feeIncreaseSats),
         };
         if (req?.preview === true) return feeQuote;
         await assertActiveSendNetwork({ chainId, vault, chainRegistry }, REVIEW_ACTION_AGAIN);
@@ -4816,20 +5507,19 @@ export function createBackgroundHost(deps) {
         }
 
         let actionString = null;
-        if (strategy !== 'cancel') {
-            const carriesData = template.outputs.some((output) => (
-                output?.scriptType === 'nulldata' || output?.address == null
-            ));
-            if (carriesData) {
-                if (typeof sdk?.decoder?.decodeActionStringFromPsbt !== 'function') {
-                    throw new Error(`tx.replace: SDK for "${chainId}" cannot recover the original action`);
-                }
-                const decoded = sdk.decoder.decodeActionStringFromPsbt(templateRecord.psbtHex);
-                actionString = typeof decoded === 'string' ? decoded : decoded?.actionString;
-                if (decoded?.ok === false || typeof actionString !== 'string' || !actionString) {
-                    throw new Error('tx.replace: original action could not be recovered');
-                }
-            }
+        try {
+            actionString = strategy === 'cancel' ? null : recoverCoreReplacementActionString({
+                carrier: conflictRecord.carrier,
+                template,
+                templatePsbtHex,
+                decodeActionStringFromPsbt: typeof sdk?.decoder?.decodeActionStringFromPsbt === 'function'
+                    ? (psbtHex) => sdk.decoder.decodeActionStringFromPsbt(psbtHex)
+                    : null,
+                chainId,
+            });
+        } catch (err) {
+            if (strategy === 'speedup' && !err.code) err.code = 'RBF_UNAVAILABLE';
+            throw err;
         }
 
         const sourceSigner = await resolveSigner({ vault, address: source });
@@ -4840,24 +5530,59 @@ export function createBackgroundHost(deps) {
             signerPool,
         });
         if (!signer) throw new Error('tx.replace: wallet must be unlocked before replacing a transaction');
-        const encoded = await sdk.encoder.createTx({
-            ...(actionString ? { data: actionString } : {}),
-            pubkey: source.publicKey,
-            sourceAddress: source.address,
-            ...plan.encoderOpts,
-            ...(schemas.isDeviceAddressSource(source.source) ? { attachPrevTx: true } : {}),
-        });
+        let encoded;
+        try {
+            encoded = await buildReplacementPsbt({
+                strategy,
+                conflictPsbtHex,
+                templatePsbtHex,
+                plan,
+                network,
+                encoder: sdk.encoder,
+                encoding: conflictRecord.carrier ?? null,
+                encoderRequest: {
+                    ...(actionString ? { data: actionString } : {}),
+                    pubkey: source.publicKey,
+                    sourceAddress: source.address,
+                    ...(schemas.isDeviceAddressSource(source.source) ? { attachPrevTx: true } : {}),
+                },
+            });
+        } catch (err) {
+            if (strategy === 'speedup' && !err.code) err.code = 'RBF_UNAVAILABLE';
+            throw err;
+        }
         if (typeof encoded?.psbt !== 'string' || !encoded.psbt) {
             throw new Error('tx.replace: encoder did not return a PSBT');
         }
+        const carrier = conflictRecord.carrier ?? encoded.encoding ?? null;
         const replacement = sdk.wallet.decomposePsbt(encoded.psbt);
-        assertReplacementPsbt({
+        assertCoreReplacementPsbt({
             replacement,
             plan,
             actionString,
             decodeActionStringFromPsbt: (psbtHex) => sdk.decoder.decodeActionStringFromPsbt(psbtHex),
             psbtHex: encoded.psbt,
+            network,
         });
+        if (!replacingCommit && ['P2SH', 'P2WSH', 'TAPROOT'].includes(carrier)) {
+            if (!conflictRecord.commitPsbtHex || !conflictRecord.commitTxid || !conflictRecord.revealPsbtHex) {
+                const refusal = new Error('tx.replace: two-transaction signing plan is unavailable');
+                refusal.code = 'RBF_UNAVAILABLE';
+                throw refusal;
+            }
+            assertCoreStoredRevealReplacement({
+                carrier,
+                sdk,
+                commitPsbtHex: conflictRecord.commitPsbtHex,
+                commitTxid: conflictRecord.commitTxid,
+                originalRevealPsbtHex: conflictRecord.revealPsbtHex,
+                replacementRevealPsbtHex: encoded.psbt,
+                ownAddresses: walletAddresses.map((address) => address.address),
+                chainId,
+                network,
+                networkName: descriptor.networkKind,
+            });
+        }
         const signingSource = typeof source.derivationPath === 'string' && source.derivationPath
             ? { path: source.derivationPath }
             : { addressId: source.id };
@@ -4865,18 +5590,71 @@ export function createBackgroundHost(deps) {
             inputIndex,
             ...signingSource,
         }));
-        const signed = await signPsbtFlow({
-            vault,
-            walletId,
-            signer,
-            chainRegistry,
-            sdkRegistry,
-            chainId,
-            psbtHex: encoded.psbt,
-            signingPaths,
-        });
+        const revealFlags = !replacingCommit && carrier === 'TAPROOT'
+            ? { envelopeReveal: true }
+            : (!replacingCommit && (carrier === 'P2SH' || carrier === 'P2WSH') ? { reveal: true } : {});
+        let signed;
+        if (Object.keys(revealFlags).length > 0) {
+            flows.assertSigningAllowed();
+            signed = await signer.signPsbt({
+                psbtHex: encoded.psbt,
+                chainId,
+                signingPaths,
+                ...revealFlags,
+            });
+        } else {
+            signed = await signPsbtFlow({
+                vault,
+                walletId,
+                signer,
+                chainRegistry,
+                sdkRegistry,
+                chainId,
+                psbtHex: encoded.psbt,
+                signingPaths,
+            });
+        }
         if (typeof signed?.txHex !== 'string' || !signed.txHex || typeof signed?.txid !== 'string' || !signed.txid) {
             throw new Error('tx.replace: signer did not return a complete transaction');
+        }
+        let rebuiltRevealPsbtHex = null;
+        let revealSigned = null;
+        if (replacingCommit) {
+            rebuiltRevealPsbtHex = rebuildCoreRevealPsbt({
+                revealPsbtHex: conflictRecord.revealPsbtHex,
+                replacementCommitTxid: signed.txid,
+                replacementCommitTxHex: signed.txHex,
+                network,
+            });
+            const reveal = sdk.wallet.decomposePsbt(rebuiltRevealPsbtHex);
+            assertCoreStoredRevealReplacement({
+                carrier,
+                sdk,
+                commitPsbtHex: encoded.psbt,
+                commitTxid: signed.txid,
+                commitTxHex: signed.txHex,
+                originalRevealPsbtHex: conflictRecord.revealPsbtHex,
+                replacementRevealPsbtHex: rebuiltRevealPsbtHex,
+                ownAddresses: walletAddresses.map((address) => address.address),
+                chainId,
+                network,
+                networkName: descriptor.networkKind,
+            });
+            const revealPaths = reveal.inputs.map((_input, inputIndex) => ({
+                inputIndex,
+                ...signingSource,
+            }));
+            flows.assertSigningAllowed();
+            revealSigned = await signer.signPsbt({
+                psbtHex: rebuiltRevealPsbtHex,
+                chainId,
+                signingPaths: revealPaths,
+                ...(carrier === 'TAPROOT' ? { envelopeReveal: true } : { reveal: true }),
+            });
+            if (typeof revealSigned?.txHex !== 'string' || !revealSigned.txHex
+                || typeof revealSigned?.txid !== 'string' || !revealSigned.txid) {
+                throw new Error('tx.replace: signer did not return a complete rebuilt reveal');
+            }
         }
         // The freeze and active network are checked again once the signer
         // returns: a hardware prompt can hold the sign open while either
@@ -4896,6 +5674,18 @@ export function createBackgroundHost(deps) {
                 : `${strategy === 'restore' ? 'Restore' : 'Speed up'} ${templateRecord.actionSummary}`,
             psbtHex: encoded.psbt,
             rbf: true,
+            ...(carrier ? { carrier } : {}),
+            ...(!replacingCommit && ['P2SH', 'P2WSH', 'TAPROOT'].includes(carrier)
+                && conflictRecord.commitPsbtHex && conflictRecord.commitTxid ? {
+                    commitPsbtHex: conflictRecord.commitPsbtHex,
+                    commitTxid: conflictRecord.commitTxid,
+                    revealPsbtHex: encoded.psbt,
+                } : {}),
+            ...(revealSigned ? {
+                commitPsbtHex: encoded.psbt,
+                commitTxid: signed.txid,
+                revealPsbtHex: rebuiltRevealPsbtHex,
+            } : {}),
         });
         // Name the original on the record from the first write, so a queue rebuilt
         // from the vault alone can still retire it when this replacement lands.
@@ -4905,6 +5695,10 @@ export function createBackgroundHost(deps) {
             txid: signed.txid,
             txHex: signed.txHex,
             rbfReplacesPendingTxId: conflictRecord.id,
+            ...(revealSigned ? {
+                revealTxHex: revealSigned.txHex,
+                revealTxid: revealSigned.txid,
+            } : {}),
             ...(templateRecord.adsBooking ? {
                 adsBooking: {
                     ...templateRecord.adsBooking,
@@ -4939,7 +5733,8 @@ export function createBackgroundHost(deps) {
         } catch (err) {
             // An already-on-network answer means these exact bytes reached a node, so the
             // replacement is live and the original evicted: settle it as delivered, as every broadcast lane does.
-            if (!flows.isAlreadyOnNetworkRejection(err)) {
+            if (!flows.isAlreadyOnNetworkRejection(err)
+                && !await landedUnanswered(sdk, err, signed.txid, pending.fromAddress)) {
                 const failure = err?.message ? String(err.message) : String(err);
                 // Retire only bytes that can never confirm; the same split broadcast.signedTx applies.
                 if (flows.classifyBroadcastFailure(err) === 'permanent') {
@@ -4954,7 +5749,9 @@ export function createBackgroundHost(deps) {
                 }
                 // A transient failure may still have reached a node, so keep the record live and queue
                 // the same signed bytes for a re-send.
-                await queueReplacementBytes(vault, walletId, { chainId, signed, pending, conflictRecord, error: failure });
+                await queueReplacementBytes(vault, walletId, {
+                    chainId, signed, pending, conflictRecord, error: failure, broadcastUnanswered: isBroadcastUnanswered(err),
+                });
                 if (err && typeof err === 'object') {
                     try { err.name = flows.BROADCAST_FAILED_TRANSIENT_NAME; } catch { /* keep immutable error */ }
                 }
@@ -4962,7 +5759,7 @@ export function createBackgroundHost(deps) {
             }
             broadcast = signed.txid;
         }
-        const replacementTxHash = typeof broadcast === 'string'
+        let replacementTxHash = typeof broadcast === 'string'
             ? broadcast
             : (broadcast?.txid ?? broadcast?.tx_hash ?? null);
         // A resolved broadcast with no txid, or another one, most likely still put these bytes on a
@@ -4979,16 +5776,73 @@ export function createBackgroundHost(deps) {
             uncertain.name = flows.BROADCAST_FAILED_TRANSIENT_NAME;
             throw uncertain;
         }
+        if (revealSigned) {
+            const revealPending = {
+                ...pending,
+                commitLanded: true,
+                commitTxid: signed.txid,
+                txid: revealSigned.txid,
+                txHex: revealSigned.txHex,
+            };
+            let revealBroadcast;
+            try {
+                revealBroadcast = await sdk.encoder.broadcastTx(revealSigned.txHex);
+            } catch (err) {
+                if (!flows.isAlreadyOnNetworkRejection(err)
+                    && !await landedUnanswered(sdk, err, revealSigned.txid, pending.fromAddress)) {
+                    const failure = err?.message ? String(err.message) : String(err);
+                    await settleRevealLegOrJournal(vault, walletId, pending.id, revealPending, {
+                        status: 'queued', error: failure,
+                    });
+                    await queueReplacementBytes(vault, walletId, {
+                        chainId,
+                        signed: revealSigned,
+                        pending: revealPending,
+                        conflictRecord,
+                        error: failure,
+                        broadcastUnanswered: isBroadcastUnanswered(err),
+                    });
+                    if (err && typeof err === 'object') {
+                        try { err.name = flows.BROADCAST_FAILED_TRANSIENT_NAME; } catch { /* keep immutable error */ }
+                    }
+                    throw err;
+                }
+                revealBroadcast = revealSigned.txid;
+            }
+            const revealHash = typeof revealBroadcast === 'string'
+                ? revealBroadcast
+                : (revealBroadcast?.txid ?? revealBroadcast?.tx_hash ?? null);
+            if (lowerHash(revealHash) !== lowerHash(revealSigned.txid)) {
+                const reason = 'rebuilt reveal broadcast txid did not match signed transaction';
+                await settleRevealLegOrJournal(vault, walletId, pending.id, revealPending, {
+                    status: 'queued', error: reason,
+                });
+                await queueReplacementBytes(vault, walletId, {
+                    chainId,
+                    signed: revealSigned,
+                    pending: revealPending,
+                    conflictRecord,
+                    error: reason,
+                });
+                const uncertain = new Error(`tx.replace: ${reason}`);
+                uncertain.name = flows.BROADCAST_FAILED_TRANSIENT_NAME;
+                throw uncertain;
+            }
+            pending = revealPending;
+            replacementTxHash = revealSigned.txid;
+        }
 
         const broadcastedAt = new Date().toISOString();
         // The bytes are on the network: a refused vault write is journaled, never thrown,
         // so the replacement does not stay 'broadcasting' with nothing naming it.
-        await settleOrJournalPatch(vault, walletId, pending.id, {
-            status: 'broadcast',
-            txid: replacementTxHash,
-            broadcastAt: broadcastedAt,
-            error: null,
-        });
+        const landedPatch = {
+            status: 'broadcast', txid: replacementTxHash, broadcastAt: broadcastedAt, error: null,
+        };
+        if (revealSigned) {
+            await settleRevealLegOrJournal(vault, walletId, pending.id, pending, landedPatch);
+        } else {
+            await settleOrJournalPatch(vault, walletId, pending.id, landedPatch);
+        }
         await settleReplacedOriginal(
             vault,
             { pendingTxId: pending.id, rbfReplacesPendingTxId: conflictRecord.id },
@@ -5009,6 +5863,10 @@ export function createBackgroundHost(deps) {
     // nested causes included, because that is all the encoder hands back.
     function saysAlreadyOnNetwork(err) {
         return flows.isAlreadyOnNetworkRejection(err);
+    }
+    // A refusal worth checking against the chain: no answer at all, or one that would retire the bytes.
+    function mayHaveLanded(err) {
+        return isBroadcastUnanswered(err) || flows.classifyBroadcastFailure(err) === 'permanent';
     }
     async function ownsSignedTxAds(vault, pending) {
         if (typeof pending?.txid !== 'string' || typeof vault.pendingTxs.findBy !== 'function') return true;
@@ -5050,24 +5908,65 @@ export function createBackgroundHost(deps) {
             mainnet: counted, reservationId: null, bookingKey: txid,
         };
     }
+    async function accrueOnlyAdsCommit(vault, chainRegistry, chainId, txid) {
+        let counted = false;
+        try {
+            counted = await flows.isAdsCountedSend({
+                settings: await vault.settings.get(), descriptor: chainRegistry?.get?.(chainId),
+            });
+        } catch { /* unreadable settings count nothing */ }
+        return {
+            chainId, donationIncluded: false, donatedFiat: null, currency: null,
+            mainnet: counted, reservationId: null, bookingKey: String(txid).toLowerCase(),
+        };
+    }
     // Write a patch to a PendingTx this route stamped, owing it through the journal when the vault refuses.
     async function settleOrJournalPatch(vault, walletId, pendingTxId, patch) {
         if (await settleQueuedPendingTx(vault, { pendingTxId }, patch) === 'unreachable') {
             recordOwedSettlement(walletId, pendingTxId, 'patch', patch);
         }
     }
+    // Promote a replacement reveal from bytes already held by its PendingTx.
+    // An unreachable vault gets only identity and status in the journal.
+    async function settleRevealLegOrJournal(vault, walletId, pendingTxId, revealPending, patch) {
+        const reveal = {
+            txid: revealPending.txid,
+            commitTxid: revealPending.commitTxid,
+        };
+        const fullPatch = {
+            ...patch,
+            txHex: revealPending.txHex,
+            txid: reveal.txid,
+            commitLanded: true,
+            commitTxid: reveal.commitTxid,
+        };
+        if (await settleQueuedPendingTx(vault, { pendingTxId }, fullPatch) !== 'unreachable') return;
+        recordOwedSettlement(walletId, pendingTxId, 'reveal', reveal, { persist: false });
+        recordOwedSettlement(walletId, pendingTxId, 'patch', {
+            ...patch,
+            txid: reveal.txid,
+            commitLanded: true,
+            commitTxid: reveal.commitTxid,
+        });
+    }
     // Keep a fee-bump replacement whose broadcast ended uncertain live as 'queued' and queue its
     // signed bytes. The entry names the original, which stays 'broadcast' until a later delivery
     // retires it; `resumedClaim` marks bytes a node may already hold.
-    async function queueReplacementBytes(vault, walletId, { chainId, signed, pending, conflictRecord, error, resumedClaim = false }) {
-        await settleOrJournalPatch(vault, walletId, pending.id, { status: 'queued', error });
+    async function queueReplacementBytes(vault, walletId, {
+        chainId, signed, pending, conflictRecord, error, resumedClaim = false, broadcastUnanswered = true,
+    }) {
+        await settleOrJournalPatch(vault, walletId, pending.id, { status: 'queued', error, broadcastUnanswered });
         await enqueueSignedBroadcast(walletId, {
             chainId,
+            broadcastUnanswered,
             signedTxHex: signed.txHex,
             summary: pending.actionSummary,
             txid: signed.txid,
             pendingTxId: pending.id,
             rbfReplacesPendingTxId: conflictRecord.id,
+            ...replacementQueueCommitFields(pending),
+            // Queue a commit with its new reveal, so a re-send never sends the commit alone.
+            ...(pending.revealTxHex ? { revealTxHex: pending.revealTxHex, revealTxid: pending.revealTxid } : {}),
             ...(resumedClaim ? { resumedClaim: true } : {}),
         });
         await flushOwedSettlements(vault);
@@ -5233,6 +6132,122 @@ export function createBackgroundHost(deps) {
     // torn-down host's broadcast still holds and neither re-sends nor discards it.
     // broadcast.queue.discard takes the same claim, so the two routes refuse each other.
     const inFlightQueueBroadcasts = queueStore.inFlight;
+    // Settle a queued entry the network already holds: retire its record as sent,
+    // hold its coins and drop it from the queue. Nothing is broadcast here.
+    async function settleDeliveredEntry({
+        vault, chainRegistry, walletId, q, entry, deliveredTxid, spend, spendTxid, replacementOriginalId,
+    }) {
+        const deliveredPatch = {
+            status: 'broadcast',
+            broadcastAt: new Date().toISOString(),
+            txid: deliveredTxid,
+            error: null,
+        };
+        const bookFirst = await flows.canBookQueuedDeliveryBeforeTerminal({
+            chainRegistry, adsCommit: entry.adsCommit ?? null,
+        });
+        if (bookFirst) await bookLandedAds(vault, chainRegistry, entry, { accrue: true });
+        if (await settleQueuedPendingTx(vault, entry, deliveredPatch) === 'unreachable') {
+            recordOwedSettlement(walletId, entry, 'patch', deliveredPatch);
+        }
+        await settleReplacedOriginal(vault, entry, deliveredTxid, replacementOriginalId);
+        await ownSpends.hold(entry.chainId, spend, spendTxid, { names: entry.soldNames });
+        const landed = q.findIndex((e) => e.id === entry.id);
+        if (landed >= 0) q.splice(landed, 1);
+        await persistQueue();
+        await flushOwedSettlements(vault);
+        // A durable key makes a resumed booking idempotent. Legacy counted
+        // entries without one retain the terminal-write-first order.
+        if (!bookFirst) await bookLandedAds(vault, chainRegistry, entry, { accrue: true });
+    }
+    async function queuedSourceAddress(vault, entry) {
+        try { return (await vault.pendingTxs.get(entry.pendingTxId))?.fromAddress ?? null; } catch { return null; }
+    }
+    // Close one entry when the network shows it. A pair is judged by its reveal
+    // alone, since a landed commit still owes the reveal.
+    async function closeEntryIfLanded(walletId, live, { vault, chainRegistry, sdkRegistry }) {
+        // Skip an entry whose record cannot be read: that record may hold a second half the entry lost.
+        const synced = await syncEntryToDurableRecord(vault, live);
+        if (synced === null) return;
+        if (synced) await persistQueue();
+        const listed = { ...live };
+        const reveal = schemas.pendingTx.queuedRevealOf(listed);
+        const txid = txidOfRaw(reveal ? reveal.txHex : listed.signedTxHex);
+        const sdk = sdkRegistry.get(listed.chainId);
+        if (!await isOnNetwork({ sdk, txid, address: await queuedSourceAddress(vault, listed) })) return;
+        const claim = `${walletId}:${listed.id}`;
+        if (isWalletRemoved(walletId) || inFlightQueueBroadcasts.has(claim)) return;
+        inFlightQueueBroadcasts.add(claim);
+        try {
+            const q = getQueue(walletId);
+            let entry = q.find((e) => e.id === listed.id);
+            if (!entry || entry.signedTxHex !== listed.signedTxHex) return;
+            const replacementOriginalId = await replacedOriginalPendingTxId(vault, entry);
+            const spend = rawTxOutpoints(entry.signedTxHex);
+            const spendTxid = txidOfRaw(entry.signedTxHex);
+            if (reveal) {
+                entry = await advanceToReveal(vault, walletId, q, await bookCommitLegAds(vault, chainRegistry, entry), reveal);
+                if (!await flows.retiredRevealReleasesDonation(entry.adsCommit)) await settleQueuedAds(vault, entry);
+            }
+            await settleDeliveredEntry({
+                vault, chainRegistry, walletId, q, entry, deliveredTxid: txid, spend, spendTxid, replacementOriginalId,
+            });
+        } finally {
+            inFlightQueueBroadcasts.delete(claim);
+        }
+    }
+    // Retire a queued fee bump whose original has confirmed: both spend the same coins, so it can
+    // never confirm. A landed first half still owes its second one, and an unread original proves nothing.
+    async function closeIfSuperseded(vault, walletId, q, entry) {
+        if (entry.commitLanded === true) return false;
+        const originalId = await replacedOriginalPendingTxId(vault, entry);
+        if (!originalId) return false;
+        let original;
+        try { original = await vault.pendingTxs.get(originalId); } catch { return false; }
+        // Let a confirmed first half close only a bump of that half, never one that spends its output.
+        const commitTxid = String(original?.commitTxid ?? '').toLowerCase();
+        const bumpsReveal = rawTxOutpoints(entry.signedTxHex).some(({ txid }) => txid.toLowerCase() === commitTxid);
+        if (original?.status !== 'indexed' && (original?.commitConfirmed !== true || bumpsReveal)) return false;
+        const lostPatch = { status: 'failed', error: REPLACEMENT_LOST_ERROR };
+        if (await settleQueuedPendingTx(vault, entry, lostPatch) === 'unreachable') {
+            recordOwedSettlement(walletId, entry, 'patch', lostPatch);
+        }
+        const cur = q.findIndex((e) => e.id === entry.id);
+        if (cur >= 0) q.splice(cur, 1);
+        await persistQueue();
+        await finishPermanentQueuedAds(vault, entry);
+        return true;
+    }
+    async function closeSupersededEntries(vault, walletId) {
+        const q = getQueue(walletId);
+        for (const entry of q.filter((e) => e?.rbfReplacesPendingTxId)) {
+            const claim = `${walletId}:${entry.id}`;
+            if (inFlightQueueBroadcasts.has(claim)) continue;
+            inFlightQueueBroadcasts.add(claim);
+            try {
+                // Skip an entry whose record cannot be read: it may hold a first half that landed.
+                const synced = await syncEntryToDurableRecord(vault, entry);
+                if (synced === null) continue;
+                if (synced) await persistQueue();
+                await closeIfSuperseded(vault, walletId, q, entry);
+            } finally {
+                inFlightQueueBroadcasts.delete(claim);
+            }
+        }
+    }
+    // Look up every entry whose last attempt ended without an answer, once per tracker
+    // refresh and again on every opening. "Not found" changes nothing.
+    async function closeLandedEntries(walletId, deps) {
+        const due = getQueue(walletId).filter((entry) => !everyAttemptRefused(entry)
+            && !inFlightQueueBroadcasts.has(`${walletId}:${entry.id}`)
+            && lookupDue(walletId, entry.id));
+        if (due.length === 0) return;
+        const lookups = Promise.all(due.map((entry) => closeEntryIfLanded(walletId, entry, deps).catch(() => {})));
+        let timer;
+        const limit = new Promise((resolve) => { timer = setTimeout(resolve, QUEUE_LIST_LOOKUP_WAIT_MS); });
+        await Promise.race([lookups, limit]);
+        clearTimeout(timer);
+    }
     host.register('broadcast.queue.broadcast', async (req, { sdkRegistry, vault, chainRegistry }) => {
         const walletId = req?.walletId;
         const id = req?.id;
@@ -5261,12 +6276,14 @@ export function createBackgroundHost(deps) {
             }
             await flushOwedSettlements(vault);
             // A queue save a refused write left behind the vault must not resend the commit.
-            if (await syncEntryToDurableRecord(vault, entry)) await persistQueue();
+            const synced = await syncEntryToDurableRecord(vault, entry);
+            if (synced) await persistQueue();
             // The coins this entry spends, held once it goes out (see ownSpends.js).
             const queuedSpend = rawTxOutpoints(entry.signedTxHex);
             const queuedSpendTxid = txidOfRaw(entry.signedTxHex);
+            if (synced !== null && await closeIfSuperseded(vault, walletId, q, entry)) throw new Error(REPLACEMENT_LOST_ERROR);
             const replacementOriginalId = await replacedOriginalPendingTxId(vault, entry);
-            const replacementTxid = replacementOriginalId ? queuedSpendTxid : null;
+            let replacementTxid = replacementOriginalId ? queuedSpendTxid : null;
             // Fee-bump queue metadata may name the original, but it cannot name
             // the replacement: that identity comes from the signed bytes. Refuse
             // divergent persisted metadata before a claim or network call.
@@ -5324,11 +6341,32 @@ export function createBackgroundHost(deps) {
                     sdk,
                     txHex: entry.signedTxHex,
                     signerId: 'broadcast.queue.broadcast',
+                    envelopeReveal: true,
                 });
             } catch (verifyErr) {
                 if (verifyErr?.reason !== PREVOUT_NOT_UNSPENT) throw verifyErr;
                 spentVerdict = await spentInputsVerdict({ sdk, txid: queuedSpendTxid, address: verifyErr.address });
+                // Keep a reveal whose own commit output the tracker has not listed yet.
+                if (spentVerdict === 'conflict' && await spendsOwnCommit(vault, entry, queuedSpend)) {
+                    spentVerdict = 'unseen';
+                }
+                // Send a pair's reveal once the tracker lists its commit's output.
+                const unsentReveal = schemas.pendingTx.queuedRevealOf(entry);
+                if (unsentReveal && spentVerdict !== 'landed' && await pairCommitLanded(sdk, unsentReveal)) {
+                    spentVerdict = 'landed';
+                }
             }
+            // Ask for these bytes' own txid before sending them again: an earlier attempt
+            // may have landed after its answer was lost. Only "found" settles anything.
+            const sourceAddress = await queuedSourceAddress(vault, entry);
+            const isLanded = (txHex) => isOnNetwork({ sdk, txid: txidOfRaw(txHex), address: sourceAddress });
+            if (spentVerdict !== 'landed' && await isLanded(entry.signedTxHex)) spentVerdict = 'landed';
+            // Spent coins may have been spent by this very transaction, so only an entry
+            // whose every attempt was refused may be retired over them.
+            const refusedBefore = everyAttemptRefused(entry);
+            // Carry an earlier lost answer onto the record when a freeze puts it back in the queue.
+            const unansweredMark = refusedBefore ? {} : { broadcastUnanswered: true };
+            if (spentVerdict === 'conflict' && !refusedBefore) spentVerdict = 'unknown';
             // Claim the durable half before the bytes go out, the same write
             // core's drain makes at the same point. A record reading 'queued'
             // is what the reload recovery treats as proof that its transaction
@@ -5365,7 +6403,7 @@ export function createBackgroundHost(deps) {
             try {
                 flows.assertSigningAllowed();
             } catch (freezeErr) {
-                const unclaimPatch = { status: 'queued', error: null };
+                const unclaimPatch = { status: 'queued', error: null, ...unansweredMark };
                 if (await settleQueuedPendingTx(vault, entry, unclaimPatch) === 'unreachable') {
                     recordOwedSettlement(walletId, entry, 'patch', unclaimPatch);
                 }
@@ -5382,11 +6420,12 @@ export function createBackgroundHost(deps) {
             // id rather than trusting the index captured above; the stale index
             // would delete a different, still-valid signed transaction.
             let result;
+            let attempted = false;
             try {
                 // Spent inputs that no transaction of this entry explains settle
                 // through the catch below like any other refused send, with the
                 // chain's answer standing in for the node's.
-                if (spentVerdict === 'conflict' || spentVerdict === 'unknown') {
+                if (['conflict', 'unknown', 'unseen'].includes(spentVerdict)) {
                     throw spentInputsError(spentVerdict);
                 }
                 // A two-phase entry carries its signed reveal: the commit goes
@@ -5395,18 +6434,26 @@ export function createBackgroundHost(deps) {
                 // with the entry unchanged, so it is settled as the pair it is.
                 // A commit the chain already holds is not sent again.
                 const reveal = schemas.pendingTx.queuedRevealOf(entry);
+                let landed = spentVerdict === 'landed';
                 if (reveal) {
                     try {
-                        if (spentVerdict !== 'landed') await sdk.encoder.broadcastTx(entry.signedTxHex);
+                        if (!landed) {
+                            attempted = true;
+                            await sdk.encoder.broadcastTx(entry.signedTxHex);
+                        }
                     } catch (commitErr) {
                         // "Already known" is the commit delivered by an attempt
                         // interrupted before its reveal: the reveal still goes out.
-                        if (!saysAlreadyOnNetwork(commitErr)) throw commitErr;
+                        landed = saysAlreadyOnNetwork(commitErr)
+                            || (mayHaveLanded(commitErr) && await isLanded(entry.signedTxHex));
+                        if (!landed) throw commitErr;
                     }
                     await ownSpends.hold(entry.chainId, queuedSpend, queuedSpendTxid, {
                         names: entry.soldNames,
                     });
                     entry = await advanceToReveal(vault, walletId, q, await bookCommitLegAds(vault, chainRegistry, entry), reveal);
+                    // Name a replacement pair by its reveal, the way a direct send does.
+                    if (replacementTxid) replacementTxid = txidOfRaw(entry.signedTxHex);
                     if (!await flows.retiredRevealReleasesDonation(entry.adsCommit)) {
                         await settleQueuedAds(vault, entry);
                     }
@@ -5414,17 +6461,22 @@ export function createBackgroundHost(deps) {
                         flows.assertSigningAllowed();
                     } catch (freezeErr) {
                         revealFrozen = freezeErr;
-                        const unclaimPatch = { status: 'queued', error: null };
+                        const unclaimPatch = { status: 'queued', error: null, ...unansweredMark };
                         if (await settleQueuedPendingTx(vault, entry, unclaimPatch) === 'unreachable') {
                             recordOwedSettlement(walletId, entry, 'patch', unclaimPatch);
                         }
                         throw freezeErr;
                     }
+                    // A commit that was out before this attempt may have its reveal out too.
+                    landed = landed && await isLanded(entry.signedTxHex);
                 }
                 // Bytes the chain already holds are settled as delivered, never resent.
-                result = spentVerdict === 'landed' && !reveal
-                    ? { txid: entry.txid ?? (queuedSpendTxid || null), alreadyOnNetwork: true }
-                    : await sdk.encoder.broadcastTx(entry.signedTxHex);
+                if (landed) {
+                    result = { txid: entry.txid ?? (txidOfRaw(entry.signedTxHex) || null), alreadyOnNetwork: true };
+                } else {
+                    attempted = true;
+                    result = await sdk.encoder.broadcastTx(entry.signedTxHex);
+                }
             } catch (err) {
                 if (revealFrozen !== null && err === revealFrozen) throw err;
                 // The same permanence split the core queue applies,
@@ -5435,45 +6487,37 @@ export function createBackgroundHost(deps) {
                 // the queue and say why; the recovery is a fresh compose, not
                 // another attempt at these bytes. Transient failures stay queued,
                 // which is what the surface is for.
-                const failure = err && err.message ? String(err.message) : String(err);
+                const refusal = err && err.message ? String(err.message) : String(err);
                 // Settle "already known" as DELIVERY for every entry: each one exists only
                 // because an earlier attempt ended ambiguously, and retiring it as
                 // 'failed' invites a re-compose, the one action here that can double spend.
-                if (saysAlreadyOnNetwork(err)) {
+                // A lost answer or a final refusal is checked against the chain the same way;
+                // a pair still holding its commit was checked where the commit was sent.
+                if (saysAlreadyOnNetwork(err) || (attempted && !schemas.pendingTx.queuedRevealOf(entry)
+                    && mayHaveLanded(err) && await isLanded(entry.signedTxHex))) {
                     const deliveredTxid = replacementTxid ?? entry.txid ?? null;
-                    const deliveredPatch = {
-                        status: 'broadcast',
-                        broadcastAt: new Date().toISOString(),
-                        txid: deliveredTxid,
-                        error: null,
-                    };
-                    const bookFirst = await flows.canBookQueuedDeliveryBeforeTerminal({
-                        chainRegistry, adsCommit: entry.adsCommit ?? null,
+                    await settleDeliveredEntry({
+                        vault, chainRegistry, walletId, q, entry, deliveredTxid,
+                        spend: queuedSpend, spendTxid: queuedSpendTxid, replacementOriginalId,
                     });
-                    if (bookFirst) await bookLandedAds(vault, chainRegistry, entry, { accrue: true });
-                    if (await settleQueuedPendingTx(vault, entry, deliveredPatch) === 'unreachable') {
-                        recordOwedSettlement(walletId, entry, 'patch', deliveredPatch);
-                    }
-                    await settleReplacedOriginal(vault, entry, deliveredTxid, replacementOriginalId);
-                    await ownSpends.hold(entry.chainId, queuedSpend, queuedSpendTxid, {
-                        names: entry.soldNames,
-                    });
-                    const landed = q.findIndex((e) => e.id === id);
-                    if (landed >= 0) q.splice(landed, 1);
-                    await persistQueue();
-                    await flushOwedSettlements(vault);
-                    // A durable key makes a resumed booking idempotent. Legacy counted
-                    // entries without one retain the terminal-write-first order.
-                    if (!bookFirst) await bookLandedAds(vault, chainRegistry, entry, { accrue: true });
                     return { txid: deliveredTxid, alreadyOnNetwork: true };
                 }
+                // Once any attempt ended without an answer the bytes may be on the network,
+                // so no refusal retires the entry and none of its text invites a new payment.
+                const broadcastUnanswered = !refusedBefore || (attempted && isBroadcastUnanswered(err));
+                const failure = broadcastUnanswered && isSpendConflictRejection(err)
+                    ? MAYBE_LANDED_MESSAGE
+                    : refusal;
                 // Apply the two transitions core's drain records: a permanent
                 // rejection retires the record unless its commit landed, and a
                 // transient one returns it to 'queued' for another attempt.
-                const permanent = flows.classifyBroadcastFailure(err) === 'permanent';
+                // Wait when the only coins a node can miss are the reveal's own commit outputs.
+                const permanent = !broadcastUnanswered && flows.classifyBroadcastFailure(err, {
+                    spendsOwnCommit: await spendsOwnCommit(vault, entry, rawTxOutpoints(entry.signedTxHex)),
+                }) === 'permanent';
                 const releasePatch = permanent
                     ? permanentReleasePatch(entry, failure)
-                    : { status: 'queued', error: failure };
+                    : { status: 'queued', error: failure, broadcastUnanswered };
                 if (await settleQueuedPendingTx(vault, entry, releasePatch) === 'unreachable') {
                     recordOwedSettlement(walletId, entry, 'patch', releasePatch);
                 }
@@ -5491,6 +6535,7 @@ export function createBackgroundHost(deps) {
                     if (cur >= 0) {
                         q[cur] = {
                             ...q[cur],
+                            broadcastUnanswered,
                             retryAttempt,
                             nextRetryAt: Date.now() + retryDelayMs,
                         };
@@ -5657,6 +6702,29 @@ export function createBackgroundHost(deps) {
         // same pattern as the signing chokepoints and drainQueuedBroadcast.
         flows.assertSigningAllowed();
 
+        const unsignedPsbtHex = typeof req?.psbtHex === 'string' && req.psbtHex ? req.psbtHex : null;
+        let importedPlan = null;
+        if (unsignedPsbtHex && typeof sdk?.wallet?.decomposePsbt === 'function') {
+            try { importedPlan = sdk.wallet.decomposePsbt(unsignedPsbtHex); } catch { importedPlan = null; }
+        }
+        const firstInput = importedPlan?.inputs?.[0];
+        const importedSource = typeof firstInput?.address === 'string' && firstInput.address
+            ? firstInput.address
+            : null;
+        const importedInputs = Array.isArray(importedPlan?.inputs) ? importedPlan.inputs : null;
+        const importedRbf = importedInputs?.length > 0
+            && importedInputs.every((input) => Number.isInteger(input?.sequence))
+            ? importedInputs.some((input) => input.sequence < 0xfffffffe)
+            : null;
+        const verifiedAction = importedPlan && unsignedPsbtHex
+            ? importedPsbtAction(req, sdk, unsignedPsbtHex)
+            : null;
+        const carrier = verifiedAction ? importedCarrier(importedPlan, verifiedAction) : null;
+        const decodedAction = verifiedAction && carrier
+            ? { ...verifiedAction, carrier }
+            : verifiedAction;
+        const carrierOutputs = decodedAction ? importedCarrierOutputs(importedPlan, decodedAction) : [];
+
         // These bytes come from a paste or a signed PSBT round trip, not from
         // this wallet's own signer, so every input's signature is verified
         // against the coin it spends before anything is recorded or sent:
@@ -5691,13 +6759,20 @@ export function createBackgroundHost(deps) {
         let pending = schemas.createPendingTx({
             chain: descriptor.coin,
             network: descriptor.networkKind,
-            fromAddress: typeof req?.fromAddress === 'string' && req.fromAddress
-                ? req.fromAddress
-                : 'unknown',
+            fromAddress: importedPlan
+                ? (importedSource || 'unknown')
+                : (typeof req?.fromAddress === 'string' && req.fromAddress ? req.fromAddress : 'unknown'),
             toAddress: 'unknown',
-            action: 'BROADCAST_SIGNED_TX',
-            actionSummary: 'Raw signed transaction broadcast via broadcast.signedTx',
-            psbtHex: '',
+            action: decodedAction?.action || decodedAction?.actionString?.split('|')[0] || 'BROADCAST_SIGNED_TX',
+            actionSummary: decodedAction?.summary || 'Raw signed transaction broadcast via broadcast.signedTx',
+            psbtHex: importedPlan ? unsignedPsbtHex : '',
+            ...(decodedAction?.params ? { params: decodedAction.params } : {}),
+            ...(typeof importedRbf === 'boolean' ? { rbf: importedRbf } : {}),
+            ...(decodedAction ? {
+                ...(carrier ? { carrier } : {}),
+                carrierOutputs,
+                decodedAction,
+            } : {}),
         });
         // The caller's txid wins; a pasted raw transaction carries none, so it is
         // derived from the bytes. A record without a txid is invisible to the
@@ -5719,7 +6794,7 @@ export function createBackgroundHost(deps) {
             currency: null,
             mainnet: counted,
             reservationId: null,
-            bookingKey: knownTxid ?? pending.id,
+            bookingKey: knownTxid ? knownTxid.toLowerCase() : pending.id,
         };
         pending = {
             ...pending,
@@ -5740,7 +6815,9 @@ export function createBackgroundHost(deps) {
             result = await sdk.encoder.broadcastTx(txHex);
         } catch (err) {
             const msg = err && err.message ? String(err.message) : String(err);
-            if (saysAlreadyOnNetwork(err)) {
+            // Spent coins may have been spent by an earlier send of these same bytes, so look them up first.
+            if (saysAlreadyOnNetwork(err) || ((isBroadcastUnanswered(err) || isSpendConflictRejection(err))
+                && await isOnNetwork({ sdk, txid: txidOfRaw(txHex), address: pending.fromAddress }))) {
                 const deliveredPatch = {
                     status: 'broadcast',
                     broadcastAt: new Date().toISOString(),
@@ -5771,12 +6848,14 @@ export function createBackgroundHost(deps) {
                 }
                 throw err;
             }
-            const queuedPatch = { status: 'queued', error: msg };
+            const broadcastUnanswered = isBroadcastUnanswered(err);
+            const queuedPatch = { status: 'queued', error: msg, broadcastUnanswered };
             if (await settleQueuedPendingTx(vault, { pendingTxId: pending.id }, queuedPatch) === 'unreachable') {
                 recordOwedSettlement(walletId, pending.id, 'patch', queuedPatch);
             }
             const queued = await enqueueSignedBroadcast(walletId, {
                 chainId,
+                broadcastUnanswered,
                 signedTxHex: txHex,
                 summary: 'Signed transaction waiting to broadcast',
                 txid: pending.txid,
@@ -5839,7 +6918,102 @@ export function createBackgroundHost(deps) {
         return { txid };
     });
 
-    host.register('psbt.parse', async (req, { sdkRegistry }) => {
+    host.register('broadcast.watcherBundle', async (req, { sdkRegistry, vault, chainRegistry }) => {
+        const bundle = decodeWatcherBundle(req?.bundle);
+        const signed = req?.signed;
+        const walletId = req?.walletId;
+        if (typeof walletId !== 'string' || !walletId) {
+            throw new Error('broadcast.watcherBundle: walletId is required');
+        }
+        if (!signed?.commit?.txHex || !signed?.reveal?.txHex) {
+            throw new Error('broadcast.watcherBundle: both signed transactions are required');
+        }
+        const sdk = sdkRegistry.get(bundle.chainId);
+        if (typeof sdk?.encoder?.broadcastTx !== 'function') {
+            throw new Error(`broadcast.watcherBundle: SDK encoder for "${bundle.chainId}" lacks broadcastTx`);
+        }
+        flows.assertSigningAllowed();
+        const commitTxid = rawTxid(signed.commit.txHex);
+        const revealTxid = rawTxid(signed.reveal.txHex);
+        if (commitTxid !== bundle.commitTxid
+            || (signed.commit.txid && signed.commit.txid !== commitTxid)
+            || (signed.reveal.txid && signed.reveal.txid !== revealTxid)) {
+            throw new Error('The signed transactions do not match the watcher bundle.');
+        }
+        const commitPlan = sdk.wallet.decomposePsbt(bundle.commitPsbtHex);
+        if (bundle.carrier === 'P2SH' || bundle.carrier === 'P2WSH') {
+            assertRevealSpendsCommitLegs({
+                decomposePsbt: (hex) => sdk.wallet.decomposePsbt(hex),
+                revealPsbtHex: bundle.revealPsbtHex,
+                phase1Outputs: commitPlan.outputs,
+                phase1Txid: commitTxid,
+                phase1TxHex: signed.commit.txHex,
+                chainId: bundle.chainId,
+                encoding: bundle.carrier,
+            });
+        } else {
+            const revealPlan = sdk.wallet.decomposePsbt(bundle.revealPsbtHex);
+            if (revealPlan.inputs?.length !== 1 || revealPlan.inputs[0]?.prevTxHash !== commitTxid) {
+                throw new Error('The signed reveal does not spend the watcher bundle commit.');
+            }
+        }
+        await assertBroadcastSignaturesVerify({
+            sdk,
+            txHex: signed.commit.txHex,
+            psbtHex: bundle.commitPsbtHex,
+            signerId: 'broadcast.watcherBundle.commit',
+        });
+        await assertBroadcastSignaturesVerify({
+            sdk,
+            txHex: signed.reveal.txHex,
+            psbtHex: bundle.revealPsbtHex,
+            signerId: 'broadcast.watcherBundle.reveal',
+        });
+        const descriptor = chainRegistry.get(bundle.chainId);
+        if (!descriptor) throw new Error('The watcher bundle network is not registered.');
+        const firstInput = commitPlan.inputs?.[0];
+        let pending = schemas.createPendingTx({
+            chain: descriptor.coin,
+            network: descriptor.networkKind,
+            fromAddress: firstInput?.address || 'unknown',
+            toAddress: 'unknown',
+            action: 'BROADCAST_WATCHER_BUNDLE',
+            actionSummary: 'Two-transaction watcher bundle',
+            psbtHex: bundle.revealPsbtHex,
+            carrier: bundle.carrier,
+            commitPsbtHex: bundle.commitPsbtHex,
+            commitTxid,
+            revealPsbtHex: bundle.revealPsbtHex,
+        });
+        const persistPending = async (patch) => {
+            pending = { ...pending, ...patch, txid: commitTxid };
+            await vault.pendingTxs.put(pending);
+        };
+        const patchPending = async (patch) => {
+            pending = { ...pending, ...patch };
+            await vault.pendingTxs.put(pending);
+        };
+        return broadcastWatcherBundle({
+            bundle,
+            signed: {
+                commit: { ...signed.commit, txid: commitTxid },
+                reveal: { ...signed.reveal, txid: revealTxid },
+            },
+            broadcastTx: (txHex) => sdk.encoder.broadcastTx(txHex),
+            waitForCommit: async () => {},
+            persistPending,
+            patchPending,
+            onLegAccepted: async ({ phase }) => {
+                const txid = phase === 'commit' ? commitTxid : revealTxid;
+                const adsCommit = await accrueOnlyAdsCommit(
+                    vault, chainRegistry, bundle.chainId, txid,
+                );
+                await bookLandedAds(vault, chainRegistry, { adsCommit }, { accrue: true });
+            },
+        });
+    });
+
+    host.register('psbt.parse', async (req, { sdkRegistry, chainRegistry }) => {
         const chainId = req?.chainId;
         const psbtHex = req?.psbtHex;
         if (typeof chainId !== 'string' || !chainId) {
@@ -5854,28 +7028,40 @@ export function createBackgroundHost(deps) {
         }
         const decomposed = sdk.wallet.decomposePsbt(psbtHex);
 
-        // Also decode the XChain action carried inside, so the
-        // PSBT confirm variant can show intent alongside the output set. This
-        // is strictly ADDITIVE and best-effort: decodeActionFromPsbt fails
-        // closed on the documented punts (P2SH/P2WSH, multi-leg, rest-fields),
-        // and a punt is a state to RENDER (loud "could not read the action"),
-        // never a reason to fail the parse. The output set is what a hostile
-        // PSBT steals with, and it decomposed fine.
+        // Decode the raw carrier for review. Co-signer policy intentionally
+        // rejects valid multi-leg actions that this first-party signer must show.
         let action = null;
         let actionDecodeReason = null;
         try {
-            const decoded = sdk.decoder && typeof sdk.decoder.decodeActionFromPsbt === 'function'
-                ? sdk.decoder.decodeActionFromPsbt(psbtHex)
+            const decoded = sdk.decoder && typeof sdk.decoder.decodeActionStringFromPsbt === 'function'
+                ? sdk.decoder.decodeActionStringFromPsbt(psbtHex)
                 : null;
             if (decoded && decoded.ok) {
                 const described = sdk.decoder.parse
-                    ? sdk.decoder.parse(decoded.actionString)
+                    ? sdk.decoder.parse(decoded.actionString, { carrier: decoded.carrier })
                     : null;
+                if (!described?.ok) {
+                    actionDecodeReason = described?.code || 'DECODE_FAILED';
+                    return { decomposed, action, actionDecodeReason };
+                }
+                let presentation = null;
+                try {
+                    presentation = typeof sdk.decoder.describe === 'function'
+                        ? sdk.decoder.describe(described, { chainId, chainRegistry })
+                        : null;
+                } catch {
+                    presentation = null;
+                }
                 action = {
                     actionString: decoded.actionString,
                     action: described?.action || decoded.action || null,
                     version: described?.version ?? null,
                     params: described?.params || null,
+                    carrier: decoded.carrier || null,
+                    carrierOutputs: decoded.carrierOutputs ?? null,
+                    summary: presentation?.summary || null,
+                    details: Array.isArray(presentation?.details) ? presentation.details : [],
+                    warnings: Array.isArray(presentation?.warnings) ? presentation.warnings : [],
                 };
             } else {
                 actionDecodeReason = (decoded && decoded.reason) || 'DECODE_FAILED';
@@ -5994,6 +7180,84 @@ export function createBackgroundHost(deps) {
             psbtHex,
             signingPaths,
         });
+    });
+
+    host.register('auth.signWatcherBundle', async (req, { vault, chainRegistry, sdkRegistry, signerPool }) => {
+        const walletId = req?.walletId;
+        const addressId = req?.addressId;
+        const bundle = decodeWatcherBundle(req?.bundle);
+        if (typeof walletId !== 'string' || !walletId) {
+            throw new Error('auth.signWatcherBundle: walletId is required');
+        }
+        if (typeof addressId !== 'string' || !addressId) {
+            throw new Error('auth.signWatcherBundle: addressId is required');
+        }
+        const { address, isHd } = await softwarePsbtAddress({
+            vault, addressId, walletId, signerId: req?.signerId,
+        });
+        const chainId = chainRegistry.chainIdFor(address.chain, address.network);
+        if (chainId !== bundle.chainId) {
+            throw new Error('The watcher bundle belongs to a different network.');
+        }
+        const sdk = sdkRegistry.get(chainId);
+        const commit = sdk.wallet.decomposePsbt(bundle.commitPsbtHex);
+        const commitPaths = [];
+        for (let i = 0; i < commit.inputs.length; i += 1) {
+            if (commit.inputs[i].address === address.address) {
+                commitPaths.push(isHd
+                    ? { inputIndex: i, path: address.derivationPath }
+                    : { inputIndex: i, addressId: address.id });
+            }
+        }
+        if (commitPaths.length === 0) {
+            throw new Error('This wallet cannot sign the watcher bundle commit.');
+        }
+        const signer = await sessionSigner(req, vault, signerPool);
+        const common = {
+            vault,
+            walletId,
+            password: req?.password,
+            signer,
+            bip39Passphrase: req?.bip39Passphrase,
+            chainRegistry,
+            sdkRegistry,
+            chainId,
+        };
+        const signedCommit = await signPsbtFlow({
+            ...common,
+            psbtHex: bundle.commitPsbtHex,
+            signingPaths: commitPaths,
+        });
+        if (signedCommit.txid !== bundle.commitTxid) {
+            throw new Error('The signed commit does not match the watcher bundle.');
+        }
+        const reveal = sdk.wallet.decomposePsbt(bundle.revealPsbtHex);
+        if (bundle.carrier === 'P2SH' || bundle.carrier === 'P2WSH') {
+            assertRevealSpendsCommitLegs({
+                decomposePsbt: (hex) => sdk.wallet.decomposePsbt(hex),
+                revealPsbtHex: bundle.revealPsbtHex,
+                phase1Outputs: commit.outputs,
+                phase1Txid: signedCommit.txid,
+                phase1TxHex: signedCommit.txHex,
+                chainId,
+                encoding: bundle.carrier,
+            });
+        } else {
+            const inputs = Array.isArray(reveal.inputs) ? reveal.inputs : [];
+            if (inputs.length !== 1 || inputs[0]?.prevTxHash !== signedCommit.txid) {
+                throw new Error('The watcher bundle reveal does not spend its commit.');
+            }
+        }
+        const basePath = commitPaths[0];
+        const revealPaths = reveal.inputs.map((_input, inputIndex) => ({ ...basePath, inputIndex }));
+        const signedReveal = await signPsbtFlow({
+            ...common,
+            psbtHex: bundle.revealPsbtHex,
+            signingPaths: revealPaths,
+            reveal: bundle.carrier !== 'TAPROOT',
+            envelopeReveal: bundle.carrier === 'TAPROOT',
+        });
+        return { bundle, commit: signedCommit, reveal: signedReveal };
     });
 
     // §30.4 / Cluster E FOLLOWUP 1: HW variant of auth.signPsbt. Mirrors
@@ -6123,7 +7387,9 @@ export function createBackgroundHost(deps) {
     registerHwHandler('action.oraclePrice.hw', oraclePriceAction);
     registerHwHandler('action.addressPrefs.hw', addressPreferencesAction);
     // PC-38: N+1 device confirmations, one per chunk carrier plus the assembler.
-    registerHwHandler('action.deployChunked.hw', deployChunkedRun);
+    // The multipart publishes this host is running, whichever page asked for them.
+    const publishesRunning = new Set();
+    registerHwHandler('action.deployChunked.hw', (opts) => deployChunkedRun({ ...opts, running: publishesRunning }));
     registerHwHandler('action.dispenser.hw', dispenserAction);
     registerHwHandler('action.dividend.hw', dividendAction);
     registerHwHandler('action.createList.hw', async (opts) => {
@@ -6276,7 +7542,12 @@ export function createBackgroundHost(deps) {
     // PC-30: this address's published oracle feeds, each with its live and
     // still-maturing quote.
     host.register('oracle.feeds', async (req, { sdkRegistry }) => {
-        return myOracleFeeds({ sdkRegistry, chainId: req.chainId, address: req.address });
+        return myOracleFeeds({
+            sdkRegistry,
+            chainId: req.chainId,
+            address: req.address,
+            fresh: req?.fresh === true,
+        });
     });
 
     // PC-30: dispensers currently priced by this oracle address, shown before
@@ -6408,10 +7679,20 @@ export function createBackgroundHost(deps) {
         });
     });
 
-    host.register('largeMultiSend.start', async (req, { vault, chainRegistry, sdkRegistry, signerPool }) => {
-        const { handleLargeMultiSendStart } = await loadLargeMultiSendRoutes();
-        return handleLargeMultiSendStart(req, {
+    host.register('largeMultiSend.estimate', async (req, { vault, chainRegistry, signerPool }) => {
+        const { handleLargeMultiSendEstimate } = await loadLargeMultiSendRoutes();
+        return handleLargeMultiSendEstimate(req, {
             signer: await sessionSigner(req, vault, signerPool),
+            vault,
+            chainRegistry,
+        });
+    });
+    host.register('largeMultiSend.start', async (req, { vault, chainRegistry, sdkRegistry, signerPool }) => {
+        const { handleLargeMultiSendStart, largeMultiSendSigningSource } = await loadLargeMultiSendRoutes();
+        const source = await largeMultiSendSigningSource('start', req, { vault });
+        const signingReq = { ...req, from: { addressId: source.addressId, address: source.address } };
+        return handleLargeMultiSendStart(req, {
+            signer: await sessionSigner(signingReq, vault, signerPool),
             vault,
             chainRegistry,
             sdkRegistry,
@@ -6420,11 +7701,16 @@ export function createBackgroundHost(deps) {
     host.register('largeMultiSend.status', async (req, { vault }) => {
         return loadLargeMultiSendRoutes().then((module) => module.handleLargeMultiSendStatus(req, { vault }));
     });
-    host.register('largeMultiSend.resume', async (req, { vault, sdkRegistry, signerPool }) => {
-        const { handleLargeMultiSendResume } = await loadLargeMultiSendRoutes();
+    host.register('largeMultiSend.resume', async (req, {
+        vault, chainRegistry, sdkRegistry, signerPool,
+    }) => {
+        const { handleLargeMultiSendResume, largeMultiSendSigningSource } = await loadLargeMultiSendRoutes();
+        const source = await largeMultiSendSigningSource('resume', req, { vault });
+        const signingReq = { ...req, from: { addressId: source.addressId, address: source.address } };
         return handleLargeMultiSendResume(req, {
-            signer: await sessionSigner(req, vault, signerPool),
+            signer: await sessionSigner(signingReq, vault, signerPool),
             vault,
+            chainRegistry,
             sdkRegistry,
         });
     });
@@ -7088,7 +8374,17 @@ export function createBackgroundHost(deps) {
             sdkRegistry,
             onBroadcastFailure: enqueueOnBroadcastFailure(req?.walletId),
             waitForTxid: (txid, o) => sdk.waitForAction(txid, o),
+            running: publishesRunning,
         });
+    });
+
+    // Asked when a multipart publish is reviewed, and again while another run holds it; read-only.
+    host.register('deploy.checkParts', async (req, { vault, sdkRegistry }) => {
+        const { walletId, chainId, source, codeHash, totalChunks, savedId } = req || {};
+        const used = await flows.findUsedParts({
+            vault, sdk: sdkRegistry.get(chainId), walletId, chainId, source, codeHash, totalChunks, savedId,
+        });
+        return { ...used, running: publishesRunning.has(await flows.publishRunKey(chainId, source, codeHash)) };
     });
 
     host.register('pendingDeploys.listForWallet', async (req, { vault }) => {
@@ -7324,6 +8620,12 @@ export function createBackgroundHost(deps) {
         });
     });
 
+    // Whether the chain can remove an address-list member stored in a form it no
+    // longer accepts. The edit form stops that removal until this says true.
+    host.register('sdk.isListRemoveByAddressIdActive', async (req, { sdkRegistry }) => {
+        return listRemoveByAddressIdSupport({ sdkRegistry, chainId: req?.chainId });
+    });
+
     host.register('sdk.getActionFields', async (req, { sdkRegistry }) => {
         return getActionFields({ ...req, sdkRegistry });
     });
@@ -7411,9 +8713,20 @@ export function createBackgroundHost(deps) {
     });
 
 
-    host.register('wallet.exportPrivateKey', async (req, { vault, chainRegistry, sdkRegistry, signerPool }) => {
+    host.register('wallet.exportPrivateKey', async (req, { vault, chainRegistry, sdkRegistry }) => {
         assertWalletUnlockedForReveal(vault, 'exportPrivateKey');
-        return exportPrivateKey({ ...req, signer: await flowCheckedSigner(req, vault, signerPool), vault, chainRegistry, sdkRegistry });
+        if (typeof req?.password !== 'string' || req.password.length === 0) {
+            throw new Error('exportPrivateKey: password is required');
+        }
+        return exportPrivateKey({
+            vault,
+            chainRegistry,
+            sdkRegistry,
+            walletId: req?.walletId,
+            addressId: req?.addressId,
+            password: req.password,
+            bip39Passphrase: req?.bip39Passphrase,
+        });
     });
 
 
@@ -7533,7 +8846,19 @@ export function createBackgroundHost(deps) {
         try {
             ({ seenNow, replaced } = await flows.reconcileNativePendingTxs({ ...req, vault, chainRegistry, sdkRegistry }));
         } catch { /* the listing below must never depend on the tracker or the explorer */ }
-        return livePendingTxs({ ...req, vault, chainRegistry, seenNow, replaced });
+        const cpfpEligible = new Set();
+        const address = req?.address;
+        const sdk = sdkRegistry?.get?.(req?.chainId);
+        if (typeof address === 'string' && address && typeof sdk?.encoder?.getUTXOs === 'function') {
+            try {
+                const response = await sdk.encoder.getUTXOs(address);
+                const rows = Array.isArray(response) ? response : response?.utxos;
+                for (const row of Array.isArray(rows) ? rows : []) {
+                    if (typeof row?.txid === 'string' && row.txid) cpfpEligible.add(row.txid.toLowerCase());
+                }
+            } catch { /* Treat an unanswered UTXO read as no CPFP proof. */ }
+        }
+        return livePendingTxs({ ...req, vault, chainRegistry, seenNow, replaced, cpfpEligible });
     });
 
     // "Remove from history" on a failed local send. The flow deletes only a
@@ -7582,7 +8907,7 @@ export function createBackgroundHost(deps) {
     // host-construction deps (not yet wired, but the seam is here for
     // when smoke coverage lands).
     const priceOracle = (typeof globalThis !== 'undefined' && typeof globalThis.fetch === 'function')
-        ? createPriceOracle({ fetch: globalThis.fetch.bind(globalThis) })
+        ? createPriceOracle({ fetch: globalThis.fetch })
         : null;
     // The fiat-rate lookup (flows/priceLookup.js) runs in the page. Where
     // the page may not fetch (the desktop renderer pins connect-src 'self'),
@@ -7694,7 +9019,16 @@ export function createBackgroundHost(deps) {
                 });
                 return { ...base, ...preview };
             } catch (err) {
-                return { ...base, decodeOk: false, decodeReason: err?.message || 'DECODE_FAILED', policyOk: false };
+                // The preview reports an unreadable action itself; what it throws
+                // is another fault, so a spending-window fault carries its own code.
+                const windowFault = err?.code === 'WINDOW_STATE_CORRUPT';
+                return {
+                    ...base,
+                    decodeOk: false,
+                    decodeReason: windowFault ? null : err?.message || 'DECODE_FAILED',
+                    policyOk: false,
+                    ...(windowFault ? { policyReason: err.code } : {}),
+                };
             }
         }));
     });
@@ -7709,14 +9043,44 @@ export function createBackgroundHost(deps) {
         return { focused: await broker.focus(id) };
     });
 
+    // A build that is refused gives its new change address back before the
+    // refusal is answered, so the next try or tap takes the same one. A Max
+    // question never becomes a transaction, so it always gives its own back.
+    for (const type of CHANGE_ROTATING_ROUTES) {
+        // The bet routes are absent from a build that hides betting.
+        if (!host.types().includes(type)) continue;
+        host.wrap(type, (handler) => async (req, routeDeps) => {
+            const request = { ...req };
+            let composed = false;
+            try {
+                const result = await handler(request, routeDeps);
+                composed = type !== 'action.quoteMaxSendable';
+                return result;
+            } finally {
+                const record = composed ? null : recordedChange.get(request);
+                // Whatever happens to the record, the refusal is what the caller gets.
+                if (record) await flows.forgetChangeAddress({ vault: routeDeps.vault, record }).catch(() => {});
+            }
+        });
+    }
+
     // Every software-signed action that spends coins claims them around its
     // whole route (see withSpendClaim); a send claims inside sendWithHold. The
     // handshake and the label publish sign the same way outside the action.*
     // namespace, and a label publish names its chain in the preparation.
     for (const type of [...SPENDING_ACTION_TYPES, ...SPENDING_ROUTES_OUTSIDE_ACTIONS]) {
         host.wrap(type, (handler) => (req, routeDeps) => {
-            const chainId = req?.chainId ?? req?.preparation?.chainId;
-            return withSpendClaim(chainId === req?.chainId ? req : { ...req, chainId }, routeDeps,
+            let claimReq = req;
+            if (type === 'broadcast.watcherBundle' && !req?.prebuiltPsbt) {
+                const bundle = decodeWatcherBundle(req?.bundle);
+                claimReq = {
+                    ...req,
+                    chainId: bundle.chainId,
+                    prebuiltPsbt: { psbtHex: bundle.commitPsbtHex },
+                };
+            }
+            const chainId = claimReq?.chainId ?? claimReq?.preparation?.chainId;
+            return withSpendClaim(chainId === claimReq?.chainId ? claimReq : { ...claimReq, chainId }, routeDeps,
                 (claimDeps) => handler(req, claimDeps));
         });
     }
@@ -7954,20 +9318,20 @@ export async function changeWalletPassword(req, deps, operations = {}) {
         const result = { changed: true, vaultRekeyed, walletIds: candidates.map((c) => c.id) };
         // A lock that lands while the change runs closes this vault. The blob
         // is written either way, so the change stands, but nothing below may
-        // run after a lock: a session key or signing password written now, or
+        // run after a lock: a session key or derived signing key written now, or
         // a signer pooled now, would leave the wallet usable behind the lock.
         const stillOpen = () => deps.vault.isOpen !== false;
         if (applied === false || !stillOpen()) return result;
 
         // Committed. The shell's caches follow the vault key: a stale session
         // key would reopen nothing after a worker restart or relaunch, and a
-        // stale signing password would refill the pool with nothing. A failure
+        // stale derived signing key would refill the pool with nothing. A failure
         // here does not undo the change; it costs one password unlock later.
         // The keyring writes only while its slot still holds the old key,
         // which a lock clears before it closes the vault.
         if (newVaultKey) {
             try {
-                await keyring.commit({ masterKey: newVaultKey, password: newPassword, previousKey: oldVaultKey });
+                await keyring.commit({ masterKey: newVaultKey, previousKey: oldVaultKey });
             } catch (err) {
                 console.error('[xchain] wallet.changePassword: session cache not updated:', err);
             }
@@ -8011,6 +9375,7 @@ export async function changeWalletPassword(req, deps, operations = {}) {
                 pool.evict?.(candidate.id);
             }
         }
+        if (stillOpen()) await syncSigningKeyCache(keyring, deps.vault, pool);
         return result;
     } finally {
         if (oldVaultKey) oldVaultKey.fill(0);

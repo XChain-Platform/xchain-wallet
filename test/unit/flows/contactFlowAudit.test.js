@@ -34,8 +34,26 @@ describe('settings-backed contact flows', () => {
             .rejects.toThrow('registry refused');
     });
 
-    it('restores settings when a persisted row collides with a bundled chain', async () => {
+    it('drops only the saved row when it collides with a bundled chain', async () => {
         const chainId = BUNDLED_DESCRIPTORS[0].id;
+        const sdkEndpoints = { [chainId]: { explorerUrl: 'https://node.example' } };
+        const put = vi.fn(async () => {});
+        const vault = {
+            settings: { get: vi.fn(async () => ({ customChains: [{ id: chainId }], sdkEndpoints })), put },
+        };
+        const chainRegistry = {
+            get: vi.fn(() => ({ id: chainId, isUserAdded: false })),
+            removeCustom: vi.fn(() => { throw new Error('bundled chain'); }),
+        };
+
+        await expect(removeCustomChain({ vault, chainRegistry, chainId })).resolves.toEqual({ removed: true });
+        expect(put).toHaveBeenCalledTimes(1);
+        expect(put).toHaveBeenCalledWith({ customChains: [], sdkEndpoints });
+        expect(chainRegistry.removeCustom).not.toHaveBeenCalled();
+    });
+
+    it('restores settings when the running network refuses to go', async () => {
+        const chainId = 'custom-regtest';
         const original = {
             customChains: [{ id: chainId }],
             sdkEndpoints: { [chainId]: { explorerUrl: 'https://node.example' } },
@@ -43,13 +61,11 @@ describe('settings-backed contact flows', () => {
         const put = vi.fn(async () => {});
         const vault = { settings: { get: vi.fn(async () => original), put } };
         const chainRegistry = {
-            get: vi.fn(() => ({ id: chainId, isUserAdded: false })),
-            removeCustom: vi.fn(() => { throw new Error('bundled chain'); }),
+            get: vi.fn(() => ({ id: chainId, isUserAdded: true })),
+            removeCustom: vi.fn(() => { throw new Error('registry refused'); }),
         };
 
-        await expect(removeCustomChain({
-            vault, chainRegistry, chainId,
-        })).rejects.toThrow('is a bundled chain and cannot be removed');
+        await expect(removeCustomChain({ vault, chainRegistry, chainId })).rejects.toThrow('registry refused');
         expect(put).toHaveBeenCalledTimes(2);
         expect(put).toHaveBeenLastCalledWith(original);
     });

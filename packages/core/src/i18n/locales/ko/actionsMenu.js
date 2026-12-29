@@ -20,7 +20,7 @@ const messages = {
     'actionsMenu.coinpayLabel': "체결된 주문 결제",
     'actionsMenu.contactsDescription': "로컬 주소록에서 거래 상대방에 레이블을 붙이고 저장된 수신자에게 빠르게 보내거나 메시지를 작성합니다.",
     'actionsMenu.cosignerAccountsDescription': "자동화된 에이전트와 2-of-2 주소를 공유합니다. 이 지갑은 설정한 정책에 맞는 각 요청에 공동 서명합니다. 출시 시점에는 Bitcoin만 지원합니다.",
-    'actionsMenu.createOrderDescription': "설정한 가격으로 토큰 대 토큰 또는 토큰 대 코인(예: BTC)을 거래하는 주문을 등록합니다. 만료 시간과 허용 목록 또는 차단 목록은 선택 사항입니다.",
+    'actionsMenu.createOrderDescription': "설정한 가격 또는 더 유리한 가격으로 토큰 대 토큰 또는 토큰 대 코인(예: BTC)을 거래하는 주문을 등록합니다. 만료 시간과 허용 목록 또는 차단 목록은 선택 사항입니다.",
     'actionsMenu.crossChainOrderDescription': "한 체인에서 토큰을 주고 다른 체인에서 토큰을 받는 지정가 주문을 등록합니다. 네트워크 주문장에 대기하며 일부만 체결될 수도 있고 자동으로 체결됩니다.",
     'actionsMenu.crossChainSwapDescription': "한 체인에서 토큰을 주고 다른 체인에서 토큰을 받는 스왑을 엽니다. 상대방이 제안을 체결하면 양쪽이 함께 정산됩니다(전부 성공하거나 전부 실패).",
     'actionsMenu.descriptionDescription': "토큰의 온체인 설명을 변경합니다.",

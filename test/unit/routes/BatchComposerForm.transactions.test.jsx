@@ -289,11 +289,13 @@ describe('BatchComposerForm transactions (layout 1)', () => {
 
         const composes = calls.filter((c) => c.method === 'composeForConfirm');
         expect(composes.map((c) => c.args.chainId)).toEqual([CHAIN_A, CHAIN_B]);
+        expect(composes.map((c) => c.args.encoderOpts?.payFeeInNativeCoin)).toEqual([undefined, true]);
         const submits = calls.filter((c) => c.method === 'advancedAction').map((c) => c.args);
         expect(submits.map((s) => [s.chainId, s.from.address, s.params.COMMAND])).toEqual([
             [CHAIN_A, ADDRESS_A.address, 'BROADCAST|0|1|btc'],
             [CHAIN_B, ADDRESS_B.address, 'BROADCAST|0|1|ltc'],
         ]);
+        expect(submits.map((s) => s.payFeeInNativeCoin)).toEqual([undefined, true]);
         expect(await screen.findByText('2 transactions sent')).toBeTruthy();
         expect(screen.getByText(`tx-${CHAIN_A}`)).toBeTruthy();
         expect(screen.getByText(`tx-${CHAIN_B}`)).toBeTruthy();
@@ -337,7 +339,11 @@ describe('BatchComposerForm transactions (layout 1)', () => {
     });
 
     it('removes transaction 1 and hands its place to the next transaction', async () => {
-        const messaging = mount();
+        const messaging = mount({
+            quoteProtocolFee: vi.fn().mockResolvedValue({
+                supported: true, valid: true, xchainFee: '1', requiredFeeSats: 100_000,
+            }),
+        });
         selectOption(await screen.findByRole('combobox', { name: 'Action' }), 'BROADCAST');
         await addTransaction(2);
 
@@ -346,6 +352,11 @@ describe('BatchComposerForm transactions (layout 1)', () => {
         expect(txItem(2)).toBeNull();
         expect(txHeader(1)).toHaveTextContent('Litecoin');
         expect(within(fromRow(1)).getByLabelText(ADDRESS_B.address)).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: /^Speed and Fees\b/, expanded: false }));
+        const nativeFeeSwitch = await screen.findByRole('switch', { name: 'Pay protocol fee in LTC' });
+        expect(nativeFeeSwitch).toBeChecked();
+        expect(nativeFeeSwitch).toBeDisabled();
+        await waitFor(() => expect(screen.getByText('0.001 LTC')).toBeTruthy());
         fireEvent.click(screen.getByRole('button', { name: 'Review 1 Transaction' }));
         await waitFor(() => expect(messaging.buildBatchCommand).toHaveBeenCalledWith({
             chainId: CHAIN_B,
@@ -445,5 +456,62 @@ describe('BatchComposerForm transactions (layout 1)', () => {
         expect(txHeader(1)).toHaveAttribute('aria-expanded', 'true');
         expect(within(screen.getByRole('region', { name: 'Action 1' })).getByRole('combobox', { name: 'Action' }))
             .toHaveValue('BROADCAST');
+    });
+});
+
+describe('BatchComposerForm and a batch holding a contract call', () => {
+    const forfeit = (reason, error) => Object.assign(
+        new Error(`native-coin fee pre-flight failed (${reason}): ${error}`), { name: 'NativeFeeForfeitError' },
+    );
+    const composed = {
+        psbt: 'aa', encoding: 'psbt', actionString: 'BATCH|0|EXECUTE|0|7|run', version: 0,
+        releaseEncoderInputsToken: 'held-1', inputs: [], outputs: [],
+    };
+    async function review(chain, overrides) {
+        const address = chain === CHAIN_B ? ADDRESS_B : ADDRESS_A;
+        const messaging = mount({
+            getAddressesByChain: vi.fn().mockResolvedValue({ [chain]: [address] }),
+            getActiveAddresses: vi.fn().mockResolvedValue({ [chain]: { id: address.id, address: address.address } }),
+            listActions: vi.fn().mockResolvedValue(['EXECUTE']),
+            buildBatchCommand: vi.fn().mockResolvedValue({ command: 'EXECUTE|0|7|run' }),
+            preflight: vi.fn().mockResolvedValue({ verdict: 'pass', findings: [], unverified: [] }),
+            releaseEncoderInputs: vi.fn().mockResolvedValue({}),
+            ...overrides,
+        });
+        const row = await screen.findByRole('region', { name: 'Action 1' });
+        selectOption(within(row).getByRole('combobox', { name: 'Action' }), 'EXECUTE');
+        fireEvent.change(within(row).getByRole('textbox', { name: 'Params (JSON object)' }), {
+            target: { value: '{"VERSION":"0","CONTRACT_ACTION_INDEX":"7","METHOD":"run"}' },
+        });
+        fireEvent.click(screen.getByRole('button', { name: /^Review 1/ }));
+        fireEvent.click(await screen.findByRole('button', { name: /^(Sign|Approve|Send|Confirm)/ }));
+        return messaging;
+    }
+
+    it('opens the review on Bitcoin and pays the fee in XCHAIN', async () => {
+        const messaging = await review(CHAIN_A, { composeForConfirm: vi.fn().mockResolvedValue(composed) });
+        expect(await screen.findByTestId('confirm-approve')).toBeTruthy();
+        expect(messaging.composeForConfirm.mock.calls[0][0].encoderOpts).not.toHaveProperty('payFeeInNativeCoin');
+    });
+
+    it('pays the fee in the coin on Litecoin and says when the network does not price the batch', async () => {
+        const messaging = await review(CHAIN_B, {
+            composeForConfirm: vi.fn().mockRejectedValue(forfeit('unsupported', 'native fee quote not supported for BATCH with a EXECUTE sub-command (the public quote cannot safely run it)')),
+        });
+        expect(await screen.findByText(/can't price a contract call inside a batch/)).toBeTruthy();
+        expect(messaging.composeForConfirm.mock.calls[0][0].encoderOpts).toMatchObject({ payFeeInNativeCoin: true });
+    });
+
+    it('opens no review after Back while the network is asked', async () => {
+        let answer;
+        const messaging = await review(CHAIN_A, {
+            composeForConfirm: vi.fn(() => new Promise((resolve) => { answer = resolve; })),
+        });
+        await waitFor(() => expect(messaging.composeForConfirm).toHaveBeenCalledOnce());
+        const back = screen.getAllByRole('button', { name: /back/i }).find((b) => !b.disabled);
+        fireEvent.click(back);
+        answer(composed);
+        await waitFor(() => expect(messaging.releaseEncoderInputs).toHaveBeenCalledOnce());
+        expect(screen.queryByTestId('confirm-approve')).toBeNull();
     });
 });

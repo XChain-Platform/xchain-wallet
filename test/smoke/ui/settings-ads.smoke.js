@@ -16,6 +16,7 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ADS_AMOUNTS } from '../../../packages/core/src/schemas/adsAmounts.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const wsRoot = join(here, '..', '..', '..');
@@ -38,11 +39,11 @@ for (const id of ['ads-per-transaction', 'ads-send-at', 'ads-donate-to', 'ads-qu
 assert.ok(!/perChain|perTxAmountSats|triggerAmountSats|accumulatedSats/.test(src), 'no per-network fields left on the page');
 
 // Presets and the in-place Custom field.
-assert.match(src, /presets: ADS_PER_TRANSACTION_OPTIONS/, 'per-transaction presets');
-assert.match(src, /presets: ADS_SEND_AT_OPTIONS/, 'send-at presets');
+assert.match(src, /presets: amounts\.perTransactionOptions/, 'per-transaction presets');
+assert.match(src, /presets: amounts\.sendAtOptions/, 'send-at presets');
 assert.match(src, /inputMode="decimal"/, 'custom amount field is a decimal text field');
-assert.match(schemaSrc, /ADS_PER_TRANSACTION_OPTIONS = Object\.freeze\(\['0', '0\.01', '0\.05', '0\.1', '0\.25'\]\)/, 'None, $0.01, $0.05, $0.10, $0.25');
-assert.match(schemaSrc, /ADS_SEND_AT_OPTIONS = Object\.freeze\(\['5', '10', '25', '50', '100'\]\)/, '$5, $10, $25, $50, $100');
+assert.deepEqual(ADS_AMOUNTS.USD.perTransactionOptions, ['0', '0.01', '0.05', '0.1', '0.25'], 'None, $0.01, $0.05, $0.10, $0.25');
+assert.deepEqual(ADS_AMOUNTS.USD.sendAtOptions, ['5', '10', '25', '50', '100'], '$5, $10, $25, $50, $100');
 assert.match(schemaSrc, /ADS_RECIPIENTS = \/\*\* @type \{const\} \*\/ \(\['protocol', 'community', 'explorer'\]\)/, 'three recipients');
 
 // The engine: one queue, payout by building, booking after broadcast.

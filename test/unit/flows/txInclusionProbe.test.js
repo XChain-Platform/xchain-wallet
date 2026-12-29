@@ -11,7 +11,13 @@
 // Transaction inclusion probes, read for one fact: which block.
 
 import { describe, it, expect } from 'vitest';
-import { inclusionOf, probeTxInclusion, utxoListOf } from '../../../packages/core/src/flows/txInclusionProbe.js';
+import {
+    inclusionOf,
+    indexedActionsOf,
+    probeTxInclusion,
+    sendLegVerdictOf,
+    utxoListOf,
+} from '../../../packages/core/src/flows/txInclusionProbe.js';
 
 const A = 'aa'.repeat(32);
 const B = 'bb'.repeat(32);
@@ -140,5 +146,48 @@ describe('utxoListOf', () => {
         for (const reply of [null, undefined, 'x', {}, { utxos: null }, { utxos: {} }, { data: [] }]) {
             expect(utxoListOf(reply)).toBeNull();
         }
+    });
+});
+
+describe('indexedActionsOf', () => {
+    it('lists the action indexes once the indexer has parsed the block', () => {
+        expect(indexedActionsOf({ tx_hash: A, block_index: 7, actions: [{ action_index: '12', status: 'valid' }] }))
+            .toEqual([12]);
+        expect(indexedActionsOf({ data: { actions: [{ action_index: 3 }, { action_index: 4 }] } })).toEqual([3, 4]);
+    });
+
+    it('gives no answer while nothing is listed or an index is missing', () => {
+        for (const reply of [null, [], {}, { actions: [] }, { pending: true, actions: [{ action_index: 1 }] },
+            { actions: [{ status: 'valid' }] }, { actions: [{ action_index: null, action: 'SEND' }] },
+            { actions: [{ action_index: '' }] }]) {
+            expect(indexedActionsOf(reply)).toBeNull();
+        }
+    });
+});
+
+describe('sendLegVerdictOf', () => {
+    const send = (...statuses) => ({ action: 'SEND', status: statuses[0], sends: statuses.map((status) => ({ status })) });
+
+    it('is valid only when every recorded leg is valid and none was never planned', () => {
+        expect(sendLegVerdictOf([send('valid', 'valid')], 2)).toEqual({ valid: true, legs: 2 });
+        expect(sendLegVerdictOf([{ data: send('valid') }, send('valid')], 2)).toEqual({ valid: true, legs: 2 });
+        // The indexer merges legs that share a destination and tick.
+        expect(sendLegVerdictOf([send('valid')], 2)).toEqual({ valid: true, legs: 1 });
+        expect(sendLegVerdictOf([send('valid', 'valid', 'valid')], 2)).toBeNull();
+        expect(sendLegVerdictOf([send('valid', '')], 2)).toBeNull();
+        expect(sendLegVerdictOf([], 2)).toBeNull();
+    });
+
+    it('fails on any refused leg, whatever the first leg says', () => {
+        expect(sendLegVerdictOf([send('valid', 'valid', 'invalid: insufficient funds')], 3)).toEqual({
+            valid: false, status: 'invalid: insufficient funds', legs: 3, refusedLegs: [2], credited: 2,
+        });
+        expect(sendLegVerdictOf([send('invalid: SEND (too many legs)')], 8000)).toEqual({
+            valid: false, status: 'invalid: SEND (too many legs)', legs: 1, refusedLegs: [0], credited: 0,
+        });
+        // A leg with no status yet does not hold back a refusal already recorded.
+        expect(sendLegVerdictOf([send('', 'refused: policy snapshot not applied')], 2)).toMatchObject({
+            valid: false, refusedLegs: [1], credited: 0,
+        });
     });
 });

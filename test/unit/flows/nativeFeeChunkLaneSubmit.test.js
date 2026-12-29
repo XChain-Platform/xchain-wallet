@@ -17,6 +17,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { submitWithSigner } from '../../../packages/core/src/sdk/submitWithSigner.js';
+import { faithfulAtomicBuilds } from '../../helpers/atomicBuild/faithfulBuild.js';
 
 // A commit with one data leg and a reveal that spends it, as decomposePsbt reads them
 const revealLegs = (commitTxid, encoding) => {
@@ -54,6 +55,7 @@ function makeHarness({ encoding = 'P2SH', requiredFeeSats = FEE_SATS } = {}) {
             supported: true, valid: null, feeDestination: FEE_DEST, requiredFeeSats,
         })),
     };
+    faithfulAtomicBuilds(sdk);
     const signer = {
         // The chunk lane refuses any signer kind that cannot sign the reveal
         // before phase 1 is signed, so the mock declares the one kind that can.

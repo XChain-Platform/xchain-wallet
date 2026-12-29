@@ -149,7 +149,21 @@ export function parseSendCsv(text, {
     let seenContent = false;
 
     for (const record of records) {
-        const cells = withoutTrailingEmptyCells(record.cells);
+        const rawCells = record.cells.map((cell) => cell.trim());
+        if (rawCells.every((cell) => cell === '')) continue;
+        let cells = withoutTrailingEmptyCells(record.cells);
+        // In a complete two-column record, or a three-column record whose
+        // middle value is a known token, the final empty cell is the amount.
+        // Extra empty columns after a filled amount remain harmless.
+        if (rawCells.at(-1) === '' && (
+            rawCells.length === 2
+            || (rawCells.length === 3 && divisibilityFor(
+                divisibilityByTick,
+                String(rawCells[1]).toUpperCase(),
+            ) !== null)
+        )) {
+            cells = rawCells;
+        }
         if (cells.length === 0) continue;
         if (!seenContent) {
             seenContent = true;

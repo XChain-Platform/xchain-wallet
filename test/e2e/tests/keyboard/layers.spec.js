@@ -41,7 +41,29 @@ const focusState = () => {
         ringed: outlined || shadowed,
         visible: box.width > 0 && box.height > 0,
         inDialog: Boolean(el.closest('[role="dialog"]')),
+        inMain: Boolean(el.closest('main, [role="main"]')),
     };
+};
+
+const NOTICE_FILE = '**/shared/routes/LargeMultiSend.jsx*';
+
+// Records, in the page, when Send's heading and form are first drawn and whether
+// either is hidden or removed later, however briefly.
+const watchSend = () => {
+    const seen = { drawn: [], lost: [] };
+    const shown = {
+        heading: () => [...document.querySelectorAll('h1')].filter((el) => el.textContent.trim() === 'Send'),
+        form: () => [...document.querySelectorAll('input')].filter((el) => /^Amount/.test(el.getAttribute('aria-label') || el.labels?.[0]?.textContent.trim() || '')),
+    };
+    const look = () => {
+        for (const [part, find] of Object.entries(shown)) {
+            const visible = find().some((el) => el.checkVisibility());
+            if (visible && !seen.drawn.includes(part)) seen.drawn.push(part);
+            if (!visible && seen.drawn.includes(part) && !seen.lost.includes(part)) seen.lost.push(part);
+        }
+    };
+    window.__sendSeen = seen;
+    new MutationObserver(look).observe(document.documentElement, { attributes: true, childList: true, subtree: true });
 };
 
 for (const size of SIZES) {
@@ -157,7 +179,13 @@ for (const size of SIZES) {
         for (const route of ['Send', 'Receive', 'Settings']) {
             test(`${route} is fully reachable by Tab with visible focus`, async ({ page }) => {
                 await gotoSection(page, route);
-                await expect(page.getByRole('heading', { level: 1, name: route, exact: true })).toHaveCount(1);
+                const heading = page.getByRole('heading', { level: 1, name: route, exact: true });
+                await expect(heading).toHaveCount(1);
+                // The walk starts from the last focused place. Before the screen has moved
+                // focus to its heading, that can be past the form, in the navigation bar.
+                await expect(heading, 'arriving puts focus on the heading').toBeFocused();
+                // The heading is drawn while the screen still says Loading, with no control under it.
+                await expect(page.getByRole('main').getByRole('button').first(), 'the screen draws its controls').toBeVisible();
                 await page.evaluate(() => document.activeElement?.blur());
                 const stops = [];
                 for (let i = 0; i < 60; i += 1) {
@@ -171,13 +199,62 @@ for (const size of SIZES) {
                     }
                     stops.push(state);
                 }
-                expect(stops.length, 'Tab reaches controls').toBeGreaterThan(3);
+                expect(stops.filter((s) => s.inMain).length, 'Tab reaches controls of the screen').toBeGreaterThan(3);
                 expect(stops.length, 'Tab leaves the page instead of looping inside it').toBeLessThan(60);
                 expect(stops.filter((s) => !s.ringed).map((s) => s.name), 'stops without a focus indicator').toEqual([]);
                 expect(stops.filter((s) => !s.visible).map((s) => s.name), 'focus on a hidden control').toEqual([]);
                 expect(stops.filter((s) => s.tag === 'span').map((s) => s.name), 'text spans in the tab order').toEqual([]);
             });
         }
+
+        // Send draws a notice about an unfinished large send, which has its own file. The
+        // file is held here until the test lets it go, so machine speed changes nothing.
+        test('Send waits for its unfinished-send notice, then stays drawn and keeps focus', async ({ page }) => {
+            const held = [];
+            let letGo;
+            const released = new Promise((resolve) => { letGo = resolve; });
+            await page.route(NOTICE_FILE, async (route) => {
+                held.push(route.request().url());
+                await released;
+                await route.continue();
+            });
+            await page.evaluate(watchSend);
+            const sendFile = page.waitForRequest('**/shared/routes/Send.jsx*');
+            await gotoSection(page, 'Send');
+            await expect.poll(() => held.length, { message: 'Send asks for the notice file' }).toBe(1);
+            // Send itself has run, so only the held file can keep it from drawing.
+            await page.evaluate((url) => import(url), (await sendFile).url());
+            await page.waitForTimeout(1000);
+            expect((await page.evaluate(() => window.__sendSeen)).drawn, 'drawn while the file is held').toEqual([]);
+            letGo();
+            const heading = page.getByRole('heading', { level: 1, name: 'Send', exact: true });
+            await expect(page.getByRole('main').getByRole('textbox', { name: /^Amount/ }), 'the form is drawn').toBeVisible();
+            await expect(heading, 'arriving puts focus on the heading').toBeFocused();
+            await page.evaluate(() => new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); }));
+            const seen = await page.evaluate(() => window.__sendSeen);
+            expect(seen.drawn, 'the watcher saw both').toEqual(['heading', 'form']);
+            expect(seen.lost, 'hidden or removed after it was drawn').toEqual([]);
+            await expect(heading, 'the heading keeps focus').toBeFocused();
+        });
+
+        test('Send shows the load error before any form when its notice file fails, and Try Again recovers', async ({ page }) => {
+            let failing = true;
+            await page.route(NOTICE_FILE, (route) => (failing ? route.abort('internetdisconnected') : route.continue()));
+            await page.evaluate(watchSend);
+            await gotoSection(page, 'Send');
+            const card = page.getByRole('alert').filter({ hasText: "This screen couldn't be loaded" });
+            await expect(card).toBeVisible();
+            expect((await page.evaluate(() => window.__sendSeen)).drawn, 'drawn before the load error').toEqual([]);
+            failing = false;
+            // Try Again starts the app afresh, which reopens the demo wallet on Home.
+            const served = page.waitForResponse(NOTICE_FILE);
+            await Promise.all([page.waitForEvent('load'), card.getByRole('button', { name: 'Try Again' }).click()]);
+            await expect(unlockedShell(page)).toBeVisible();
+            await gotoSection(page, 'Send');
+            expect((await served).ok(), 'the notice file is served').toBe(true);
+            await expect(page.getByRole('main').getByRole('textbox', { name: /^Amount/ })).toBeVisible();
+            await expect(card).toHaveCount(0);
+        });
     });
 }
 

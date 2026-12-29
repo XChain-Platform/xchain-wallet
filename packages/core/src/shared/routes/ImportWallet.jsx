@@ -35,6 +35,7 @@ import homeTabsStyles from '../components/HomeTabs.module.css';
 import { AdsNotice } from '../components/AdsNotice.jsx';
 import { FileField } from '../components/FileField.jsx';
 import { IdentityAvatar } from '../components/WalletIdentity.jsx';
+import { WalletTypeSelect } from '../components/WalletTypeSelect.jsx';
 import { useDropZone } from '../hooks/useDropZone.js';
 import { useSupportedChains } from '../hooks/useSupportedChains.js';
 import { activeNetworkLabel } from '../utils/activeNetworkSwitch.js';
@@ -1304,10 +1305,8 @@ export function ImportWallet({
             ) : null}
             {lane === 'mnemonic' ? (
             <>
-            <IconSelect
+            <WalletTypeSelect
                 id="import-wallet-type"
-                label={t('importWallet.walletType')}
-                help={t('importWallet.walletTypeHelp')}
                 value={walletType}
                 onChange={(nextType) => {
                     setWalletType(nextType);
@@ -1317,20 +1316,6 @@ export function ImportWallet({
                     if (error) setError(null);
                 }}
                 disabled={busy}
-                options={[
-                    {
-                        value: 'bip39',
-                        label: t('importWallet.walletType.bip39'),
-                        sub: t('importWallet.walletType.bip39Description'),
-                        icon: <Icon.DocumentIcon />,
-                    },
-                    {
-                        value: 'freewallet',
-                        label: t('importWallet.walletType.legacy'),
-                        sub: t('importWallet.walletType.legacyDescription'),
-                        icon: <img src={branding.freeWalletWallyUrl()} alt="" className={styles.walletTypeIcon} />,
-                    },
-                ]}
             />
             {scanning ? (
                 <div className={scanMessage ? styles.scannerNotice : styles.scannerBox}>

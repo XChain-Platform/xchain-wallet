@@ -4,6 +4,7 @@
 const messages = {
     "screen.OrderDetail.autoPayOff": "自動支払いはオフ（通知のみ）",
     "screen.OrderDetail.autoPayOn": "自動支払いはオン",
+    "screen.OrderDetail.missedPayment": "買い手が期限内に支払いませんでした。この注文をキャンセルし、残りの分で新しい注文を出してください。",
     "screen.OrderDetail.openMarket": "{base} / {quote}市場を開く",
     "screen.OrderDetail.openMarketDesc": "注文板を表示して取引します",
     "screen.OrderDetail.orderActions": "注文の操作",

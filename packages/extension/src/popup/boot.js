@@ -37,7 +37,20 @@ if (globalThis.location?.pathname?.endsWith('/sidepanel.html')) {
     import('./sidePanelPresence.js').then((m) => m.holdSidePanelPresence(), () => {});
 }
 
+// Wake a stopped worker with the read-only session read the wallet sends first,
+// so the worker's start overlaps the wallet bundle load instead of following it.
+function wakeWorker() {
+    const runtime = globalThis.chrome?.runtime;
+    if (typeof runtime?.sendMessage !== 'function') return;
+    try {
+        runtime.sendMessage({ type: 'session.status' }, () => { void runtime.lastError; });
+    } catch {
+        // An invalidated extension context; the wallet reports it on its own read.
+    }
+}
+
 function loadWallet() {
+    wakeWorker();
     import('./main.jsx');
 }
 

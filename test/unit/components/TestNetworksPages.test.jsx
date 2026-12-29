@@ -16,7 +16,7 @@
 
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createDefaultSettings } from '../../../packages/core/src/schemas/settings.js';
 import { defaultRegistry } from '../../../packages/core/src/registry/index.js';
 import { validateChainDescriptor } from '../../../packages/core/src/registry/validate.js';
@@ -105,6 +105,42 @@ describe('Test Networks list', () => {
         expect(onOpen).toHaveBeenCalledWith(`developer-test-network:${CUSTOM_ID}`);
         fireEvent.click(within(list).getByRole('button', { name: /^Add Network/ }));
         expect(onOpen).toHaveBeenCalledWith('developer-add-network');
+    });
+
+    it('lists a built-in network once, as built in, when a saved custom row shares its id', async () => {
+        const saved = { ...defaultRegistry().get('bitcoin-regtest'), displayName: 'My Old Fork', isUserAdded: true };
+        messaging.listCustomChains = vi.fn(async () => ({ descriptors: [saved] }));
+        render(<TestNetworksPage />);
+
+        await waitFor(() => expect(messaging.listCustomChains).toHaveBeenCalled());
+        await act(async () => {});
+        const rows = document.querySelectorAll('[data-test-network="bitcoin-regtest"]');
+        expect(rows).toHaveLength(1);
+        expect(rows[0].textContent).toContain('Built-in');
+        expect(rows[0].textContent).not.toMatch(/custom/i);
+    });
+
+    it('leaves a switched-off built-in network to Add Network when a saved custom row shares its id', async () => {
+        settings = { ...settings, fees: {} };
+        const saved = { ...defaultRegistry().get('bitcoin-regtest'), displayName: 'My Old Fork', isUserAdded: true };
+        messaging.listCustomChains = vi.fn(async () => ({ descriptors: [saved] }));
+        const { unmount } = render(<TestNetworksPage />);
+        await waitFor(() => expect(messaging.listCustomChains).toHaveBeenCalled());
+        await act(async () => {});
+        expect(document.querySelector('[data-test-network="bitcoin-regtest"]')).toBeNull();
+        unmount();
+
+        render(<AddNetworkPage activeWallet={{ id: 'wallet-1' }} />);
+        expect(screen.getByRole('button', { name: /Bitcoin Regtest/ })).toBeTruthy();
+    });
+
+    it('offers no custom Edit or Remove on a built-in network that shares an id with a saved row', async () => {
+        const saved = { ...defaultRegistry().get('bitcoin-regtest'), displayName: 'My Old Fork', isUserAdded: true };
+        messaging.listCustomChains = vi.fn(async () => ({ descriptors: [saved] }));
+        render(<TestNetworkPage chainId="bitcoin-regtest" activeWallet={{ id: 'wallet-1' }} />);
+        await act(async () => {});
+        expect(document.body.textContent).not.toContain('My Old Fork');
+        expect(screen.queryByRole('button', { name: /^(Edit|Remove)/ })).toBeNull();
     });
 
     it('keeps Add Network listed with its reason while Developer mode is off', () => {

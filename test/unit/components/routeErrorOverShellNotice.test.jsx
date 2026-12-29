@@ -57,6 +57,18 @@ describe('a screen error over the shell reachability notice', () => {
         expect(shown[0]).toHaveTextContent('Could not load your orders.');
     });
 
+    it('shows only a danger caution while keeping its warning presentation', () => {
+        const message = 'Check this before you approve.';
+        const { container } = mount('degraded', (
+            <StatusMessage tone="danger" caution>{message}</StatusMessage>
+        ));
+        const shown = boxes(container);
+        expect(shown).toHaveLength(1);
+        expect(shown[0]).toHaveTextContent(message);
+        expect(shown[0]).toHaveAttribute('role', 'status');
+        expect(shown[0]).toHaveAttribute('data-variant', 'warning');
+    });
+
     it('brings the shell notice back when the error clears', () => {
         function Page() {
             const [failed, setFailed] = useState(true);

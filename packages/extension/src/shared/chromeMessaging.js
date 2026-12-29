@@ -25,6 +25,7 @@
 // it. Every `action.*` route that resolves here invalidates the ticks its
 // request named, which is the same set `submitAction` would have dropped.
 
+import { checkActivityFirst } from '@xchain-wallet/core/shared/alertCopy.js';
 import { invalidateTokenInfoForAction } from '@xchain-wallet/core/shared/utils/tokenInfoCache.js';
 import { isWalletDataWriteType } from '@xchain-wallet/core/shared/utils/broadcastRoutes.js';
 import { markWalletDataStale } from '@xchain-wallet/core/shared/utils/walletDataFreshness.js';
@@ -63,9 +64,8 @@ function defaultTimeoutMs(type) {
     return TIMED_SHELL_REQUESTS.has(type) ? RUNTIME_REQUEST_TIMEOUT_MS : 0;
 }
 
-// A dropped port or an empty reply means the worker restarted mid-request,
-// which the user can fix by retrying; a timeout or a missing runtime keeps
-// its own message, since neither is a restart.
+// A dropped port or an empty reply means the worker restarted mid-request; a
+// timeout or a missing runtime keeps its own message, since neither is a restart.
 const INTERRUPTED_CODES = new Set(['RUNTIME_DISCONNECTED', 'RUNTIME_NO_RESPONSE']);
 
 function runtimeTransportError(message, code) {
@@ -184,6 +184,15 @@ const REPEATABLE_READS = new Set([
     'wallet.list',
 ]);
 
+// Name the requests that surely send nothing; after any other, known or not, the
+// worker may have sent before it stopped, so the user must check before repeating it.
+const SENDS_NOTHING = new RegExp('^(?:(?:actions|address|addresses|alertInbox|balances|bet|broadcasts|chain|coinpays|contacts|contracts|delegations|deposits'
+    + '|dispensers|dispenses|executions|gatedContent|governance|history|holders|indexer|links|lists|markets|mempool|multisig|oracle|orders|pendingTxs|priceAlert'
+    + '|prices|projects|psbt|receive|rewardClaims|rewards|sdk|session|settings|sites|sleep|stakes|swaps|sweep|token|tokens|utxos|validators|watchlist|withdrawals)\\..+'
+    + '|action\\.(?:(?:.+\\.)?(?:composeForConfirm|psbt)|describe|inputLiveness|preflight|quote.+|requoteNativeFee|release.+|reserve)|largeMultiSend\\.(?:estimate|list)'
+    + '|auth\\.(?:signMessage|signPsbt(?:\\.hw)?|signWatcherBundle|verifyMessage)|wallet\\.(?:changePassword|create|import.*|lock|remove|rename|setActive|unlock))$');
+export const mayHaveSent = (type) => !REPEATABLE_READS.has(type) && !SENDS_NOTHING.test(type);
+
 export const READ_RETRY_DELAYS_MS = Object.freeze([150, 400, 900]);
 
 /**
@@ -205,6 +214,7 @@ async function sendWithRepeats(type, request, timeoutMs, delays) {
             return await sendMessageOnce(type, request, timeoutMs);
         } catch (error) {
             const dropped = INTERRUPTED_CODES.has(/** @type {any} */ (error)?.code);
+            if (dropped && mayHaveSent(type)) Object.assign(error, { message: checkActivityFirst(), userFacing: true });
             if (!dropped || attempt >= delays.length) throw error;
             await new Promise((resolve) => setTimeout(resolve, delays[attempt]));
         }

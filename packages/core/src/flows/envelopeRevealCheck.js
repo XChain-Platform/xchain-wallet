@@ -16,6 +16,7 @@
 // wallet's own addresses, and carry exactly the action the user approved.
 
 import { sameSats } from './confirmChecks.js';
+import { decodeEnvelopeRestAction } from './decodeEnvelopeRestAction.js';
 import { exactNetworkFeeSats } from './psbtNetworkFee.js';
 
 /**
@@ -84,10 +85,12 @@ export function checkEnvelopeReveal({
     // The action in the envelope leaf is byte for byte the approved one.
     let decoded;
     try { decoded = decodeRevealAction(); } catch { decoded = null; }
-    // The decoder refuses a variadic field outright (an airdrop's LIST of
-    // recipients), whatever the bytes say. That is a limit of this wallet's
-    // verifier, not evidence of tampering, so it is told apart below, but only
-    // once the binding rule has proved the reveal carries the approved bytes.
+    // Decode protocol rest fields locally when the pinned SDK refuses them.
+    const sdkRefusedRest = decoded?.ok === false && UNDECODABLE_SIZE_REASONS.has(decoded.reason);
+    if (sdkRefusedRest) {
+        const fallback = decodeEnvelopeRestAction(revealPsbt);
+        if (fallback.ok) decoded = fallback;
+    }
     const undecodableSize = decoded?.ok === false && UNDECODABLE_SIZE_REASONS.has(decoded.reason);
     // The co-signer policy decoder refuses every BATCH by design, since its
     // single-leg evaluator cannot bound a bundle. The wallet composed this
@@ -132,11 +135,7 @@ function carrierBindingHolds({ assertEnvelopeCarrierBinding, revealPsbt, actionS
     }
 }
 
-// Decoder refusals that are about an action's variadic size, never its bytes.
-// UNKNOWN_ACTION joins them for the one repeating-field format (LIST v4) the
-// decoder does not read at all: the binding rule has already proved the bytes
-// are the approved action, so the decoder not knowing the format is a limit of
-// the verifier.
+// Identify decoder refusals that the wallet's protocol-table fallback can handle.
 const UNDECODABLE_SIZE_REASONS = new Set(['REST_FIELD_UNSUPPORTED', 'REST_FIELD_TOO_LONG', 'UNKNOWN_ACTION']);
 
 /**

@@ -29,6 +29,7 @@ const messages = {
     'flows.protocolFee.paidInPlural': '协议费用以 {ticker} 支付',
     'flows.protocolFee.onlyWay': '{ticker} 是在此网络上支付协议费用的唯一方式。',
     'flows.protocolFee.unverifiedNotice': '金额准确无误，但网络不会预先检查合约操作，因此无法提前判断此操作能否被接受。如果被拒绝，费用仍会被扣除。',
+    'flows.protocolFee.unverifiedNoticeInParts': '网络不会预先检查合约操作，因此无法提前判断此操作能否被接受。如果被拒绝，费用仍会被扣除。',
     'flows.protocolFee.toggleLabel': '使用 {ticker} 支付协议费用',
     'flows.protocolFee.toggleHelp': '选择用哪项余额支付此操作的协议费用：在本交易中发送的 {ticker}，或您的 XCHAIN 余额。',
     'flows.feesCard.calculating': '正在计算',
@@ -44,7 +45,6 @@ const messages = {
     'flows.rbf.noEntry': '没有可替换的记录。',
     'flows.rbf.noHash': '此记录没有交易哈希。',
     'flows.rbf.alreadyConfirmed': '已确认。',
-    'flows.rbf.actionUnsupported': '{action} 操作无法提高费用。',
     'flows.rbf.notAllowed': '此交易不允许替换费用。',
     'flows.rbf.nothingToUndo': '没有可撤销的内容。',
     'flows.rbf.cancelConfirmed': '取消交易已确认。',
@@ -54,7 +54,6 @@ const messages = {
     'flows.signRisk.largeAmount': '大额交易（{amount} 聪）。请在设备上确认路径和地址。',
     'flows.pasteIntegrity.changed': '从粘贴到重新读取期间，剪贴板内容发生了变化。',
     'flows.submit.nothingSigned': '没有签署任何内容。',
-    'flows.submit.spendConflict': '此交易要花费的币中，有一枚已被另一笔交易使用。没有发送任何内容。',
     'flows.coinpay.paymentInFlight': '此成交已有一笔付款正在发送。没有再次发送：重复付款会再次发送这些币。请在历史记录中查看之前的付款。',
 };
 

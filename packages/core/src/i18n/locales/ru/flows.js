@@ -28,6 +28,7 @@ const messages = {
     'flows.protocolFee.paidInPlural': 'Комиссии протокола оплачиваются в {ticker}',
     'flows.protocolFee.onlyWay': 'В этой сети комиссию протокола можно оплатить только в {ticker}.',
     'flows.protocolFee.unverifiedNotice': 'Сумма точная, но сеть не проверяет действия с контрактами заранее, поэтому не может сообщить, будет ли принято это действие. При отклонении комиссия всё равно будет потрачена.',
+    'flows.protocolFee.unverifiedNoticeInParts': 'Сеть не проверяет действия с контрактами заранее, поэтому не может сообщить, будет ли принято это действие. При отклонении комиссия всё равно будет потрачена.',
     'flows.protocolFee.toggleLabel': 'Оплатить комиссию протокола в {ticker}',
     'flows.protocolFee.toggleHelp': 'Выберите баланс для оплаты комиссии протокола за это действие: {ticker}, отправляемые в этой транзакции, или ваш баланс XCHAIN.',
     'flows.feesCard.calculating': 'Расчёт',
@@ -43,7 +44,6 @@ const messages = {
     'flows.rbf.noEntry': 'Нет записи для замены.',
     'flows.rbf.noHash': 'У этой записи нет хеша транзакции.',
     'flows.rbf.alreadyConfirmed': 'Уже подтверждено.',
-    'flows.rbf.actionUnsupported': 'Для действий {action} нельзя повысить комиссию.',
     'flows.rbf.notAllowed': 'Для этой транзакции не была разрешена замена комиссии.',
     'flows.rbf.nothingToUndo': 'Отменять нечего.',
     'flows.rbf.cancelConfirmed': 'Отмена уже подтверждена.',
@@ -53,7 +53,6 @@ const messages = {
     'flows.signRisk.largeAmount': 'Крупная сумма ({amount} сат). Проверьте на устройстве путь и адрес.',
     'flows.pasteIntegrity.changed': 'Содержимое буфера обмена изменилось между вставкой и повторным чтением.',
     'flows.submit.nothingSigned': 'Ничего не подписано.',
-    'flows.submit.spendConflict': 'Одна из монет, расходуемых этой транзакцией, уже использована другой транзакцией. Ничего не отправлено.',
     'flows.coinpay.paymentInFlight': 'Платёж для этого совпадения уже отправляется. Ничего не отправлено: повторная оплата отправит монету второй раз. Проверьте предыдущий платёж в истории.',
 };
 

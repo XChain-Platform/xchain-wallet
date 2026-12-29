@@ -46,6 +46,6 @@ describe('PollDetail vote-form rulings', () => {
         expect(source).not.toContain('>Back</Button>');
         // Header Back walks review -> Cast Vote -> the poll -> the poll list.
         expect(source).toContain("onBack={stage === 'review'\n                ? () => { setSubmitError(null); setStage('cast'); }\n                : showCast ? backToPoll : onBack}");
-        expect(source).toContain('<Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>{t(\'common.done\')}</Button>');
+        expect(source).toContain('<Button variant="success" icon={<Icon.CheckIcon />} onClick={finishVote}>{t(\'common.done\')}</Button>');
     });
 });

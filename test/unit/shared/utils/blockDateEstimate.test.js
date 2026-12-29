@@ -17,6 +17,9 @@ import {
     targetBlockSecondsForCoin,
     estimateBlockDate,
     blockDateEstimateText,
+    blockTimestampMs,
+    estimatePastBlockMs,
+    recentBlockSeconds,
 } from '../../../../packages/core/src/shared/utils/blockDateEstimate.js';
 
 describe('targetBlockSecondsForCoin', () => {
@@ -72,6 +75,89 @@ describe('estimateBlockDate', () => {
     it('accepts numeric strings for currentHeight / targetBlock', () => {
         const date = estimateBlockDate({ coin: 'litecoin', currentHeight: '3000000', targetBlock: '3000010' });
         expect(date).toBeInstanceOf(Date);
+    });
+});
+
+describe('estimateBlockDate with a measured pace', () => {
+    it('uses the measured seconds per block over the coin target', () => {
+        const before = Date.now();
+        const ms = estimateBlockDate({ coin: 'bitcoin', currentHeight: 100, targetBlock: 200, blockSeconds: 1200 }).getTime();
+        expect(Math.abs(ms - before - 120_000_000)).toBeLessThan(5000);
+    });
+});
+
+describe('blockTimestampMs', () => {
+    it('reads seconds, milliseconds and date strings as ms', () => {
+        expect(blockTimestampMs('1793141347')).toBe(1793141347000);
+        expect(blockTimestampMs(1793141347000)).toBe(1793141347000);
+        expect(blockTimestampMs('2026-10-27T00:00:00Z')).toBe(Date.parse('2026-10-27T00:00:00Z'));
+    });
+
+    it('returns null for a missing or unusable time', () => {
+        for (const value of [null, undefined, '', 0, '0', -5, 'soon']) expect(blockTimestampMs(value)).toBeNull();
+    });
+});
+
+describe('estimatePastBlockMs', () => {
+    const now = 1_800_000_000_000;
+    const tenDays = 10 * 86_400_000;
+
+    it('uses the measured pace since a block with a known time', () => {
+        // 1,000 blocks in 10 days, so a block 100 after the known one is 1 day later.
+        expect(estimatePastBlockMs({
+            block: '1100', height: 2000, blockSeconds: 60, now, knownBlock: '1000', knownTimestamp: (now - tenDays) / 1000,
+        })).toBe(now - tenDays + 86_400_000);
+    });
+
+    it('uses the target interval when no usable known block is given', () => {
+        const target = now - 900 * 60_000;
+        const base = { block: 1100, height: 2000, blockSeconds: 60, now };
+        expect(estimatePastBlockMs(base)).toBe(target);
+        expect(estimatePastBlockMs({ ...base, knownBlock: 1000, knownTimestamp: null })).toBe(target);
+        expect(estimatePastBlockMs({ ...base, knownBlock: 1200, knownTimestamp: 1_700_000_000 })).toBe(target);
+        expect(estimatePastBlockMs({ ...base, knownBlock: 1000, knownTimestamp: now / 1000 + 60 })).toBe(target);
+    });
+
+    it('returns null when a height or every pace is unknown', () => {
+        expect(estimatePastBlockMs({ block: null, height: 2000, blockSeconds: 60, now })).toBeNull();
+        expect(estimatePastBlockMs({ block: 1100, height: null, blockSeconds: 60, now })).toBeNull();
+        expect(estimatePastBlockMs({ block: 1100, height: 2000, blockSeconds: null, now })).toBeNull();
+    });
+});
+
+describe('recentBlockSeconds', () => {
+    const now = 1_797_995_803_000;
+    const height = 10_000;
+    const at = (blocks, seconds) => ({ block_index: String(height - blocks), timestamp: String(now / 1000 - blocks * seconds) });
+    const pace = (rows, extra) => recentBlockSeconds({ rows, height, now, fallback: 600, ...extra });
+
+    it('measures the pace from a row to the tip', () => {
+        expect(pace([at(1000, 27)])).toBe(27);
+        expect(pace([{ block_index: height - 1000, block_time: now / 1000 - 27_000 }], { height: String(height) })).toBe(27);
+    });
+
+    it('prefers the newest row at least 100 blocks old, whatever the order', () => {
+        const rows = [at(5000, 90), at(100, 30), at(99, 5), at(400, 60)];
+        expect(pace(rows)).toBe(30);
+        expect(pace([...rows].reverse())).toBe(30);
+    });
+
+    it('takes the longest shorter span when no row is that old', () => {
+        expect(pace([at(12, 5), at(99, 45), at(40, 10)])).toBe(45);
+    });
+
+    it('keeps the fallback below 10 blocks', () => {
+        expect(pace([at(10, 45)])).toBe(45);
+        expect(pace([at(9, 45)])).toBe(600);
+    });
+
+    it('keeps the fallback when no row or height is usable', () => {
+        const row = at(1000, 27);
+        expect(pace([])).toBe(600);
+        expect(pace([null, {}, { ...row, timestamp: null }, { ...row, block_index: null }])).toBe(600);
+        expect(pace([{ ...row, timestamp: now / 1000 + 60 }])).toBe(600);
+        expect(pace([row], { height: null })).toBe(600);
+        expect(recentBlockSeconds({ rows: [], height, now })).toBeNull();
     });
 });
 

@@ -35,6 +35,7 @@ const messages = {
     'flows.protocolFee.paidInPlural': 'يتم دفع رسوم البروتوكول بالـ {ticker}',
     'flows.protocolFee.onlyWay': '{ticker} هي الطريقة الوحيدة لدفع رسوم البروتوكول على هذه الشبكة.',
     'flows.protocolFee.unverifiedNotice': 'المبلغ دقيق، لكن الشبكة لا تتحقق من إجراءات العقد مقدمًا، لذلك لا يمكنها إخبارك مسبقًا ما إذا كان هذا الإجراء سيُقبل. وإذا رُفض، فستظل الرسوم منفقة.',
+    'flows.protocolFee.unverifiedNoticeInParts': 'لا تتحقق الشبكة من إجراءات العقد مقدمًا، لذلك لا يمكنها إخبارك مسبقًا ما إذا كان هذا الإجراء سيُقبل. وإذا رُفض، فستظل الرسوم منفقة.',
     'flows.protocolFee.toggleLabel': 'دفع رسوم البروتوكول في {ticker}',
     'flows.protocolFee.toggleHelp': 'يختار الرصيد الذي يدفع رسوم البروتوكول لهذا الإجراء: {ticker}، المرسل في هذه المعاملة، أو رصيد XCHAIN الخاص بك.',
     'flows.feesCard.calculating': 'جارٍ الحساب',
@@ -50,7 +51,6 @@ const messages = {
     'flows.rbf.noEntry': 'لا توجد معاملة لاستبدالها.',
     'flows.rbf.noHash': 'لا توجد قيمة تجزئة للمعاملة في هذا الإدخال.',
     'flows.rbf.alreadyConfirmed': 'تم تأكيده بالفعل.',
-    'flows.rbf.actionUnsupported': 'لا يمكن رفع رسوم إجراءات {action}.',
     'flows.rbf.notAllowed': 'لم تسمح هذه المعاملة باستبدال الرسوم.',
     'flows.rbf.nothingToUndo': 'لا يوجد شيء للتراجع عنه.',
     'flows.rbf.cancelConfirmed': 'تم تأكيد الإلغاء بالفعل.',
@@ -60,7 +60,6 @@ const messages = {
     'flows.signRisk.largeAmount': 'مبلغ كبير ({amount} ساتس). أكد المسار والعنوان على جهازك.',
     'flows.pasteIntegrity.changed': 'تم تغيير محتويات الحافظة بين اللصق وإعادة القراءة.',
     'flows.submit.nothingSigned': 'لم يتم التوقيع على أي شيء.',
-    'flows.submit.spendConflict': 'إحدى العملات التي أنفقتها هذه المعاملة كانت مستخدمة بالفعل في معاملة أخرى. لم يتم إرسال أي شيء.',
     'flows.coinpay.paymentInFlight': 'هناك دفعة لهذه المطابقة في طريقها بالفعل. لم يُرسل شيء: سيؤدي الدفع مرة أخرى إلى إرسال العملة مرة ثانية. تحقق من السجل للاطلاع على الدفعة السابقة.',
 };
 

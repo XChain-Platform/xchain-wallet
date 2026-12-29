@@ -83,6 +83,13 @@ const messages = {
     'coSigner.detail.recoveryKey': 'Ключ восстановления',
     'coSigner.detail.activeHint': 'Каждый запрос ожидает здесь вашего одобрения. Всё, что выходит за рамки правил, отклоняется.',
     'coSigner.detail.offHint': 'Этот аккаунт отключён. Все запросы будут отклоняться, пока вы его не включите.',
+    'coSigner.pause.title': 'Одобрения пока приостановлены',
+    'coSigner.pause.why': 'Скользящий лимит этого аккаунта был добавлен или изменён, и первый полный период активности ещё записывается. Одобрения возобновятся через {time}. До этого ни один запрос нельзя одобрить, даже вручную.',
+    'coSigner.pause.beforeSave': 'После сохранения одобрения для этого агента будут приостановлены на {time}, пока записывается первый полный период.',
+    'coSigner.pause.minutes': '{count, plural, one {# минуту} few {# минуты} many {# минут} other {# минуты}}',
+    'coSigner.pause.hours': '{count, plural, one {# час} few {# часа} many {# часов} other {# часа}}',
+    'coSigner.pause.days': '{count, plural, one {# день} few {# дня} many {# дней} other {# дня}}',
+    'coSigner.pause.pair': '{first} {second}',
 };
 
 export default messages;

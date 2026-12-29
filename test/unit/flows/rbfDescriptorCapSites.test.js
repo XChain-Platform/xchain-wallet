@@ -25,6 +25,7 @@ import { composeForConfirm } from '../../../packages/core/src/flows/composeForCo
 import { buildSendPsbt } from '../../../packages/core/src/flows/buildSendPsbt.js';
 import { buildActionPsbt } from '../../../packages/core/src/flows/buildActionPsbt.js';
 import { submitWithSigner } from '../../../packages/core/src/sdk/submitWithSigner.js';
+import { faithfulRegistry } from '../../helpers/atomicBuild/faithfulBuild.js';
 
 const DOGE = { coin: 'dogecoin', networkKind: 'regtest', feeStrategy: { rbfSupported: false } };
 const BTC = { coin: 'bitcoin', networkKind: 'regtest', feeStrategy: { rbfSupported: true } };
@@ -87,7 +88,7 @@ async function viaBuildAction(descriptor) {
 async function viaAtomicSubmit(descriptor) {
     const createTx = encoderStub();
     await submitWithSigner({
-        sdkRegistry: { get: () => sdkFor(createTx) },
+        sdkRegistry: faithfulRegistry(sdkFor(createTx)),
         chainRegistry: { get: () => descriptor },
         chainId: 'chain',
         actionData: { action: 'ISSUE', params: { TICK: 'NEWTICK', SUPPLY: '1000' } },

@@ -23,7 +23,12 @@
 // off `cause` instead of re-parsing display prose.
 
 import { explorerReadFailure } from '../../sdk/explorerErrors.js';
-import { containsInternalErrorIdentifier, DEV_PREFIX } from './userFacingMessage.js';
+import {
+    containsInternalErrorIdentifier,
+    DEV_PREFIX,
+    isDeveloperMessage,
+    isShowableRefusal,
+} from './userFacingMessage.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/screens/g16.js';
 
@@ -49,7 +54,9 @@ const BACKEND_DELAY = /\b(?:lagging|is behind|refusing to fetch|halted|resync|ca
 
 function errorIdentity(err) {
     const raw = (err && typeof err === 'object')
-        ? (/** @type {any} */ (err).message || String(err))
+        ? (typeof /** @type {any} */ (err).message === 'string'
+            ? /** @type {any} */ (err).message
+            : String(err))
         : (err ? String(err) : '');
     const name = (err && typeof err === 'object') ? (/** @type {any} */ (err).name || '') : '';
     return { raw, hay: `${name} ${raw}`.toLowerCase() };
@@ -167,6 +174,11 @@ function isRawTechnicalText(raw) {
         || (/^[{[]/.test(text) && /[}\]]$/.test(text));
 }
 
+function isQuotedNodeRefusal(raw) {
+    const match = raw.trim().match(/^rpc error\s*:?\s*-?\d+\s*:\s*(.+)$/i);
+    return Boolean(match && isShowableRefusal(match[1]));
+}
+
 /**
  * Map a thrown error into plain-language copy plus a recognized cause.
  *
@@ -182,7 +194,10 @@ export function humanizeError(err, verb = 'complete this') {
     if (userFacing) return userFacing;
     const { cause, message, details } = classifiedResult(raw, hay, verb);
     if (cause !== 'unknown') return { message, cause, raw, details };
-    if (isRawTechnicalText(raw)) {
+    const developerText = raw.trim()
+        && !isQuotedNodeRefusal(raw)
+        && isDeveloperMessage(err && typeof err === 'object' ? err : raw);
+    if (isRawTechnicalText(raw) || developerText) {
         return {
             message: t('screen.humanizeError.generic', { verb }, "Couldn't {verb}. Something went wrong. Try again."),
             cause,

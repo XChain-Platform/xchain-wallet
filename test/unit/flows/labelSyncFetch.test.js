@@ -378,6 +378,7 @@ describe('selectLabelSyncCandidates', () => {
         const picked = selectLabelSyncCandidates(
             [
                 fileRow('1', NAME, { status: 'invalid' }),
+                fileRow('4', NAME, { status: '  InVaLiD: TICK (length)  ' }),
                 fileRow('2', NAME, { status: 'unverified' }),
                 fileRow('3', NAME, { status: undefined }),
             ],

@@ -111,8 +111,8 @@ export const CHUNK_REVEAL_CAPABLE_SIGNER_KINDS = Object.freeze(['software']);
  * record and reads `source` (the question is asked before an encoding is
  * chosen); this one takes the Signer that will be dispatched to and reads
  * `kind`, because the chunk lane's hazard is the dispatch itself. Called by
- * `submitWithSigner` and `publishMultipartFile` BEFORE the phase-1 commit or
- * upload funding is signed or broadcast, so a
+ * `submitWithSigner`, `publishMultipartFile`, and large multi-send BEFORE the
+ * phase-1 commit or upload or job funding is signed or broadcast, so a
  * refusal costs an error dialog; the reveal is then signed before anything is
  * broadcast too, and a signer that could not sign it would otherwise fail deep
  * inside its vendor converter instead of with the capability message.
@@ -163,6 +163,17 @@ class MultipartSignerCapabilityError extends Error {
         this.code = 'FILE_MULTIPART_SIGNER_UNSUPPORTED';
         this.userFacing = true;
         this.lane = lane;
+        this.signerKind = signerKind;
+    }
+}
+
+export class LargeMultiSendSignerCapabilityError extends Error {
+    constructor({ carrier, signerKind }) {
+        super('This signer cannot sign the second transaction this large send needs. Use a software wallet key.');
+        this.name = 'LargeMultiSendSignerCapabilityError';
+        this.code = 'LARGE_MULTI_SEND_SIGNER_UNSUPPORTED';
+        this.userFacing = true;
+        this.carrier = carrier;
         this.signerKind = signerKind;
     }
 }

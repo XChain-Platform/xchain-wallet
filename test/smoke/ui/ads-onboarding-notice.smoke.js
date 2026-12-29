@@ -72,7 +72,7 @@ for (const key of ['adsNotice.title', 'adsNotice.subtitle', 'adsNotice.defaultBe
 }
 assert.match(en['adsNotice.defaultBehavior'], /mainnet transaction/, 'says only mainnet transactions add to the queue');
 assert.match(en['adsNotice.defaultBehavior'], /\{perTransaction\}[\s\S]*\{sendAt\}/, 'states the default amounts from the code defaults');
-assert.match(notice, /ADS_DEFAULT_PER_TRANSACTION[\s\S]*ADS_DEFAULT_SEND_AT/, 'fills them from the schema defaults');
+assert.match(notice, /\{ perTransaction, sendAt \} = adsAmountsFor\(currency\)/, 'fills them from the schema defaults');
 
 // No fixed amounts in this copy: the defaults are filled in from the schema,
 // so a retune never leaves stale numbers here.

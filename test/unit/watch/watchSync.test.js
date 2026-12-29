@@ -116,11 +116,11 @@ describe('createWatchSync', () => {
         const detail = { v: 1, tokenId: 'token-1' };
         sync.sendDetail(detail);
 
-        expect(sync.watchState({ appVersion: '1.0.0' })).toBe(true);
+        expect(sync.watchState({ appVersion: '900.0.0' })).toBe(true);
         sync.sendDetail(detail);
-        expect(sync.watchState({ appVersion: '1.0.0' })).toBe(false);
+        expect(sync.watchState({ appVersion: '900.0.0' })).toBe(false);
         expect(sync.sendDetail(detail)).toBe(false);
-        expect(sync.watchState({ appVersion: '1.0.1' })).toBe(true);
+        expect(sync.watchState({ appVersion: '900.0.1' })).toBe(true);
         sync.sendDetail(detail);
 
         expect(bridge.sendDetail).toHaveBeenCalledTimes(3);

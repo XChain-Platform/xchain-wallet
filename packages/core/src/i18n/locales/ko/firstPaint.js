@@ -89,6 +89,7 @@ const messages = {
     'components.leftNav.showSideMenu': "사이드 메뉴 표시",
     'components.leftNav.resizeSideMenu': "사이드 메뉴 크기 조정",
     'components.leftNav.resizeSideMenuHint': "드래그하여 크기를 조정하거나 홈을 눌러 재설정하세요.",
+    'components.leftNav.unreadRow': "{label}, 읽지 않은 대화 {count, plural, one {#개} other {#개}}",
     'components.bottomTabBar.bottomNavigation': "하단 탐색",
     'components.bottomTabBar.switchWallet': "지갑 전환",
     'components.contactsPickerScreen.contacts': "연락처",

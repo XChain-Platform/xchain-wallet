@@ -47,7 +47,6 @@ async function unlockedSession() {
 
 const commitArgs = () => ({
     masterKey: new Uint8Array(NEW_KEY),
-    password: 'new-password',
     previousKey: new Uint8Array(OLD_KEY),
 });
 
@@ -61,8 +60,8 @@ describe('vaultKeyring.commit against a concurrent lock', () => {
         await expect(keyring.commit(commitArgs())).resolves.toBe(true);
 
         await expect(session.load()).resolves.toEqual(NEW_KEY);
-        expect(new TextDecoder().decode(await signing.load())).toBe('new-password');
-        expect(Object.keys(storage.values).sort()).toEqual([SESSION_KEY, SIGNING_KEY]);
+        await expect(signing.load()).resolves.toBeNull();
+        expect(Object.keys(storage.values)).toEqual([SESSION_KEY]);
     });
 
     it('writes nothing when the lock lands between the key check and the key write', async () => {
@@ -88,11 +87,11 @@ describe('vaultKeyring.commit against a concurrent lock', () => {
     it('takes back the password when the lock lands between the key write and the password write', async () => {
         const { storage, session, signing, lock } = await unlockedSession();
         const racing = {
-            save: async (blob) => {
+            save: (blob) => signing.save(blob),
+            clear: async () => {
                 await lock();
-                return signing.save(blob);
+                return signing.clear();
             },
-            clear: () => signing.clear(),
         };
         const keyring = createVaultKeyring({
             metaBackend: { load: async () => null }, sessionBackend: session, signingSecretBackend: racing,
@@ -110,11 +109,11 @@ describe('vaultKeyring.commit slot ownership', () => {
         const { session, signing } = await unlockedSession();
         const other = Uint8Array.of(9, 9, 9, 9);
         const racing = {
-            save: async (blob) => {
+            save: (blob) => signing.save(blob),
+            clear: async () => {
                 await session.save(other);
-                return signing.save(blob);
+                return signing.clear();
             },
-            clear: () => signing.clear(),
         };
         const keyring = createVaultKeyring({
             metaBackend: { load: async () => null }, sessionBackend: session, signingSecretBackend: racing,

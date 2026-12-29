@@ -50,6 +50,8 @@
  *                                          seen at all"
  * @property {'in' | 'out' | null} direction
  * @property {string[]} destinations       matched recipient addresses, refs resolved
+ * @property {string[]} ownAddresses       this wallet's addresses the transaction was
+ *                                          read for, spelled as the wallet holds them
  * @property {string | null} data          raw pipe-joined action string
  * @property {string | null} localStatus   PendingTx.status, when we have one
  * @property {string | null} pendingTxId
@@ -274,6 +276,7 @@ export function mempoolRowToEntry({ chainId, address, row, ownAddresses, observe
             lastMempoolSeenMs: observedAtMs,
             direction: directionFor({ source, destinations }, ownAddresses),
             destinations,
+            ownAddresses: [address],
             data: row?.data == null ? null : String(row.data),
             localStatus: null,
             pendingTxId: null,
@@ -371,12 +374,15 @@ export function pendingTxToEntry({
             lastMempoolSeenMs,
             direction: directionFor({ source, destinations }, ownAddresses),
             destinations,
+            ownAddresses: [address],
             data: null,
             localStatus: String(pendingTx?.status || ''),
             pendingTxId: pendingTx?.id ? String(pendingTx.id) : null,
             replaced: String(pendingTx?.status || '') === 'rbf-replaced',
             replacedElsewhere: pendingTx?.replacedElsewhere === true,
             rbf: typeof pendingTx?.rbf === 'boolean' ? pendingTx.rbf : null,
+            hasStoredPlan: pendingTx?.hasStoredPlan === true,
+            hasWalletChange: pendingTx?.hasWalletChange === true,
             replacementTxHash: pendingTx?.rbfReplacement
                 ? normalizeHash(pendingTx.rbfReplacement)
                 : null,
@@ -387,6 +393,18 @@ export function pendingTxToEntry({
             confirmedAtMs,
         },
     };
+}
+
+/**
+ * Every own address either entry was read for. One transaction that pays two
+ * of our addresses arrives once for each, and both amounts are ours.
+ *
+ * @param {PendingEntry} entry
+ * @param {PendingEntry | null | undefined} other
+ * @returns {string[]}
+ */
+export function mergedOwnAddresses(entry, other) {
+    return [...new Set([entry, other].flatMap((e) => e?.pending?.ownAddresses ?? [e?.address]).filter(Boolean))];
 }
 
 /**
@@ -406,6 +424,7 @@ function foldLocalIntoNetwork(networkEntry, localEntry) {
         pending: {
             ...networkEntry.pending,
             origin: 'both',
+            ownAddresses: mergedOwnAddresses(networkEntry, localEntry),
             observedAtMs: Math.min(networkEntry.pending.observedAtMs, localEntry.pending.observedAtMs),
             broadcastAtMs: localEntry.pending.broadcastAtMs,
             lastMempoolSeenMs: networkEntry.pending.lastMempoolSeenMs,
@@ -417,6 +436,8 @@ function foldLocalIntoNetwork(networkEntry, localEntry) {
             replaced: localEntry.pending.replaced,
             replacedElsewhere: localEntry.pending.replacedElsewhere === true,
             rbf: localEntry.pending.rbf,
+            hasStoredPlan: localEntry.pending.hasStoredPlan === true,
+            hasWalletChange: localEntry.pending.hasWalletChange === true,
             replacementTxHash: localEntry.pending.replacementTxHash,
             // A block is the one thing a mempool row cannot know about; only
             // our record can carry the proof, and it carries it across.
@@ -482,10 +503,16 @@ export function mergePendingEntries({ confirmed, pending }) {
         } else {
             // Two rows of the same rank: keep the one we saw first so the
             // entry's identity and its position do not flicker between polls.
-            byHash.set(
-                id,
-                existing.pending.observedAtMs <= entry.pending.observedAtMs ? existing : entry,
-            );
+            const first = existing.pending.observedAtMs <= entry.pending.observedAtMs ? existing : entry;
+            byHash.set(id, {
+                ...first,
+                pending: {
+                    ...first.pending,
+                    ownAddresses: mergedOwnAddresses(existing, entry),
+                    hasStoredPlan: existing.pending.hasStoredPlan === true || entry.pending.hasStoredPlan === true,
+                    hasWalletChange: existing.pending.hasWalletChange === true || entry.pending.hasWalletChange === true,
+                },
+            });
         }
     }
 
@@ -588,8 +615,8 @@ export function pendingDisplayState(entry, nowMs, windows) {
 export function isInFlightEntry(entry, nowMs = Date.now()) {
     if (Number(entry?.blockIndex ?? 0) > 0) return false;
     const raw = entry?.raw || {};
-    const statusField = String(raw.status || raw.STATUS || '').toLowerCase();
-    if (statusField === 'invalid' || statusField === 'failed') return false;
+    const statusField = String(raw.status || raw.STATUS || '').trim().toLowerCase();
+    if (statusField === 'invalid' || statusField.startsWith('invalid:') || statusField === 'failed') return false;
     if (raw.valid === 0 || raw.valid === false) return false;
     if (!entry?.pending) return true;
     const state = pendingDisplayState(entry, nowMs);

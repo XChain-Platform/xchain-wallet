@@ -268,3 +268,36 @@ describe('useConfirmAction releases a wire-shaped compose through its token', ()
         expect(logged.mock.calls.filter(([msg]) => /no releaseEncoderInputs sender/.test(String(msg)))).toHaveLength(1);
     });
 });
+
+describe('useConfirmAction ends a compose whose form has changed', () => {
+    it('settles the caller, and a late answer frees its inputs without touching the next run', async () => {
+        const h = makeHost();
+        let land;
+        const gate = new Promise((resolve) => { land = resolve; });
+        const late = async () => { await gate; return { psbt: 'OLD', releaseEncoderInputsToken: 'old-token' }; };
+        const sendRelease = vi.fn(async () => ({ released: true }));
+        const hook = renderHook(() => useConfirmAction());
+        let first;
+        await act(async () => {
+            first = settle(hook.result.current.confirm({
+                compose: late, onApprove: async () => ({}), chainId: 'btc', releaseEncoderInputs: sendRelease,
+            }));
+        });
+        expect(hook.result.current.composing).toBe(true);
+        await act(async () => { hook.result.current.cancelCompose(); });
+        expect((await first).error).toMatchObject({ reason: 'user-rejected' });
+        expect(hook.result.current).toMatchObject({ composing: false, phase: 'idle' });
+
+        const { confirmation } = await openConfirm(hook.result, { compose: h.composeOverWire, sendRelease: h.sendRelease });
+        await act(async () => { land(); await gate; });
+        await waitFor(() => expect(sendRelease).toHaveBeenCalledWith('old-token'));
+        expect(hook.result.current).toMatchObject({ phase: 'ready', composed: { psbt: 'PSBTHEX' } });
+        expect(h.isReserved()).toBe(true);
+
+        // An open confirm page is past composing, so the cancel leaves it alone.
+        await act(async () => { hook.result.current.cancelCompose(); });
+        expect(hook.result.current.phase).toBe('ready');
+        await act(async () => { await hook.result.current.reject(); });
+        expect((await confirmation).error).toMatchObject({ reason: 'user-rejected' });
+    });
+});

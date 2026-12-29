@@ -395,7 +395,9 @@
                     if (err) {
                         // A worker that stopped while holding the request closes
                         // its channel; anything else here is an invalidated context.
-                        refuse(/context invalidated/i.test(String(err.message || ''))
+                        // Either can follow a send, so a sending request says to check first.
+                        if (/^bridge\.(?:signAction|parallel)$/.test(data.type)) refuse('Check your activity first: it may already have gone through.');
+                        else refuse(/context invalidated/i.test(String(err.message || ''))
                             ? RELOADED_MESSAGE
                             : RESTARTED_MESSAGE);
                         return;

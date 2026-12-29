@@ -81,6 +81,7 @@ const messages = {
     'components.leftNav.showSideMenu': 'サイドメニューを表示',
     'components.leftNav.resizeSideMenu': 'サイドメニューの幅を変更',
     'components.leftNav.resizeSideMenuHint': 'ドラッグして幅を変更します。ホームキーを押すと元に戻ります。',
+    'components.leftNav.unreadRow': '{label}、未読の会話{count, plural, one {#件} other {#件}}',
     'components.bottomTabBar.bottomNavigation': '下部ナビゲーション',
     'components.bottomTabBar.switchWallet': 'ウォレットを切り替え',
     'components.contactsPickerScreen.contacts': '連絡先',

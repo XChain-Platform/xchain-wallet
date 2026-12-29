@@ -92,6 +92,18 @@ describe('desktop price-alert watcher token prices', () => {
         expect(hoisted.lookupArgs[0].allowCoingeckoFallback()).toBe(true);
     });
 
+    it('hands coin alerts a price under the display floor', async () => {
+        hoisted.watcherArgs.length = 0;
+        vi.stubGlobal('fetch', async () => ({ ok: true, status: 200, json: async () => ({ bitcoin: { usd: 5000 } }) }));
+        try {
+            await ensureHost(runtimeWithNotify());
+            const result = await hoisted.watcherArgs[0].getNativePrices({ chainIds: ['bitcoin-mainnet'], fiatCurrency: 'usd' });
+            expect(result.prices['bitcoin-mainnet'].priceFiat).toBe(5000);
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
     it('still starts the watcher when core has no token lookup export', async () => {
         hoisted.watcherArgs.length = 0;
         hoisted.withLookup = false;

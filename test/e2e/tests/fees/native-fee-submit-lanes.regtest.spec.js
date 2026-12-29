@@ -49,6 +49,7 @@
 // the §3.2 recipe for a clock-frozen chain, measured safe on Bitcoin in
 // session 22. for why the spec cannot do this itself yet.
 
+import { readFile } from 'node:fs/promises';
 import {
     addWalletFromPhrase, createWallet, expect, openIssueSection, openPaletteCommand, test,
 } from '../../fixtures/wallet.js';
@@ -56,6 +57,7 @@ import { pickOption } from '../../fixtures/pickOption.js';
 import {
     expectConfirmModal,
     fundAddress,
+    fundAddressForNativeFee,
     mintXchain,
     readIssueSource,
     REGTEST_ADDRESS_RE,
@@ -74,9 +76,10 @@ import {
     approveConfirm,
 } from '../../fixtures/regtest.js';
 import { fieldByLabel } from '../../fixtures/fields.js';
+import { readWatcherBundle } from '../../fixtures/watcherBundle.js';
 
 const PASSWORD = 'regtestpassword123';
-const FUNDING = REGTEST_COIN === 'RBTC' ? 0.001 : 100;
+const OTHER_CHAIN_FUNDING = 100;
 const STAMP = Date.now().toString().slice(-7);
 const ISSUE_TICK = `FEE${STAMP}`;
 const SEND_TICK = `SND${STAMP}`;
@@ -169,7 +172,17 @@ async function assertNativeFeeRecord(action, quote, laterQuote) {
     expect(String(action.fee?.native_coin)).toBe(REGTEST_TICKER);
 }
 
-async function setupFundedWallet(page, name) {
+async function fundForIssue(source, tick) {
+    if (REGTEST_COIN === 'RBTC') {
+        return fundAddressForNativeFee(source, {
+            action: 'ISSUE',
+            params: `${tick}|${SUPPLY}|0|0|0`,
+        });
+    }
+    return fundAddress(source, OTHER_CHAIN_FUNDING);
+}
+
+async function setupFundedWallet(page, name, issueTick) {
     await createWallet(page, { password: PASSWORD, name });
     await switchToRegtest(page, PASSWORD);
     await openPaletteCommand(page, 'Issue token');
@@ -179,7 +192,7 @@ async function setupFundedWallet(page, name) {
     expect(source, `the form has no ${REGTEST_CHAIN_LABEL} address to sign with`)
         .toMatch(REGTEST_ADDRESS_RE);
 
-    await fundAddress(source, FUNDING);
+    await fundForIssue(source, issueTick);
     await page.reload();
     await unlockAfterReload(page, PASSWORD);
     await mintXchain(page, 20);
@@ -237,7 +250,7 @@ test.describe(`the native-fee flag on each submit lane on ${REGTEST_CHAIN_LABEL}
             expect(source, `the form has no ${REGTEST_CHAIN_LABEL} address to sign with`)
                 .toMatch(REGTEST_ADDRESS_RE);
 
-            await fundAddress(source, FUNDING);
+            await fundForIssue(source, ISSUE_TICK);
             await page.reload();
             await unlockAfterReload(page, PASSWORD);
             await mintXchain(page, 20);
@@ -313,6 +326,9 @@ test.describe(`the native-fee flag on each submit lane on ${REGTEST_CHAIN_LABEL}
             });
 
             const build = async (tick, nativeFee) => {
+                // Remount the form through Home: a bundle result offers no Build Another,
+                // and reopening Issue token over a mounted result keeps that result.
+                await openPaletteCommand(watcherPhone, 'Home');
                 const main = await fillIssueForm(watcherPhone, tick, { nativeFee });
                 await main.getByRole('button', { name: 'Issue Token', exact: true }).click();
                 // The watcher review is the shared confirm screen; its
@@ -320,58 +336,81 @@ test.describe(`the native-fee flag on each submit lane on ${REGTEST_CHAIN_LABEL}
                 await expect(watcherPhone.getByTestId('confirm-modal'), 'the watcher review did not open')
                     .toBeVisible({ timeout: 90_000 });
                 await approveConfirm(watcherPhone, 'the watcher build');
-                // By ROLE: the panel also carries a "Copy unsigned transaction
-                // hex" button, so the label alone matches two elements.
                 const hex = watcherPhone.getByRole('textbox', { name: 'Unsigned transaction code' });
-                await expect(hex, 'the watcher build produced no unsigned transaction')
+                const bundleNotice = watcherPhone.getByTestId('result-screen-notice')
+                    .filter({ hasText: 'Bundle ready for your signer' });
+                // Fail on the review's own refusal at once rather than waiting out the hand-off.
+                const refused = watcherPhone.getByTestId('confirm-error')
+                    .or(watcherPhone.getByTestId('confirm-notice'));
+                await expect(hex.or(bundleNotice).or(refused).first(),
+                    'the watcher build produced no unsigned hand-off and no refusal')
                     .toBeVisible({ timeout: 120_000 });
+                if (await refused.first().isVisible()) {
+                    const said = (await refused.first().innerText()).trim();
+                    throw new Error(`the watcher build of ${tick} was refused: ${said}`);
+                }
+                if (await bundleNotice.isVisible()) {
+                    await expect(hex, 'the chunked watcher build offered only its commit transaction')
+                        .toHaveCount(0);
+                    const saved = watcherPhone.waitForEvent('download', { timeout: 30_000 });
+                    await main.getByRole('button', { name: 'Save File', exact: true }).click();
+                    const file = await saved;
+                    expect(file.suggestedFilename(), 'the watcher build did not export its signing bundle')
+                        .toBe('xchain-watcher-bundle.xcw');
+                    const read = readWatcherBundle(await readFile(await file.path(), 'utf8'));
+                    expect(['P2SH', 'P2WSH', 'TAPROOT'], 'the bundle does not describe a chunked carrier')
+                        .toContain(read.bundle.carrier);
+                    expect(read.commitTxid, 'the bundle names a different commit transaction')
+                        .toBe(read.bundle.commitTxid);
+                    expect(read.revealSpends, 'the bundled reveal does not spend the bundled commit')
+                        .toContain(read.commitTxid);
+                    return { wireHex: read.commitHex + read.revealHex, bundle: read };
+                }
                 const value = await hex.inputValue();
                 expect(value, 'the unsigned transaction is empty').toMatch(/^[0-9a-f]{40,}$/i);
-                return value;
+                return { wireHex: value, bundle: null };
             };
 
             if (REGTEST_COIN !== 'RBTC') {
                 const mandatory = await build(`${ISSUE_TICK}M`, true);
-                expect(mandatory, 'the mandatory watcher build is empty')
+                expect(mandatory.wireHex, 'the mandatory watcher build is empty')
                     .toMatch(/^[0-9a-f]{40,}$/i);
                 return;
             }
 
-            // A SECOND coin output before the pair of builds. An unsigned build
-            // is an outstanding transaction, so the encoder reserves its inputs
-            // for five minutes, and after LANE 1 this address holds exactly one
-            // output: without another, the second build is refused with "all 1
-            // candidate input(s) are reserved by a transaction built in the last
-            // 5 minutes". Selection stops at sufficiency, so each build takes
-            // one input, and two equal-shape P2WPKH inputs keep the length
-            // differential below exact; that differential is what proves the
-            // flag reached the wire.
-            await fundAddress(source, FUNDING);
+            // ONE coin output PER BUILD, each able to pay the protocol fee. An
+            // unsigned build is an outstanding transaction, so the encoder
+            // reserves its inputs for five minutes, and it selects the largest
+            // output first: with a single funded output the unflagged build
+            // takes it and leaves the flagged one only LANE 1's change, which
+            // covers the fee only while the venue prices XCHAIN low. Selection
+            // stops at sufficiency, so each build takes one P2WPKH input and
+            // the length differential below stays exact.
+            await fundForIssue(source, `${ISSUE_TICK}A`);
+            await fundForIssue(source, `${ISSUE_TICK}B`);
             const off = await build(`${ISSUE_TICK}A`, false);
-            // BACK VIA THE SCREEN'S OWN CONTROL, not the palette: re-selecting
-            // "Issue token" while the route is already mounted changes no state,
-            // so the form stays on its result screen and the second build never
-            // starts. Same shape as D-117 on the betting hub - a command for the
-            // route you are already on is a no-op - and here the wallet offers
-            // "Build another" precisely for this.
-            await watcherPhone.getByRole('button', { name: 'Build Another', exact: true }).click();
             const on = await build(`${ISSUE_TICK}B`, true);
 
-            // Differential, so no transaction parsing is needed: a dropped flag
-            // makes these two builds the same shape, and the coin fee is one
-            // extra output - roughly 34 bytes, i.e. ~68 hex characters.
-            expect(on,
+            // The encoder picks the carrier from the payload size, and the pair
+            // differs only in the flag, so both builds must ride the same one.
+            expect(on.bundle?.bundle.carrier ?? null, 'the fee flag changed how the ISSUE is carried')
+                .toBe(off.bundle?.bundle.carrier ?? null);
+            expect(on.wireHex,
                 'the watcher build is byte-identical with the fee flag on and off, so the encode-only '
                 + 'lane never carried it (the PC-51 failure this sweep exists for)')
-                .not.toBe(off);
-            expect(on.length - off.length,
-                `the flagged build is not longer by an output (off=${off.length}, on=${on.length} hex chars)`)
+                .not.toBe(off.wireHex);
+            // The coin fee is an output of the transaction that carries the
+            // action: the reveal when chunked, otherwise the single one.
+            const carrying = (built) => (built.bundle ? built.bundle.revealHex : built.wireHex);
+            expect(carrying(on).length - carrying(off).length,
+                `the flagged transaction is not longer by an output (off=${carrying(off).length}, `
+                + `on=${carrying(on).length} hex chars)`)
                 .toBeGreaterThan(50);
         });
     });
 
     test('the Advanced SEND lane has no fee switch and settles on chain', async ({ page }) => {
-        const source = await setupFundedWallet(page, 'Native SEND Wallet');
+        const source = await setupFundedWallet(page, 'Native SEND Wallet', SEND_TICK);
         await issueToken(page, SEND_TICK);
         await waitForTokenBalance(source, SEND_TICK, Number(SUPPLY), 1_200_000);
         await page.reload();
@@ -410,7 +449,7 @@ test.describe(`the native-fee flag on each submit lane on ${REGTEST_CHAIN_LABEL}
     });
 
     test('the Mint form has no fee switch and increases the indexed supply', async ({ page }) => {
-        const source = await setupFundedWallet(page, 'Native MINT Wallet');
+        const source = await setupFundedWallet(page, 'Native MINT Wallet', MINT_TICK);
         await issueToken(page, MINT_TICK, { initialMint: INITIAL_MINT });
         await waitForTokenBalance(source, MINT_TICK, Number(INITIAL_MINT), 1_200_000);
         await page.reload();

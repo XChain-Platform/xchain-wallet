@@ -118,6 +118,7 @@ export async function advancedAction(opts) {
             ...(opts.feePerKb !== undefined && { feePerKb: opts.feePerKb }),
             ...(opts.rbf !== undefined && { rbf: opts.rbf }),
             ...(opts.payFeeInNativeCoin !== undefined && { payFeeInNativeCoin: opts.payFeeInNativeCoin }),
+            ...(opts.approvedNativeFeeSats !== undefined && { approvedNativeFeeSats: opts.approvedNativeFeeSats }),
         },
         signingPaths: [source.derivationPath
             ? { inputIndex: 0, path: source.derivationPath }

@@ -933,3 +933,69 @@ describe('ConfirmActionModal', () => {
         expect(notice).not.toHaveTextContent('bad address');
     });
 });
+
+describe('a refusal first on the page', () => {
+    const REASON = 'This contract is too heavy.';
+    const first = (over = {}) => base({ refusal: REASON, refusalFirst: true, canApprove: true, onApproveBlocked: vi.fn(), ...over });
+
+    it('stands above the sentence, once, and has the focus', () => {
+        render(<ConfirmActionModal {...first()} />);
+        const refusal = screen.getByTestId('confirm-refusal');
+        expect(refusal.compareDocumentPosition(screen.getByTestId('confirm-sentence')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(refusal.parentElement).toHaveFocus();
+        expect(screen.getAllByText(REASON)).toHaveLength(1);
+    });
+
+    it('is what a tap on Approve goes back to, and nothing is approved', () => {
+        const props = first();
+        const { container } = render(<ConfirmActionModal {...props} />);
+        const main = container.ownerDocument.querySelector('main');
+        main.scrollTop = 400;
+        const approve = screen.getByTestId('confirm-approve');
+        expect(approve).not.toBeDisabled();
+        approve.focus();
+        fireEvent.click(approve);
+        expect(main.scrollTop).toBe(0);
+        expect(screen.getByTestId('confirm-refusal').parentElement).toHaveFocus();
+        expect(screen.queryByTestId('confirm-blocked')).toBeNull();
+        expect(props.onApprove).not.toHaveBeenCalled();
+        expect(props.onApproveBlocked).toHaveBeenCalledWith('refusal');
+    });
+
+    it('brings the page back when it arrives later', () => {
+        const { container, rerender } = render(<ConfirmActionModal {...first({ refusal: null })} />);
+        const main = container.ownerDocument.querySelector('main');
+        main.scrollTop = 400;
+        rerender(<ConfirmActionModal {...first()} />);
+        expect(main.scrollTop).toBe(0);
+        expect(screen.getByTestId('confirm-refusal').parentElement).toHaveFocus();
+    });
+
+    it('stays beside the credentials for a caller that does not ask', () => {
+        render(<ConfirmActionModal {...first({ refusalFirst: false })} />);
+        expect(screen.getByTestId('confirm-refusal').compareDocumentPosition(screen.getByTestId('confirm-sentence')) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    });
+});
+
+describe('a fact that may take more lines', () => {
+    const cut = (label) => /oneLine/.test(screen.getByText(label).closest('dt').className)
+        || /oneLine/.test(screen.getByText(label).closest('dt').nextElementSibling.className);
+
+    it('is a fee said in a sentence, a fee or a form fact marked for it, and no other', () => {
+        render(<ConfirmActionModal {...base({
+            nativeTicker: 'LTC',
+            networkFee: { amount: '0.0000125', ticker: 'LTC', estimate: true, wrap: true },
+            composed: { psbt: 'x', chainId: 'litecoin-mainnet', protocolFeeSats: 5000000, paysProtocolFeeNatively: true, quote: { requiredFeeSats: 5000000 }, protocolFeeDisplay: 'About 0.05 LTC in all, never more than 0.06 LTC' },
+            summary: { facts: [{ label: 'Transactions', value: '4 chunks and 1 assembling transaction', wrap: true }, { label: 'Code', value: '21.1 KB' }] },
+        })} />);
+        expect(cut('Network fee (estimate)')).toBe(false);
+        expect(cut('Protocol fee')).toBe(false);
+        expect(cut('Transactions')).toBe(false);
+        expect(cut('Code')).toBe(true);
+    });
+
+    it('is not a plain fee', () => {
+        render(<ConfirmActionModal {...base({ nativeTicker: 'LTC', networkFee: { amount: '0.0000125', ticker: 'LTC' } })} />);
+        expect(cut('Network fee')).toBe(true);
+    });
+});

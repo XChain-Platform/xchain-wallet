@@ -40,18 +40,19 @@ import { createWallet, expect, openIssueSection, openPaletteCommand, test } from
 import {
     approveConfirm,
     expectConfirmModal,
-    fundAddress,
+    fundAddressForNativeFee,
     readReceiveAddress,
     REGTEST_CHAIN_LABEL,
     switchToRegtest,
     unlockAfterReload,
     waitForValidAction,
+    warmFeeQuote,
     warmPreflight,
 } from '../../fixtures/regtest.js';
 import { fieldByLabel } from '../../fixtures/fields.js';
+import { measureXchainFeeShortfall } from '../../fixtures/preflightFee.js';
 
 const PASSWORD = 'regtestpassword123';
-const FUNDING_BTC = 0.0002;
 const EXPECTED_XCHAIN_BALANCE = 0;
 const ISSUE_SUPPLY = '100';
 const ISSUE_TICK = `PFG${Date.now().toString().slice(-6)}`;
@@ -74,20 +75,19 @@ const ISSUE_PARAMS = `0|${ISSUE_TICK}|${ISSUE_SUPPLY}||0||${ISSUE_SUPPLY}`;
  * be inferred from missing text on a page.
  */
 async function warmIssue(source, expected, feeMode = 'xchain') {
+    const feeQuote = feeMode === 'xchain'
+        ? await warmFeeQuote({ action: 'ISSUE', params: ISSUE_PARAMS, source })
+        : null;
     const quote = await warmPreflight({
         action: 'ISSUE',
         params: ISSUE_PARAMS,
         source,
         ...(feeMode === 'native' ? { feeMode } : {}),
     });
-    if (feeMode === 'xchain') {
-        test.skip(Number(quote.xchainFee) === 0,
-            'this venue charges no XCHAIN fee for ISSUE, so the fee shortfall cannot be driven: '
-            + JSON.stringify(quote));
-    }
     expect(quote.valid, `the venue's own ${feeMode}-fee dry-run for ISSUE ${ISSUE_TICK} disagrees `
         + `with this spec's premise: ${JSON.stringify(quote)}`).toBe(expected);
-    return quote;
+    const shortfall = feeQuote ? measureXchainFeeShortfall(feeQuote, quote) : null;
+    return { quote, shortfall };
 }
 
 function feeToggle(scope) {
@@ -126,7 +126,7 @@ async function openNativeFundedWallet(page) {
 
     const own = await readReceiveAddress(page);
     // BTC pays the miner fee; holding no XCHAIN drives the ISSUE fee shortfall.
-    await fundAddress(own, FUNDING_BTC);
+    await fundAddressForNativeFee(own, { action: 'ISSUE', params: ISSUE_PARAMS });
     await page.reload();
     await unlockAfterReload(page, PASSWORD);
     return own;
@@ -135,11 +135,11 @@ async function openNativeFundedWallet(page) {
 test.describe('pre-flight gate on regtest', () => {
     test('an unaffordable token issue fails pre-flight, blocks Approve, and can be overridden', async ({ page }) => {
         const own = await openNativeFundedWallet(page);
-        const quote = await warmIssue(own, false);
+        const { quote, shortfall } = await warmIssue(own, false);
         expect(Number(quote.feeTokenBalance), `the venue measured a different XCHAIN balance: ${JSON.stringify(quote)}`)
             .toBe(EXPECTED_XCHAIN_BALANCE);
-        expect(quote.feeAffordable, `the venue considers the ISSUE fee affordable: ${JSON.stringify(quote)}`)
-            .toBe(false);
+        expect(shortfall.required, `the real ISSUE fee does not exceed the wallet's XCHAIN balance: ${JSON.stringify(shortfall)}`)
+            .toBeGreaterThan(shortfall.balance);
         await composeIssue(page, { nativeFee: false });
 
         // §5.2.4: the warning state, from a REAL dry-run. Tier 1 was
@@ -211,16 +211,16 @@ test.describe('pre-flight gate on regtest', () => {
         // §1.1 / §5.2.2: the intent describes the COMPOSED action string, not
         // the form fields that requested it.
         await expect(page.getByTestId('confirm-sentence'))
-            .toContainText(`Create token ${ISSUE_TICK} with max supply ${ISSUE_SUPPLY}`);
+            .toContainText(`Issue a new token, ${ISSUE_TICK}`);
 
         // No override control at all, because there is nothing to override.
         // Its presence would mean the previous report leaked into this one.
         await expect(page.getByTestId('ack-DRYRUN_INVALID')).toHaveCount(0);
         await expect(page.getByTestId('ack-BALANCE_INSUFFICIENT')).toHaveCount(0);
 
-        // The footer action names what it signs: the action and the new token.
+        // Match the shared confirm footer's shipped approval label.
         const approve = page.getByTestId('confirm-approve');
-        await expect(approve).toHaveText(`Create token ${ISSUE_TICK}`);
+        await expect(approve).toHaveText('Approve');
         await expect(approve).toBeEnabled();
         await approveConfirm(page, 'the ISSUE the pre-flight passed');
 

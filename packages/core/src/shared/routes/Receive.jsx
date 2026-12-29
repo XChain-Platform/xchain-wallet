@@ -8,7 +8,7 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
-import { isDeviceAddressSource } from '../../schemas/constants.js';
+import { isDeviceAddressSource, isUnlinkedDeviceAddress } from '../../schemas/constants.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { AddressField, AddressText, Button, CopyButton, EmptyState, FormNotice, FormPage, Icon, ListPage, MultisigBadge, PageHeader, Screen, StatusMessage } from '@xchain-wallet/core/ui';
@@ -33,7 +33,6 @@ import { AmountField } from '../components/AmountField.jsx';
 // shared TokenPicker.
 import { TokenField } from '../components/TokenField.jsx';
 import { TokenPicker } from './TokenPicker.jsx';
-import { coinFromChainId } from '../components/BalanceList.jsx';
 import { OwnAddressPickerScreen } from '../components/OwnAddressPickerScreen.jsx';
 import { ActionList, ActionListItem } from '../components/ActionList.jsx';
 import { XChainExplorerIcon } from '../components/ExplorerFavicon.jsx';
@@ -44,7 +43,7 @@ import {
     indexAfterNonCommaCount,
     roundDecimalString,
 } from '../utils/amountFormat.js';
-import { pickDefaultChainId } from '../chainSelection.js';
+import { pickDefaultChainId, recordLastUsedChain } from '../chainSelection.js';
 import { addressTypeLabel } from '../utils/addressTypeLabel.js';
 import { explorerPageUrl } from '../utils/explorerLinks.js';
 import { loadSupportedAddressTypes, offeredAddressType } from '../utils/supportedAddressTypes.js';
@@ -69,6 +68,7 @@ import '../../i18n/locales/en/history.js';
 import '../../i18n/locales/en/multisig.js';
 import '../../i18n/locales/en/receive.js';
 import '../../i18n/locales/en/hardwareConnect.js';
+import '../../i18n/locales/en/screens/g02b.js';
 import '../../i18n/locales/en/screens/g11.js';
 import '../../i18n/locales/en/screens/pinned18.js';
 import '../../i18n/locales/en/send.js';
@@ -143,10 +143,15 @@ function requestTickFor(prefill) {
 
 function newestAddressOfType(addresses, addressType) {
     let newest = null;
+    let imported = null;
     let newestIndex = -1;
     for (const candidate of addresses || []) {
         if (candidate?.role === 'dispenser') continue;
         if (candidate?.addressType !== addressType) continue;
+        if (candidate?.source === 'imported-wif') {
+            imported = candidate;
+            continue;
+        }
         if (!['hd', 'watch-only'].includes(candidate.source || 'hd')
             && !isDeviceAddressSource(candidate.source)) continue;
         const parts = typeof candidate.derivationPath === 'string'
@@ -159,7 +164,7 @@ function newestAddressOfType(addresses, addressType) {
             newestIndex = index;
         }
     }
-    return newest;
+    return newest || imported;
 }
 
 function addressUsageKey(chainId, address) {
@@ -207,6 +212,7 @@ export function Receive({ walletId, accountId, prefill = null, onBack, onChangeA
     const [chainsByWallet, setChainsByWallet] = useState(
         /** @type {Record<string, any[]> | null} */ (null),
     );
+    const [walletFormat, setWalletFormat] = useState(/** @type {string | null | undefined} */ (undefined));
     const [activeChainId, setActiveChainId] = useState(
         /** @type {string | null} */ (prefill?.chainId || null),
     );
@@ -266,6 +272,17 @@ export function Receive({ walletId, accountId, prefill = null, onBack, onChangeA
     // Bumped after a generate so the chain list + newest address reload.
     const [reloadKey, setReloadKey] = useState(0);
 
+    const selectReceiveChain = useCallback((chainId) => {
+        if (!chainId) return;
+        setActiveChainId(chainId);
+        void recordLastUsedChain(messaging, chainId);
+    }, [messaging]);
+
+    const handleAddressesGenerated = useCallback((_count, chainId) => {
+        if (chainId) selectReceiveChain(chainId);
+        setReloadKey((k) => k + 1);
+    }, [selectReceiveChain]);
+
     // §17.6 hardware receive-address confirmation. HW addresses are
     // host-mediated, so a compromised computer could swap the deposit
     // address the wallet shows. The user confirms it on the device's
@@ -290,6 +307,7 @@ export function Receive({ walletId, accountId, prefill = null, onBack, onChangeA
 
     useEffect(() => {
         setChainsByWallet(null);
+        setWalletFormat(undefined);
         setActiveChainId(prefill?.chainId || null);
         setAddress(null);
         setAddressContextKey('');
@@ -321,14 +339,22 @@ export function Receive({ walletId, accountId, prefill = null, onBack, onChangeA
         let cancelled = false;
         (async () => {
             try {
-                const [byChain, chainSettings] = await Promise.all([
+                const [byChain, chainSettings, wallets] = await Promise.all([
                     messaging.getAddressesByChain(walletId, accountId),
                     typeof messaging.getSettings === 'function'
                         ? Promise.resolve(messaging.getSettings()).catch(() => null)
                         : Promise.resolve(null),
+                    typeof messaging.listWallets === 'function'
+                        ? Promise.resolve(messaging.listWallets()).catch(() => null)
+                        : Promise.resolve(null),
                 ]);
                 if (cancelled) return;
                 setChainsByWallet(byChain);
+                setWalletFormat(
+                    Array.isArray(wallets)
+                        ? (wallets.find((wallet) => wallet?.id === walletId)?.format || null)
+                        : null,
+                );
                 if (Object.keys(byChain || {}).length > 0) {
                     // `byChain` is in address-creation order, so opening on
                     // its first key opened Receive on the wallet's OLDEST
@@ -393,7 +419,7 @@ export function Receive({ walletId, accountId, prefill = null, onBack, onChangeA
                     const includesNewest = newest && chainAddresses.some((candidate) => (
                         candidate?.id === newest.id
                     ));
-                    const preferred = (includesNewest || typeSwapped)
+                    const preferred = (!newest || includesNewest || typeSwapped)
                         ? preferredAddressOfType(
                             chainAddresses,
                             nextType,
@@ -809,6 +835,7 @@ export function Receive({ walletId, accountId, prefill = null, onBack, onChangeA
     }, [fiatRate, amountInputMode]);
 
     const nativeTicker = nativeTickerFor(descriptor);
+    const canGenerateAddresses = walletFormat !== undefined && walletFormat !== 'wif-only';
 
     // The QR and text-copy paths share one BIP21-style payment request. The
     // optional chain extension distinguishes testnet from regtest, whose
@@ -847,8 +874,9 @@ export function Receive({ walletId, accountId, prefill = null, onBack, onChangeA
     // in-page AddAddressModal, whose Back returns here), seeded with this
     // Receive's chain so it is for the network the user is looking at.
     const generateNewAddress = useCallback(() => {
+        if (!canGenerateAddresses) return;
         setAddAddressOpen(true);
-    }, []);
+    }, [canGenerateAddresses]);
 
     // QR image actions. Copy writes the rendered PNG when the clipboard can
     // accept images. Share always offers the payment request, and attaches
@@ -1000,10 +1028,11 @@ export function Receive({ walletId, accountId, prefill = null, onBack, onChangeA
             <OwnAddressPickerScreen
                 variant={variant}
                 title={t('receive.chooseAReceiveAddress')}
+                forReceiving
                 walletId={walletId}
                 accountId={accountId}
                 chainId={activeChainId}
-                onChainChange={setActiveChainId}
+                onChainChange={selectReceiveChain}
                 selectedAddress={address}
                 onPick={(a) => {
                     addressManuallySelectedRef.current = true;
@@ -1018,26 +1047,24 @@ export function Receive({ walletId, accountId, prefill = null, onBack, onChangeA
             />
         );
     }
-    // The Token field opens the shared TokenPicker for the shown
-    // address's network only (its coin or any token on it); changing chain is
-    // the address picker's job.
+    // Open the shared TokenPicker across every active chain from the Token field.
     if (tokenPickerOpen && activeChainId) {
         return (
             <TokenPicker
                 purpose="receive"
                 walletId={walletId}
                 accountId={accountId}
-                chainIdFilter={activeChainId}
-                networkFilter={coinFromChainId(activeChainId)}
                 // A picker of the coin and its tokens is titled Asset.
                 title={t('send.asset')}
                 selectedKey={`${activeChainId}:${reqTick || nativeTicker}`}
                 onSelect={(sel) => {
-                    if (sel?.chainId === activeChainId && sel?.tick) {
+                    if (sel?.chainId && sel?.tick) {
                         setTokenPick({ chainId: sel.chainId, tick: String(sel.tick), divisibility: sel.divisibility ?? null });
                         setReqAmount('');
                         setFiatAmount('');
                         setAmountError(null);
+                        selectReceiveChain(sel.chainId);
+                        if (canGenerateAddresses && !chainsByWallet?.[sel.chainId]?.length) setAddAddressOpen(true);
                     }
                     setTokenPickerOpen(false);
                 }}
@@ -1045,7 +1072,7 @@ export function Receive({ walletId, accountId, prefill = null, onBack, onChangeA
             />
         );
     }
-    if (addAddressOpen) {
+    if (addAddressOpen && canGenerateAddresses) {
         return (
             <AddAddressModal
                 walletId={walletId}
@@ -1053,12 +1080,12 @@ export function Receive({ walletId, accountId, prefill = null, onBack, onChangeA
                 chainIds={Object.keys(chainsByWallet || {})}
                 initialChainId={activeChainId || undefined}
                 onClose={() => setAddAddressOpen(false)}
-                onGenerated={() => setReloadKey((k) => k + 1)}
+                onGenerated={handleAddressesGenerated}
             />
         );
     }
 
-    const generateAddressButton = descriptor && addressType ? (
+    const generateAddressButton = canGenerateAddresses && descriptor && addressType ? (
         <Button
             size="md"
             type="button"
@@ -1103,7 +1130,7 @@ export function Receive({ walletId, accountId, prefill = null, onBack, onChangeA
                         rel="noopener noreferrer"
                     />
                 ) : null}
-                {descriptor && addressType ? (
+                {canGenerateAddresses && descriptor && addressType ? (
                     <ActionListItem
                         icon={<Icon.PlusIcon />}
                         title={t('receive.generateNewAddress')}
@@ -1132,18 +1159,25 @@ export function Receive({ walletId, accountId, prefill = null, onBack, onChangeA
     const body = (
         <>
             {noAddresses ? (
-                <EmptyState
-                    title={t('history.empty.noAddressesTitle')}
-                    body={t('receive.generateAnAddressToStart')}
-                    actionLabel={t('receive.generateAnAddress')}
-                    onAction={() => setAddAddressOpen(true)}
-                    actionIcon={<Icon.PlusIcon />}
-                />
+                canGenerateAddresses ? (
+                    <EmptyState
+                        title={t('history.empty.noAddressesTitle')}
+                        body={t('receive.generateAnAddressToStart')}
+                        actionLabel={t('receive.generateAnAddress')}
+                        onAction={() => setAddAddressOpen(true)}
+                        actionIcon={<Icon.PlusIcon />}
+                    />
+                ) : (
+                    <EmptyState
+                        title={t('history.empty.noAddressesTitle')}
+                        body={t('screen.AddressList.pasteWif')}
+                    />
+                )
             ) : null}
 
             {/* No Address type select; Receive uses the wallet's default
                 type (the newest address's type, else the chain default). */}
-            {!hasReceiveAddress && descriptor && addressType ? (
+            {!hasReceiveAddress && canGenerateAddresses && descriptor && addressType ? (
                 <FormNotice variant="status">
                     {t('receive.noAddressOfType', { addressType: addressTypeLabel(addressType) })}
                 </FormNotice>
@@ -1238,7 +1272,9 @@ export function Receive({ walletId, accountId, prefill = null, onBack, onChangeA
                                 <AddressText address={address.address} truncate={false} size="sm" />
                                 <CopyButton value={address.address} label={t('receive.copyReceiveAddress')} />
                             </div>
-                            {hwVerify.status === 'confirmed' ? (
+                            {isUnlinkedDeviceAddress(address) ? (
+                                <p className={styles.hint}>{t('receive.unlinkedDevice')}</p>
+                            ) : hwVerify.status === 'confirmed' ? (
                                 <p className={styles.hint} role="status">
                                     {t('receive.addressVerifiedOnDevice', { hwDeviceLabel })}
                                 </p>
@@ -1247,15 +1283,17 @@ export function Receive({ walletId, accountId, prefill = null, onBack, onChangeA
                                     {t('receive.verifyAddressOnDeviceHint', { hwDeviceLabel })}
                                 </p>
                             )}
-                            <Button
-                                variant="secondary"
-                                onClick={verifyOnDevice}
-                                disabled={hwVerify.status === 'checking'}
-                            >
-                                {hwVerify.status === 'checking'
-                                    ? t('receive.checkYour', { hwDeviceLabel })
-                                    : t('receive.verifyOnYour', { hwDeviceLabel })}
-                            </Button>
+                            {isUnlinkedDeviceAddress(address) ? null : (
+                                <Button
+                                    variant="secondary"
+                                    onClick={verifyOnDevice}
+                                    disabled={hwVerify.status === 'checking'}
+                                >
+                                    {hwVerify.status === 'checking'
+                                        ? t('receive.checkYour', { hwDeviceLabel })
+                                        : t('receive.verifyOnYour', { hwDeviceLabel })}
+                                </Button>
+                            )}
                         </section>
                     ) : null}
                 </>

@@ -17,6 +17,7 @@ import React from 'react';
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
 import { publishWalletModes, resetWalletModes } from '../../../packages/core/src/shared/hooks/useWalletMode.js';
 import { BroadcastForm } from '../../../packages/core/src/shared/routes/BroadcastForm.jsx';
+import { BUNDLED_DESCRIPTORS, defaultRegistry } from '../../../packages/core/src/registry/index.js';
 
 const ADDRESS = 'bc1qexampleexampleexampleexampleexampleex';
 const LTC_CHAIN = 'litecoin-regtest';
@@ -236,6 +237,20 @@ describe('BroadcastForm fee fields', () => {
         expect(screen.queryByText(/Protocol fee is paid in LTC/)).toBeNull();
         expect(screen.queryByText(/The fee is sent on-chain and isn't refunded/)).toBeNull();
         expect(screen.queryByText('Protocol fees are paid in LTC')).toBeNull();
+    });
+
+    it('keeps the chain-required native fee flag under a display ticker override', async () => {
+        const original = BUNDLED_DESCRIPTORS.find((descriptor) => descriptor.id === LTC_CHAIN);
+        defaultRegistry().applyRemoteDescriptors([{ ...original, nativeTicker: 'tLTC' }]);
+        try {
+            mountForm(LTC_CHAIN, LTC_ADDRESSES);
+            await fill('hello chain');
+            submit();
+            await waitFor(() => expect(composeForConfirm).toHaveBeenCalledTimes(1));
+            expect(composeForConfirm.mock.calls[0][0].encoderOpts.payFeeInNativeCoin).toBe(true);
+        } finally {
+            defaultRegistry().applyRemoteDescriptors([original]);
+        }
     });
 });
 

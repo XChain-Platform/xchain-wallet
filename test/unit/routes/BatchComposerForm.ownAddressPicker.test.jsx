@@ -90,7 +90,9 @@ describe('BatchComposerForm own-address picker', () => {
         const picked = await screen.findByRole('button', { name: fromRowName });
         expect(within(picked).getByLabelText(ADDRESS_B.address)).toBeTruthy();
         expect(picked).toHaveTextContent('From, on Litecoin');
-        expect(screen.queryByRole('switch', { name: /Pay protocol fee in/, hidden: true })).toBeNull();
+        const nativeFeeSwitch = screen.getByRole('switch', { name: 'Pay protocol fee in LTC', hidden: true });
+        expect(nativeFeeSwitch).toBeChecked();
+        expect(nativeFeeSwitch).toBeDisabled();
         selectOption(screen.getByRole('combobox', { name: 'Action' }), 'BROADCAST');
         fireEvent.click(screen.getByRole('button', { name: 'Review 1 Transaction' }));
 

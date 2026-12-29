@@ -12,6 +12,30 @@ import { confirmStatus, confirmWarning } from '../../../packages/core/src/shared
 afterEach(cleanup);
 
 describe('ConfirmStandard warning prop', () => {
+    it('separates a warning headline from its detail in text content', () => {
+        render(
+            <ConfirmStandard
+                label="Confirm"
+                icon="send"
+                sentence="Send 1 BTC"
+                warning={{
+                    title: 'Check this send',
+                    points: [{
+                        key: 'length',
+                        text: 'The token name is too short.',
+                        detail: 'TICK is shorter than the network minimum.',
+                    }],
+                    overrides: [],
+                    role: null,
+                    state: 'warning',
+                }}
+            />,
+        );
+
+        expect(screen.getByTestId('confirm-warning-point').textContent)
+            .toBe('The token name is too short. TICK is shorter than the network minimum.');
+    });
+
     it('renders every supplied warning point in its short warning after the details', () => {
         render(
             <ConfirmStandard

@@ -30,6 +30,7 @@ const detailStyles = readFileSync('packages/core/src/shared/routes/History.modul
 const CHAIN = 'litecoin-regtest';
 const OURS = 'mtkx2FQ7QhPPZmVyLKVWMkfmYmvQRUXCmi';
 const THEIRS = 'moV6MFm6cLkPXAhLKGRAGyPTPtFYPMYLW1';
+const THIRD = 'n1BqPVJ4kD3vLzT9Zt7xYrWKGQAxSMdLmH';
 const TX_HASH = 'aa11bb22cc33dd44ee55ff6677889900aabbccddeeff00112233445566778899';
 
 function stubMessaging() {
@@ -128,6 +129,43 @@ async function findPendingBar() {
 }
 
 describe('ActionDetail on a pending entry', () => {
+    it('names amount, token and recipient for a SEND whose empty memo is left off', async () => {
+        const entry = pendingEntry();
+        const data = `SEND|0|XCHAIN|100|${OURS}`;
+        renderDetail({ ...entry, raw: { ...entry.raw, data }, pending: { ...entry.pending, data } });
+        await findPendingBar();
+        expect(screen.getByTestId('action-hero-amount').textContent.replace(/\s+/g, '')).toBe('+100XCHAIN');
+        fireEvent.click(screen.getByRole('tab', { name: 'Details' }));
+        const output = screen.getByText(/^100 XCHAIN to/);
+        expect(output.querySelector(`[title="${OURS}"]`)).toBeTruthy();
+    });
+
+    it.each([
+        ['first', [OURS, THEIRS], '+100XCHAIN'],
+        ['last', [THEIRS, OURS], '+7XCHAIN'],
+        ['twice', [OURS, OURS], 'Receive'],
+        ['not at all', [THEIRS, THIRD], 'Receive'],
+    ].flatMap(([who, to, hero]) => ['', '|hi'].map((memo) => [who, memo, to, hero])))(
+        'heads a payment to two people with our amount alone (we are paid %s, memo "%s")',
+        async (_who, memo, to, hero) => {
+            const entry = pendingEntry();
+            const data = `SEND|1|XCHAIN|100|${to[0]}|7|${to[1]}${memo}`;
+            renderDetail({ ...entry, raw: { ...entry.raw, data }, pending: { ...entry.pending, data } });
+            await findPendingBar();
+            expect(screen.getByTestId('action-hero-amount').textContent.replace(/\s+/g, '')).toBe(hero);
+        },
+    );
+
+    it('heads our own send to two people with no single amount', async () => {
+        const entry = pendingEntry();
+        const data = `SEND|1|XCHAIN|100|${OURS}|7|${THEIRS}`;
+        renderDetail({
+            ...entry, source: OURS, raw: { source: OURS, data }, pending: { ...entry.pending, data, direction: 'out' },
+        });
+        await findPendingBar();
+        expect(screen.getByTestId('action-hero-amount').textContent).toBe('Send');
+    });
+
     it('does not title the page with an action index the entry does not have', async () => {
         const { view } = renderDetail(pendingEntry());
         await findPendingBar();

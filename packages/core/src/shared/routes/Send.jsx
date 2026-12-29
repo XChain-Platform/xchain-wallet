@@ -57,6 +57,7 @@ import {
 import { addressValidationError, detectAddressCoin, isValidAddressForChain } from '../utils/addressValidation.js';
 import { neutralizeControlText, ZERO_WIDTH } from '../utils/textHardening.js';
 import { findLookalike } from '../utils/lookalike.js';
+import { runTransactionSubmit } from '../utils/lastViewMemory.js';
 import { checkPasteIntegrity } from '../utils/pasteIntegrity.js';
 import { humanizeError } from '../utils/humanizeError.js';
 import {
@@ -105,6 +106,8 @@ import {
     resolveTestSendFiat,
 } from '../../schemas/settings.js';
 import { createUndoHoldId, createUndoSendRequest, isUndoSendCancellation } from '../../flows/undoSend.js';
+import { waitForTrackerReady } from '../../flows/waitForTrackerReady.js';
+import { isTrackerCatchingUp } from '../../sdk/encoderErrorCode.js';
 import { checkRecipientNovelty } from '../../flows/recipientNovelty.js';
 import { classifySignRisk } from '../../flows/signRiskClassifier.js';
 import { isDemoWallet } from '../../flows/demoMode.js';
@@ -119,6 +122,7 @@ import {
     recipientListFitError,
     recipientsToText,
     recipientTotalsText,
+    sendActionBytes,
     removeRecipient as removeMultiRecipient,
     updateRecipient as updateMultiRecipient,
     validateRecipient,
@@ -146,7 +150,9 @@ import { findContactByName, withEntriesAdded } from '../utils/contactMerge.js';
 import { contactEntryChain } from '../utils/contactChain.js';
 import {
     formatNativeBaseUnits,
+    isNativeTick,
     nativeDecimalsFor,
+    nativeTickKey,
     nativeUnitScaleFor,
     tickerForDescriptor,
 } from '../../registry/coinTicker.js';
@@ -285,10 +291,7 @@ import { HideReachabilityNotice } from '../components/hideReachabilityNotice.js'
 import { readBalanceCache } from '../utils/balanceCache.js';
 import { useFormLeaveGuard } from '../hooks/useFormLeaveGuard.js';
 import {
-    useDispenserDestination,
-    useDispenserDestinations,
-    dispenserDestinationNotice,
-    multiDispenserDestinationNotice,
+    useDispenserDestinationReview,
 } from '../hooks/useDispenserDestination.js';
 import {
     formatWithThousands,
@@ -305,6 +308,7 @@ import {
 import { dustThresholdForCoin } from '../../sdk/nativeFeePreflight.js';
 import { encoderFieldError } from '../../sdk/encoderFieldErrors.js';
 import { protocolDestinationFindings } from '../utils/protocolDestination.js';
+import { trackerCatchingUpMessage } from '../utils/userFacingMessage.js';
 // Ahead of this file's own sheet, so the shared button base loads first and
 // the hero's rules follow it; a CSS-file composes would inline a second copy
 // of Button.module.css.
@@ -327,6 +331,7 @@ import {
     useAdvancedEntry,
     useFormSections,
 } from '../components/formStandard/index.js';
+import { encodingEncoderOpts } from '../components/EncodingField.jsx';
 import { normalizeHistoryRow } from '../utils/historyRow.js';
 import { pendingTxToEntry } from '../utils/pendingHistory.js';
 import { classifyEntryStatusWithoutMempool } from '../utils/historyFilter.js';
@@ -336,7 +341,7 @@ import {
     hasAnyAddress,
     newestDerivedExternalId,
     signingAddressesByChain,
-    WATCH_ONLY_SIGNING_MESSAGE,
+    noSigningAddressMessage,
 } from '../addressSelection.js';
 import { pickDefaultChainId, recordLastUsedChain } from '../chainSelection.js';
 import { MAX_MEMO_LENGTH, memoCharacterError, memoLengthError } from '../utils/memoLimit.js';
@@ -365,16 +370,17 @@ const PRIMARY_TOKEN_PICKER = '__primary__';
 const MULTI_TOKEN_PICKER = '__multi__';
 const MULTI_ADD_TOKEN_PICKER = '__multi_add__';
 
-// Descriptor.coin is the long-form coin name ('bitcoin' / 'litecoin' /
-// 'dogecoin'); the user-facing native ticker is the short symbol the SDK
-// emits as `b.native.tick` (BTC / LTC / DOGE). Uppercasing descriptor.coin
-// directly compares against the wrong string ('BITCOIN' !== 'BTC') and
-// breaks every "is this the native asset?" check downstream (most
-// visibly the SelectedTokenHero, which falls through to the letter-badge
-// + chain-overlay branch meant for tokens.
+// Descriptor.coin is the long-form coin name. The SDK uses the coin-derived
+// ticker as native asset identity, while descriptor.nativeTicker may replace
+// only the label shown to the user. Keep both helpers so display text never
+// becomes a payment or balance identity check.
 function nativeTickerFor(descriptor) {
     if (!descriptor?.coin) return null;
     return tickerForDescriptor(descriptor);
+}
+
+function nativeTickKeyFor(descriptor) {
+    return nativeTickKey(descriptor);
 }
 
 function hasMeaningfulSendDraft(values) {
@@ -388,7 +394,7 @@ function hasMeaningfulSendDraft(values) {
     const descriptor = typeof values.chainId === 'string'
         ? chainRegistry.get(values.chainId)
         : null;
-    return tick !== nativeTickerFor(descriptor);
+    return !isNativeTick(tick, descriptor);
 }
 
 // The Multi list a saved draft holds: its own list when it was saved from
@@ -767,6 +773,9 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
     const [maxUnavailable, setMaxUnavailable] = useState(false);
     const [maxNote, setMaxNote] = useState(/** @type {string | null} */ (null));
     const maxRequestRef = useRef(0);
+    // The Max quote under way: a newer quote, an edit or leaving ends its wait.
+    const maxWaitRef = useRef(/** @type {AbortController | null} */ (null));
+    useEffect(() => () => maxWaitRef.current?.abort(), []);
     const maxContextRef = useRef(/** @type {string | null} */ (null));
     const maxUtxosRef = useRef(/** @type {any[] | null} */ (null));
     const cancelMax = useCallback(() => {
@@ -775,6 +784,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         setMaxNote(null);
         maxUtxosRef.current = null;
         maxRequestRef.current += 1;
+        maxWaitRef.current?.abort();
         setMaxBusy(false);
     }, []);
     const [memo, setMemo] = useState(prefill?.memo || '');
@@ -977,7 +987,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         [typedToAddress, amount, memo, fiatAmount, password]
             .some((value) => String(value || '').trim().length > 0)
         || (tick.trim().length > 0
-            && tick.trim().toUpperCase() !== nativeTickerFor(chainId ? chainRegistry.get(chainId) : null))
+            && !isNativeTick(tick, chainId ? chainRegistry.get(chainId) : null))
         || extraLegs.some((leg) => [leg.to, leg.amount, leg.tick]
             .some((value) => String(value || '').trim().length > 0))
         || multiRecipients.length > 0
@@ -1041,7 +1051,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 setAddressesByChain(byChain);
                 if (!Object.keys(byChain)[0]) {
                     setLoadError(hasAnyAddress(loadedByChain)
-                        ? WATCH_ONLY_SIGNING_MESSAGE
+                        ? noSigningAddressMessage(loadedByChain)
                         : t('screen.send.noAddresses', undefined, 'This wallet has no addresses yet. Open Receive to create one.'));
                     return;
                 }
@@ -1306,7 +1316,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             const nextTick = typeof tickParam === 'string' && tickParam.length > 0
                 ? neutralizeControlText(tickParam).toUpperCase()
                 : (requestDescriptor?.uriScheme === detected.scheme && requestChainId !== chainId
-                    ? (nativeTickerFor(requestDescriptor) || '')
+                    ? (nativeTickKeyFor(requestDescriptor) || '')
                     : tick);
             const chainChanged = Boolean(
                 requestDescriptor?.uriScheme === detected.scheme && requestChainId !== chainId,
@@ -1366,7 +1376,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             const nextDescriptor = nextChainId ? chainRegistry.get(nextChainId) : null;
             const nextTick = intent.tick
                 ? intent.tick.toUpperCase()
-                : (nextChainId !== chainId ? (nativeTickerFor(nextDescriptor) || '') : tick);
+                : (nextChainId !== chainId ? (nativeTickKeyFor(nextDescriptor) || '') : tick);
             const chainChanged = Boolean(nextChainId && nextChainId !== chainId);
             const tokenChanged = nextTick.trim().toUpperCase() !== tick.trim().toUpperCase();
             const assetChanged = chainChanged || tokenChanged;
@@ -1473,7 +1483,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
     const amountFiatRate = useTickFiatRate({
         chainCoin: !isDemo && chainId ? chainRegistry.get(chainId)?.coin : null,
         tick,
-        nativeTicker: nativeTickerFor(chainId ? chainRegistry.get(chainId) : null),
+        nativeTicker: nativeTickKeyFor(chainId ? chainRegistry.get(chainId) : null),
         fiatCurrency,
         allowCoingeckoFallback: settings?.privacy?.priceDataEnabled !== false,
         enabled: chainRegistry.get(chainId || '')?.networkKind === 'mainnet',
@@ -1487,8 +1497,8 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
     const testSendThresholdUnits = useMemo(() => {
         if (!testSendThresholdFiat) return null;
         const desc = chainId ? chainRegistry.get(chainId) : null;
-        const nativeTicker = nativeTickerFor(desc);
-        if (!desc || !nativeTicker || tick.trim().toUpperCase() !== nativeTicker) return null;
+        const nativeTicker = nativeTickKeyFor(desc);
+        if (!desc || !nativeTicker || !isNativeTick(tick, desc)) return null;
         // A native tick, so this is the coin's own rate.
         if (!amountFiatRate) return null;
         const coin = fiatToCoin(testSendThresholdFiat, amountFiatRate, nativeDecimalsFor(desc));
@@ -1502,8 +1512,8 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         const dest = toAddress.trim();
         const desc = chainId ? chainRegistry.get(chainId) : null;
         if (!dest || !desc?.coin) return null;
-        const nativeTicker = nativeTickerFor(desc);
-        if (!nativeTicker || tick.trim().toUpperCase() !== nativeTicker) return null;
+        const nativeTicker = nativeTickKeyFor(desc);
+        if (!nativeTicker || !isNativeTick(tick, desc)) return null;
         return checkRecipientNovelty({
             address: dest,
             chainCoin: desc.coin,
@@ -1527,8 +1537,8 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         const dest = toAddress.trim();
         if (!dest) return null;
         const desc = chainId ? chainRegistry.get(chainId) : null;
-        const nativeTicker = nativeTickerFor(desc);
-        if (!nativeTicker || tick.trim().toUpperCase() !== nativeTicker) return null;
+        const nativeTicker = nativeTickKeyFor(desc);
+        if (!nativeTicker || !isNativeTick(tick, desc)) return null;
         const amountSats = nativeDecimalsFor(desc) === 8
             ? exactSatsBigIntFromDecimalString(amount)
             : exactSatsBigIntFromDecimalString(amount, desc);
@@ -1539,14 +1549,13 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         return {
             amountSats,
             threshold,
-            ticker: nativeTicker,
+            ticker: nativeTickerFor(desc) || nativeTicker,
         };
     }, [testSendThresholdUnits, toAddress, tick, amount, chainId, primaryRecipientNovelty, testedThisSession]);
 
     const isNativeSend = useMemo(() => {
         const desc = chainId ? chainRegistry.get(chainId) : null;
-        const nativeTicker = nativeTickerFor(desc);
-        return Boolean(nativeTicker && tick.trim().toUpperCase() === nativeTicker);
+        return isNativeTick(tick, desc);
     }, [chainId, tick]);
 
     // PC-52 derived state. `sendLegs` is the whole recipient list (first row +
@@ -1570,6 +1579,9 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
     // Per-token totals, so the form can show what the whole send costs rather
     // than only the first row's amount.
     const sendTotals = useMemo(() => totalsByTick(sendLegs), [sendLegs]);
+    const encodingPayloadBytes = useMemo(() => (
+        isNativeSend ? null : sendActionBytes(sendLegs, memo.trim())
+    ), [isNativeSend, sendLegs, memo]);
     // A native tick pays real outputs instead of writing an action, so it has
     // no multi-recipient form (flows/sendLegs.js refuses it, and the refusal is
     // mirrored here so the user learns it at compose time rather than at sign
@@ -1630,7 +1642,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         chainId: chainId || undefined,
         // A demo wallet reads no prices, as the amount rate above.
         chainCoin: !isDemo && chainId ? chainRegistry.get(chainId)?.coin : undefined,
-        nativeTicker: nativeTickerFor(chainId ? chainRegistry.get(chainId) : null),
+        nativeTicker: nativeTickKeyFor(chainId ? chainRegistry.get(chainId) : null),
         settings,
     });
 
@@ -1669,7 +1681,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         setChainId(cid);
         setFromAddressId(null);
         setMultisigSource(null);
-        setTick(nativeTickerFor(nextDescriptor) || '');
+        setTick(nativeTickKeyFor(nextDescriptor) || '');
         cancelMax();
         const hadAmount = Boolean(amount) || extraLegs.length > 0;
         setAmount('');
@@ -1827,7 +1839,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         // by 'TBTC' the moment this effect fires post-mount.
         const descriptor = chainRegistry.get(chainId);
         if (descriptor && !tickRef.current.trim()) {
-            const nativeTicker = nativeTickerFor(descriptor);
+            const nativeTicker = nativeTickKeyFor(descriptor);
             if (nativeTicker) setTick(nativeTicker);
         }
     }, [stage, confirmBusy, chainId, addressesByChain, activeByChain, pickedSourceChain]);
@@ -2107,12 +2119,17 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                     setChainBalanceState({ chainId, status: 'unknown' });
                     return;
                 }
-                const nativeTicker = nativeTickerFor(chainRegistry.get(chainId));
-                const funded = entries.some((entry) => {
-                    const native = decoderLib.balancesFromSdk(entry.balances)
-                        .find((row) => String(row.tick || '').toUpperCase() === nativeTicker);
-                    return compareDecimalStrings(String(native?.amount || '0'), '0') === 1;
-                });
+                const nativeRows = entries.map((entry) => (
+                    decoderLib.balancesFromSdk(entry.balances)
+                        .find((row) => row.isCoin === true)
+                ));
+                if (nativeRows.some((row) => row?.unknown === true)) {
+                    setChainBalanceState({ chainId, status: 'unknown' });
+                    return;
+                }
+                const funded = nativeRows.some((native) => (
+                    compareDecimalStrings(String(native?.amount || '0'), '0') === 1
+                ));
                 setChainBalanceState({ chainId, status: funded ? 'funded' : 'empty' });
             })
             .catch(() => {
@@ -2187,38 +2204,38 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
 
     // A matching coin or token payment to an open dispenser is a purchase, and
     // a refused payment keeps the sent asset. Show that above the credentials.
-    const dispensersAtDestination = useDispenserDestination({
-        messaging,
-        chainId,
-        to: toAddress,
-        paymentTick: tick,
+    const sendLegsNativeTicker = nativeTickKeyFor(descriptor);
+    const dispenserPayments = isMultiSend ? sendLegs.map((leg) => ({
+        dest: leg.to,
+        sentTick: leg.tick,
+        isNativePayment: Boolean(sendLegsNativeTicker)
+            && leg.tick.toUpperCase() === sendLegsNativeTicker,
+    })) : [{
+        dest: toAddress,
+        sentTick: tick,
         isNativePayment: isNativeSend,
-        enabled: !isDemo && !isMultiSend,
-    });
-    // Each recipient of a multi-recipient Send triggers the open dispensers at
-    // its own address, so every row gets the same lookup and notice.
-    const sendLegsNativeTicker = nativeTickerFor(descriptor);
-    const dispensersByRecipient = useDispenserDestinations({
+    }];
+    const {
+        dispensersByPayment,
+        needsRecheck: dispenserNeedsRecheck,
+        noticeFor: dispenserNoticeFor,
+        recheck: recheckDispenserNotice,
+    } = useDispenserDestinationReview({
         messaging,
         chainId,
-        payments: isMultiSend ? sendLegs.map((leg) => ({
-            to: leg.to,
-            paymentTick: leg.tick,
-            isNativePayment: Boolean(sendLegsNativeTicker) && leg.tick.toUpperCase() === sendLegsNativeTicker,
-        })) : [],
-        enabled: !isDemo && isMultiSend,
+        payments: dispenserPayments,
+        enabled: !isDemo,
     });
     const dispenserFiatAlerts = useMemo(() => {
         const codes = new Set();
-        const groups = isMultiSend ? dispensersByRecipient : [dispensersAtDestination];
-        for (const group of groups) {
+        for (const group of dispensersByPayment) {
             for (const dispenser of group || []) {
                 const code = String(dispenser?.row?.fiat_code || '').trim().toUpperCase();
                 if (code) codes.add(code);
             }
         }
         return [...codes].sort().map((fiatCurrency) => ({ chainId, fiatCurrency }));
-    }, [chainId, isMultiSend, dispensersByRecipient, dispensersAtDestination]);
+    }, [chainId, dispensersByPayment]);
     const dispenserFiatPriceFor = usePriceAlertPrices({
         alerts: dispenserFiatAlerts,
         allowCoingeckoFallback: settings?.privacy?.priceDataEnabled !== false,
@@ -2227,18 +2244,36 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         chainId,
         fiatCurrency,
     }), [chainId, dispenserFiatPriceFor]);
-    const dispenserNotice = useMemo(() => (isMultiSend
-        ? multiDispenserDestinationNotice({
-            dispensersByRecipient, payer: fromAddress?.address, amounts: sendLegs.map((leg) => leg.amount),
+    const ownPaymentAddresses = useMemo(() => new Set(
+        (addressesByChain?.[chainId] || []).map((entry) => String(entry.address || '').trim()),
+    ), [addressesByChain, chainId]);
+    const dispenserAmounts = isMultiSend
+        ? sendLegs.map((leg) => String(leg.amount || '').trim())
+        : [String(amount || '').trim()];
+    const dispenserNotice = dispenserNoticeFor({
+        payments: dispenserPayments.map((payment, index) => ({
+            ...payment,
+            amount: dispenserAmounts[index],
+        })),
+        payer: fromAddress?.address,
+        fiatRateFor: dispenserFiatRateFor,
+        ownAddresses: ownPaymentAddresses,
+    });
+
+    const refreshDispenserNotice = useCallback(() => {
+        if (isDemo || !chainId || !fromAddress?.address || !dispenserNeedsRecheck) return false;
+        return recheckDispenserNotice({
+            amounts: dispenserAmounts,
+            payer: fromAddress.address,
             fiatRateFor: dispenserFiatRateFor,
-        })
-        : dispenserDestinationNotice({
-            dispensers: dispensersAtDestination, payer: fromAddress?.address, amount: String(amount).trim(),
-            fiatRateFor: dispenserFiatRateFor,
-        })), [
-        isMultiSend, dispensersByRecipient, sendLegs, dispensersAtDestination,
-        fromAddress?.address, amount, dispenserFiatRateFor,
+            ownAddresses: ownPaymentAddresses,
+        });
+    }, [
+        isDemo, chainId, fromAddress?.address, dispenserNeedsRecheck, recheckDispenserNotice,
+        dispenserAmounts, dispenserFiatRateFor, ownPaymentAddresses,
     ]);
+    const refreshDispenserNoticeRef = useRef(refreshDispenserNotice);
+    refreshDispenserNoticeRef.current = refreshDispenserNotice;
     const protocolDestinationWarnings = useMemo(() => {
         const destinations = isMultiSend ? sendLegs.map((leg) => leg.to) : [toAddress];
         return protocolDestinationFindings(destinations, chainId).map(({ index, kind }) => {
@@ -2252,7 +2287,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
     }, [isMultiSend, sendLegs, toAddress, chainId]);
     const dispenserNoticeBlock = dispenserNotice ? (
         <div data-testid="send-dispenser-notice">
-            <StatusMessage variant="status">
+            <StatusMessage variant={dispenserNotice.kind === 'empty' ? 'warning' : 'status'}>
                 {dispenserNotice.summaries
                     ? dispenserNotice.summaries.map((line) => <p key={line}>{line}</p>)
                     : dispenserNotice.summary}
@@ -2529,7 +2564,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             sendTotals,
             balances,
             feeAmount,
-            nativeTicker: nativeTickerFor(descriptor),
+            nativeTicker: nativeTickKeyFor(descriptor),
             isNativeSend,
         });
     }, [
@@ -2555,7 +2590,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             : null;
         return {
             addressError: (address) => destinationAddressError(address, descriptor),
-            nativeTicker: nativeTickerFor(descriptor),
+            nativeTicker: nativeTickKeyFor(descriptor),
             isHeld: held ? (heldTick) => held.has(heldTick) : null,
             decimalsFor: shape ? (heldTick) => heldDivisibility(shape, heldTick) : null,
         };
@@ -2932,7 +2967,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
      * behaviour that shipped. Over-estimating strands satoshis; under-estimating
      * would make Max unbuildable, so a doubtful quote is no quote.
      */
-    const quoteMaxSats = useCallback(async () => {
+    const quoteMaxSats = useCallback(async (signal) => {
         if (!isNativeSend || !chainId || !fromAddress) return null;
         if (typeof messaging.quoteMaxSendable !== 'function') return null; // older host build
         // The destination's script type is part of the price, so there has to be
@@ -2940,7 +2975,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         const to = toAddress.trim();
         if (!to || destinationAddressError(to, descriptor)) return null;
         try {
-            const quote = await messaging.quoteMaxSendable({
+            const request = {
                 walletId,
                 chainId,
                 from: {
@@ -2956,11 +2991,17 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 ...(changeAddress ? { change: changeAddress.address } : {}),
                 ...(coinControlEnabled ? { utxos: selectedUtxos } : {}),
                 ...(feePerKb != null ? { feePerKb } : {}),
-            });
+            };
+            const quote = await waitForTrackerReady(async () => {
+                const answer = await messaging.quoteMaxSendable(request);
+                if (!answer?.trackerCatchingUp) return answer;
+                throw Object.assign(new Error(), { code: answer.trackerCatchingUp });
+            }, { signal });
             if (!quote || typeof quote.maxSats !== 'string') return null;
             const sats = BigInt(quote.maxSats);
             return sats >= 0n ? { ...quote, maxSats: sats } : null;
-        } catch {
+        } catch (err) {
+            if (isTrackerCatchingUp(err)) return { catchingUp: true };
             // A quote is an optimisation, never a gate: a failed one must not be
             // able to stop the user filling the field.
             return null;
@@ -2974,6 +3015,9 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         if (!sourceBalance || !sourceBalance.amount) return;
         const requestId = maxRequestRef.current + 1;
         maxRequestRef.current = requestId;
+        maxWaitRef.current?.abort();
+        const waiting = new AbortController();
+        maxWaitRef.current = waiting;
         setMaxBusy(true);
         let display;
         let note;
@@ -2986,7 +3030,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 // The available line leaves out coins other sends hold, so a
                 // zero here can mean those sends hold every coin; the quote
                 // says which, and the note names that reason.
-                const heldQuote = balanceSats == null ? null : await quoteMaxSats().catch(() => null);
+                const heldQuote = balanceSats == null ? null : await quoteMaxSats(waiting.signal).catch(() => null);
                 if (!mountedRef.current || requestId !== maxRequestRef.current) return;
                 setAmount('');
                 setFiatAmount('');
@@ -2999,8 +3043,9 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 return;
             }
             let maxSats = balanceSats;
-            const quoted = await quoteMaxSats();
+            const answered = await quoteMaxSats(waiting.signal);
             if (!mountedRef.current || requestId !== maxRequestRef.current) return;
+            const quoted = answered?.catchingUp ? null : answered;
             maxUtxosRef.current = Array.isArray(quoted?.utxos) ? quoted.utxos : null;
             let leftBehindSats = null;
             try {
@@ -3052,7 +3097,8 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                     amount: decimalStringFromSats(leftBehindSats, descriptor),
                     ticker: tickerUpper,
                 })
-                : t('screen.send.maxSpendable', undefined, "Max sends the spendable balance after the selected network fee. A coin amount that costs more to spend than it's worth may remain at this address.");
+                : answered?.catchingUp ? `${trackerCatchingUpMessage()} ${t('send.max.estimate')}`
+                    : t('screen.send.maxSpendable', undefined, "Max sends the spendable balance after the selected network fee. A coin amount that costs more to spend than it's worth may remain at this address.");
         } else {
             // A TOKEN balance is not satoshi-denominated and pays no coin fee out of itself,
             // so it is swept verbatim at the tick's own divisibility. The 8-dp sats path
@@ -3292,10 +3338,10 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
     const signRisk = useMemo(() => {
         if (!isHwSource) return { requireExplicitConfirm: false, reason: null };
         const desc = chainId ? chainRegistry.get(chainId) : null;
-        const nativeTicker = nativeTickerFor(desc);
+        const nativeTicker = nativeTickKeyFor(desc);
         const sats = exactSatsBigIntFromDecimalString(amount, desc);
         const isNativeSend = !!nativeTicker
-            && tick.trim().toUpperCase() === nativeTicker
+            && isNativeTick(tick, desc)
             && sats !== null && sats > 0n;
         const amountSats = isNativeSend ? sats : 0n;
         return classifySignRisk({
@@ -3357,6 +3403,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                     ? { utxos: maxUtxosRef.current }
                     : (coinControlEnabled ? { utxos: selectedUtxos } : {})),
                 ...(feePerKb != null ? { feePerKb } : {}),
+                ...encodingEncoderOpts(advancedEntry.encoding, fromAddress),
                 // PC-52: `legs` supersedes to/tick/amount host-side. Sent only for a
                 // real multi-recipient send so a single send composes the identical
                 // v0 bytes it always has.
@@ -3413,6 +3460,12 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 requoteNativeFee: ({ actionString, source }) => messaging.requoteNativeFee({
                     chainId, actionString, source,
                 }),
+                recheckBeforeSign: async () => {
+                    holdIncomingLinks();
+                    return await refreshDispenserNoticeRef.current()
+                        ? t('send.dispenser.reviewChanged', {}, 'Dispenser information changed. Review the updated notice, then approve again.')
+                        : null;
+                },
                 // The HW route runs the SAME send flow with a remote
                 // signer, so it signs the prebuilt PSBT byte-identically.
                 onApprove: (_creds, composed) => {
@@ -3433,13 +3486,14 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                         setUndoHoldActive(true);
                         startUndoSend(sendBase.undoSeconds);
                     }
-                    const dispatched = isHwSource
+                    // Mark the send unresolved until the dispatch settles, even after an unmount.
+                    const dispatched = runTransactionSubmit(walletId, 'send', () => (isHwSource
                         ? messaging.sendAssetHw({
                             ...attempt, signerId: fromAddress.signerId, prebuiltPsbt,
                         })
                         : messaging.sendToken({
                             ...attempt, password: passwordValueRef.current, prebuiltPsbt,
-                        });
+                        })));
                     // A rejected attempt (wrong password, device retry) leaves the confirm
                     // open for another Approve. Its countdown ends here, or the retry
                     // would start a second one while the first still counts.
@@ -3525,7 +3579,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         feePerKb, settings, messaging, confirmAction, draft, haptic,
         isNativeSend, isHwSource, isMultiSend, sendLegs, sendTotals, startUndoSend,
         clearUndoHold, resetUndoSend, reportUndoHandoffOutcome, showToast, changeAddress, coinControlEnabled, selectedUtxos, maxActive,
-        feeTiers, feeEstimate?.coinAmount, coinControlLabel,
+        feeTiers, feeEstimate?.coinAmount, coinControlLabel, holdIncomingLinks,
     ]);
 
     // Why the review's Approve cannot send yet, or null. Approve never looks
@@ -3563,36 +3617,52 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         }
         submitInFlightRef.current = true;
         holdIncomingLinks();
+        // Freeze the transaction the person reviewed before an approval-time
+        // network read can settle any unrelated form data. The dispatch below
+        // uses only this snapshot, including its fee choices.
+        const base = {
+            walletId,
+            chainId,
+            from: {
+                address: fromAddress.address,
+                publicKey: fromAddress.publicKey,
+                derivationPath: fromAddress.derivationPath,
+                addressId: fromAddress.id,
+                source: fromAddress.source,
+                signerId: fromAddress.signerId,
+            },
+            to: toAddress.trim(),
+            tick: tick.trim(),
+            amount: String(amount).trim(),
+            memo: isNativeSend ? undefined : (memo.trim() || undefined),
+            rbf: rbfForSend,
+            ...(changeAddress ? { change: changeAddress.address } : {}),
+            ...(maxActive && Array.isArray(maxUtxosRef.current)
+                ? { utxos: maxUtxosRef.current }
+                : (coinControlEnabled ? { utxos: selectedUtxos } : {})),
+            ...(feePerKb != null ? { feePerKb } : {}),
+            // PC-52: multi-recipient legs, on the watcher and HW paths too
+            // (buildSendPsbt and the HW send handler take the same shape).
+            ...(isMultiSend ? { legs: sendLegs, sendCapacity: multiSendCapacity } : {}),
+            ...(!isWatcherMode ? (createUndoSendRequest(settings) || {}) : {}),
+        };
+        const approvalPassword = password;
         setStage('submitting'); // i18n-ignore: internal stage
         setSubmitError(null);
         setSubmitErrorCause(null);
         try {
-            const base = {
-                walletId,
-                chainId,
-                from: {
-                    address: fromAddress.address,
-                    publicKey: fromAddress.publicKey,
-                    derivationPath: fromAddress.derivationPath,
-                    addressId: fromAddress.id,
-                    source: fromAddress.source,
-                    signerId: fromAddress.signerId,
-                },
-                to: toAddress.trim(),
-                tick: tick.trim(),
-                amount: String(amount).trim(),
-                memo: isNativeSend ? undefined : (memo.trim() || undefined),
-                rbf: rbfForSend,
-                ...(changeAddress ? { change: changeAddress.address } : {}),
-                ...(maxActive && Array.isArray(maxUtxosRef.current)
-                    ? { utxos: maxUtxosRef.current }
-                    : (coinControlEnabled ? { utxos: selectedUtxos } : {})),
-                ...(feePerKb != null ? { feePerKb } : {}),
-                // PC-52: multi-recipient legs, on the watcher and HW paths too
-                // (buildSendPsbt and the HW send handler take the same shape).
-                ...(isMultiSend ? { legs: sendLegs, sendCapacity: multiSendCapacity } : {}),
-                ...(!isWatcherMode ? (createUndoSendRequest(settings) || {}) : {}),
-            };
+            const dispenserRefresh = refreshDispenserNotice();
+            const dispenserChanged = dispenserRefresh === false ? false : await dispenserRefresh;
+            if (dispenserChanged) {
+                setSubmitError(t(
+                    'send.dispenser.reviewChanged',
+                    {},
+                    'Dispenser information changed. Review the updated notice, then approve again.',
+                ));
+                setSubmitErrorCause(null);
+                setStage('review'); // i18n-ignore: internal stage
+                return;
+            }
             // §20 / G040: watcher mode encodes only. No password, no signer,
             // no broadcast. The result envelope carries `psbtHex` instead of
             // a `txid` and the done stage branches on that to render the
@@ -3605,9 +3675,11 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             if (isWatcherMode) {
                 res = await messaging.buildSendPsbtRequest(base);
             } else if (isHwSource) {
-                res = await messaging.sendAssetHw({ ...base, signerId: fromAddress.signerId });
+                res = await runTransactionSubmit(walletId, 'send',
+                    () => messaging.sendAssetHw({ ...base, signerId: fromAddress.signerId }));
             } else {
-                res = await messaging.sendToken({ ...base, password });
+                res = await runTransactionSubmit(walletId, 'send',
+                    () => messaging.sendToken({ ...base, password: approvalPassword }));
             }
             if (!isWatcherMode) invalidateAddressHistory({ walletId, chainId });
             recordLastUsedChain(messaging, chainId);
@@ -3867,8 +3939,9 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         const snapshotTotals = Array.isArray(snapshot?.totals) ? snapshot.totals : [];
         const snapshotMulti = snapshot?.isMultiSend === true;
         const snapshotNative = snapshot?.isNativeSend === true;
-        const sendTick = String(snapshot?.tick || '').trim().toUpperCase();
+        const sendTickKey = String(snapshot?.tick || '').trim().toUpperCase();
         const nativeTick = nativeTickerFor(summaryDescriptor) || '';
+        const sendTick = snapshotNative ? nativeTick : sendTickKey;
         const composedFeeSats = confirmAction.composed?.networkFeeSats;
         const sendFeeAmount = Number.isSafeInteger(composedFeeSats) && composedFeeSats >= 0
             ? decimalStringFromSats(BigInt(composedFeeSats), summaryDescriptor)
@@ -4283,7 +4356,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         const nativeTick = nativeTickerFor(descriptor) || '';
         const reviewRecipients = sendLegs.map((leg) => ({
             to: leg.to,
-            tick: leg.tick.toUpperCase(),
+            tick: isNativeTick(leg.tick, descriptor) ? nativeTick : leg.tick.toUpperCase(),
             amount: leg.amount,
         }));
         const reviewFeeAmount = feeEstimate?.coinAmount
@@ -4624,10 +4697,11 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
     // Closed-section summaries of the standard frame; the Fees section writes its own.
     const tickUpper = tick.trim().toUpperCase();
     const nativeTick = nativeTickerFor(descriptor) || '';
+    const displayTick = isNativeSend ? nativeTick : tickUpper;
     const multiTotals = extraLegs.length > 0 && sendTotals.length > 0 && !nativeMultiSendBlock;
     const amountSummary = multiTotals
         ? sendTotals.map((item) => `${formatWithThousands(item.amount)} ${item.tick}`).join(' + ')
-        : (amount ? `${formatWithThousands(amount) || amount} ${tickUpper}`.trim() : tickUpper);
+        : (amount ? `${formatWithThousands(amount) || amount} ${displayTick}`.trim() : displayTick);
     const toSummary = sendMode !== 'single' && extraLegs.length > 0
         ? t('screen.send.toRecipients', { count: extraLegs.length + 1 }, 'to {count} recipients')
         : toAddress.trim()
@@ -4800,7 +4874,12 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                     formErrorKey="form:fee"
                     // Send always states fee bumping, seeded from Settings,
                     // and shows the change its chosen coins leave.
-                    advanced={{ rbfDefault: rbfByDefault, coinsNote: coinControlChange }}
+                    advanced={{
+                        rbfDefault: rbfByDefault,
+                        coinsNote: coinControlChange,
+                        payloadBytes: encodingPayloadBytes,
+                        formatFeeFiat: formatConfirmFeeFiat,
+                    }}
                 />
             )}
         >
@@ -4926,7 +5005,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 label={t('send.asset')}
                 placeholder={t('send.selectAsset')}
                 help={t('send.token.hint')}
-                value={chainId && tick.trim() ? { chainId, tick: tick.trim().toUpperCase() } : null}
+                value={chainId && tick.trim() ? { chainId, tick: displayTick } : null}
                 onOpenPicker={() => setTokenPickerRecipientId(PRIMARY_TOKEN_PICKER)}
                 disabled={!chainId}
             />
@@ -4935,7 +5014,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 id="send-amount"
                 amount={amount}
                 fiatAmount={fiatAmount}
-                tick={tick}
+                tick={displayTick}
                 fiatRate={amountFiatRate}
                 fiatCurrency={fiatCurrency}
                 amountInputMode={amountInputMode}
@@ -5131,8 +5210,7 @@ export function AssetIconPicker({ chainId, tick, label, onOpen, error, help }) {
 export function SelectedTokenHero({ chainId, tick, descriptor, prefill, onChangeAsset, allowRemoteImages }) {
     const tickTrim = (tick || '').trim();
     if (!chainId || !tickTrim) return null;
-    const nativeTicker = nativeTickerFor(descriptor);
-    const isNative = !!nativeTicker && tickTrim.toUpperCase() === nativeTicker;
+    const isNative = isNativeTick(tickTrim, descriptor);
     const chainIconUrl = branding.chainIconSmallUrl(chainId);
     const chainIconLarge = branding.chainIconLargeUrl(chainId);
     const prefillMatches = prefill

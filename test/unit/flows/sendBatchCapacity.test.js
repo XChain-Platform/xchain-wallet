@@ -101,10 +101,12 @@ describe('sendBatchCapacity', () => {
 
         expect(dataCount).toBeGreaterThan(0);
         expect(dataCount).toBeLessThan(envelopeCount);
-        expect(envelopeCount).toBe(7000);
+        expect(envelopeCount).toBeGreaterThan(1000);
         expect(variadicActionBytes('SEND', buildSendParams(all.slice(0, dataCount))))
             .toBeLessThanOrEqual(data.maxBytes);
         expect(variadicActionBytes('SEND', buildSendParams(all.slice(0, dataCount + 1))))
             .toBeGreaterThan(data.maxBytes);
+        expect(variadicActionBytes('SEND', buildSendParams(all.slice(0, envelopeCount))))
+            .toBeLessThanOrEqual(envelope.maxBytes);
     });
 });

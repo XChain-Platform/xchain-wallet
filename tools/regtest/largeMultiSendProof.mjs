@@ -225,6 +225,9 @@ function fakeActionPsbt(request) {
     ]).toString('hex');
 }
 
+// The miner fee every fake transaction pays, under the runner's ceiling at 1 sat/vB.
+const FAKE_FEE_SATS = 200;
+
 function fakePsbt(request) {
     if (request.data) return fakeActionPsbt(request);
     return Buffer.from(JSON.stringify(request)).toString('base64url');
@@ -272,6 +275,18 @@ function fakeRuntime({ network, storedJob = null }) {
     for (const batch of storedJob?.batches ?? []) {
         if (['broadcast', 'confirmed'].includes(batch.state)) apply(batch.actionString);
     }
+    // The fake explorer indexes each carrier as one valid SEND action, so the
+    // runner reads every leg back as valid.
+    const indexed = [];
+    const actionIndexByTxid = new Map();
+    const index = (txid, actionString) => {
+        if (!txid || !actionString || actionIndexByTxid.has(txid)) return;
+        indexed.push(actionString);
+        actionIndexByTxid.set(txid, indexed.length - 1);
+    };
+    for (const batch of storedJob?.batches ?? []) {
+        for (const txid of [batch.txid, ...(batch.txids ?? [])]) index(txid, batch.actionString);
+    }
     const broadcasts = [];
     let signCalls = 0;
     const sdk = {
@@ -295,22 +310,30 @@ function fakeRuntime({ network, storedJob = null }) {
             async broadcastTx(txHex) {
                 broadcasts.push(txHex);
                 const request = requestFor(txHex);
-                if (request.data) apply(request.data);
+                if (request.data) {
+                    apply(request.data);
+                    index(sha256(txHex).toString('hex'), request.data);
+                }
             },
         },
         wallet: {
             decomposePsbt(psbt) {
                 const request = requestFor(psbt);
                 const funding = request.utxos?.[0];
+                const outputs = request.customOutputs
+                    ? request.customOutputs.map((output, vout) => ({ ...output, vout }))
+                    : [
+                        { address: null, value: 0, scriptPubKeyHex: '6a00', vout: 0 },
+                        { address: request.change, value: 1, vout: 1 },
+                    ];
+                const value = outputs.reduce((sum, output) => sum + Number(output.value), FAKE_FEE_SATS);
                 return {
                     // A batch spends exactly its funding output and pays a data output plus change.
-                    inputs: [funding ? { prevTxHash: funding.txid, prevTxIndex: funding.vout } : {}],
-                    outputs: request.customOutputs
-                        ? request.customOutputs.map((output, vout) => ({ ...output, vout }))
-                        : [
-                            { address: null, value: 0, scriptPubKeyHex: '6a00', vout: 0 },
-                            { address: request.change, value: 1, vout: 1 },
-                        ],
+                    inputs: [{
+                        value,
+                        ...(funding ? { prevTxHash: funding.txid, prevTxIndex: funding.vout } : {}),
+                    }],
+                    outputs,
                 };
             },
         },
@@ -318,6 +341,24 @@ function fakeRuntime({ network, storedJob = null }) {
             assertCarrierBinding({ psbt, actionString }) {
                 if (requestFor(psbt).data !== actionString) throw new Error('fake carrier mismatch');
             },
+        },
+        async getTransaction(txid) {
+            const actionIndex = actionIndexByTxid.get(txid);
+            return {
+                tx_hash: txid,
+                block_index: 1,
+                actions: actionIndex === undefined ? [] : [{ action_index: actionIndex, status: 'valid' }],
+            };
+        },
+        async getAction(actionIndex) {
+            const actionString = indexed[actionIndex];
+            return {
+                action_index: actionIndex,
+                action: 'SEND',
+                sends: actionRows(actionString ?? '').map((row) => ({
+                    destination: row.address, tick: row.tick, amount: row.amount, status: 'valid',
+                })),
+            };
         },
         async getBalancesBatch(addresses) {
             return Object.fromEntries(addresses.map((address) => [address, {
@@ -330,6 +371,7 @@ function fakeRuntime({ network, storedJob = null }) {
         source: { address: source, publicKey: `02${'11'.repeat(32)}`, addressId: 'proof-source' },
         sdk,
         signer: {
+            kind: 'software',
             async signPsbt({ psbtHex }) {
                 signCalls += 1;
                 return { txHex: psbtHex, txid: sha256(psbtHex).toString('hex') };
@@ -619,6 +661,7 @@ export async function liveRuntime({ network, storedJob = null }, dependencies = 
         secret,
         sdk,
         signer: {
+            kind: 'software',
             async signPsbt({ psbtHex }) { return sdk.wallet.signPsbt(psbtHex, key.wif); },
         },
         capacity,
@@ -660,7 +703,7 @@ export async function liveRuntime({ network, storedJob = null }, dependencies = 
                 });
             } else {
                 const quote = estimateJobFee(plan, 2);
-                const required = BigInt(quote.fundingTotal + quote.fee);
+                const required = BigInt(quote.coinNeeded);
                 const available = (await sdk.getUTXOs(address)).reduce((sum, utxo) => (
                     sum + BigInt(utxo.value ?? utxo.satoshis ?? 0)
                 ), 0n);

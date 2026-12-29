@@ -119,7 +119,7 @@ async function readCountsForSize(size) {
         await expect(intents.route('openOnPhone', { route: '/activity' })).resolves.toBe(true);
     });
     await measure('watchState', async () => {
-        await expect(intents.route('watchState', { appVersion: '1.0.0' })).resolves.toBe(true);
+        await expect(intents.route('watchState', { appVersion: '900.0.0' })).resolves.toBe(true);
     });
 
     const entries = Array.from({ length: size }, (_, index) => ({

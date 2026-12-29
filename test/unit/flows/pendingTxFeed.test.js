@@ -80,6 +80,27 @@ describe('livePendingTxs', () => {
         expect(JSON.stringify(out)).not.toContain('cafebabe');
     });
 
+    it('projects replacement-plan and wallet-owned CPFP eligibility without transaction material', async () => {
+        const planless = record({ psbtHex: '', rbf: null });
+        const out = await livePendingTxs({
+            vault: vaultOf([planless]), chainRegistry: registry, chainId: CHAIN_ID,
+            cpfpEligible: new Set(['aabbcc']),
+        });
+        expect(out[0]).toMatchObject({ hasStoredPlan: false, hasWalletChange: true });
+        expect(out[0]).not.toHaveProperty('psbtHex');
+        expect(out[0]).not.toHaveProperty('txHex');
+    });
+
+    it('routes a legacy P2SH pair without paired PSBTs through CPFP only', async () => {
+        const legacy = record({ carrier: 'P2SH', revealTxid: 'DD0011', rbf: true });
+        const out = await livePendingTxs({
+            vault: vaultOf([legacy]), chainRegistry: registry, chainId: CHAIN_ID,
+            cpfpEligible: new Set(['aabbcc']),
+        });
+
+        expect(out[0]).toMatchObject({ hasStoredPlan: false, hasWalletChange: true });
+    });
+
     it('excludes records that have not been sent yet or are already confirmed', async () => {
         const excluded = ['composing', 'awaiting-signature', 'signed', 'queued', 'indexed'];
         for (const status of excluded) {

@@ -65,14 +65,18 @@ import {
 
 export { openFromAddress, FROM_ADDRESS_LABEL };
 import { kdfStepTimeout } from '../timeout-budget.js';
-import { rateLimitDelayMs, venueStartDecision } from './venueHealth.js';
-import { fundingAmountForCoin } from './fundingAmount.js';
+import {
+    EXPLORER_BUSY_ANSWER, batchBudgetReading, batchBudgetWaitMs, busyAnswerWaitMs, rateLimitDelayMs,
+    venueStartDecision,
+} from './venueHealth.js';
+import { fundingAmountForCoin, fundingAmountForNativeFeeQuote } from './fundingAmount.js';
 import { pickOption } from './pickOption.js';
 import { fieldByLabel, searchTokenPicker } from './fields.js';
 import { selectNamedToken } from './crossChain.js';
 import { compareDecimal, subtractDecimal } from '../../../packages/core/src/shared/utils/mintHeadroom.js';
 import { defaultRegistry } from '../../../packages/core/src/registry/index.js';
 import { nativeDecimalsFor } from '../../../packages/core/src/registry/coinTicker.js';
+import { EXPLORER_RATE_LIMIT_DEFAULTS } from '../../../packages/core/src/sdk/explorerRateLimit.js';
 import {
     MIN_SEED_MARGIN_SECONDS,
     XCHAIN_PAIR,
@@ -104,6 +108,7 @@ import {
  * only the per-chain services are keyed here; the explorer is addressed by coin
  * code in the path instead.
  */
+const STACK_PREFIX = process.env.XC_REGTEST_STACK_PREFIX || 'xchain-node';
 const VENUES = {
     RBTC: {
         encoderPort: 3023, minerPort: 3025,
@@ -122,7 +127,7 @@ const VENUES = {
         // the coin's full name where the wallet's chain id does too, but there is
         // no rule saying it always will - a rename should break on a missing key,
         // not on a string that silently builds the wrong container name.
-        indexerContainer: 'xchain-node-bitcoin-regtest-xchain-indexer',
+        indexerContainer: `${STACK_PREFIX}-bitcoin-regtest-xchain-indexer`,
         // Bech32 HRP plus the legacy P2PKH/P2SH version bytes each chain's
         // regtest params use. Asserted on wherever a spec reads an address out
         // of the wallet, so a form that hands back a MAINNET address (or another
@@ -138,14 +143,14 @@ const VENUES = {
     RLTC: {
         encoderPort: 3223, minerPort: 3225,
         chainId: 'litecoin-regtest', chainLabel: 'Litecoin', ticker: 'LTC',
-        indexerContainer: 'xchain-node-litecoin-regtest-xchain-indexer',
+        indexerContainer: `${STACK_PREFIX}-litecoin-regtest-xchain-indexer`,
         addressRe: /^(rltc1|[mn2])/,
         destination: 'rltc1qmr46t4ca5wh35k6mczdzrkepqw2d8ne92hnush',
     },
     RDOGE: {
         encoderPort: 3123, minerPort: 3125,
         chainId: 'dogecoin-regtest', chainLabel: 'Dogecoin', ticker: 'DOGE',
-        indexerContainer: 'xchain-node-dogecoin-regtest-xchain-indexer',
+        indexerContainer: `${STACK_PREFIX}-dogecoin-regtest-xchain-indexer`,
         addressRe: /^[mn2]/,
         // Dogecoin has no segwit, so this one is the P2PKH encoding of that
         // same program under the regtest version byte (0x6f), not a bech32
@@ -497,6 +502,27 @@ async function waitForIndexedTip({ budgetMs = INDEX_WAIT_TIMEOUT_MS } = {}) {
     return false;
 }
 
+// Match the explorer routes that draw on its per-IP batch bucket.
+const BATCH_READ_PATH = /\/api\/(?:balances|coinpay_obligations)$/;
+
+// Track the batch bucket from the page's own batch responses, so a step waits out
+// the window instead of the wallet pacing its balance reads past the action timeout.
+export function watchBatchBudget(page) {
+    let reading = null;
+    page.on('response', (response) => {
+        if (response.request().method() !== 'POST') return;
+        if (!BATCH_READ_PATH.test(new URL(response.url()).pathname)) return;
+        const next = batchBudgetReading(response.headers(), Date.now());
+        if (next) reading = next;
+    });
+    return {
+        async ready(need) {
+            const waitMs = batchBudgetWaitMs(reading, need, Date.now(), EXPLORER_RATE_LIMIT_DEFAULTS.lowWater);
+            if (waitMs > 0) await page.waitForTimeout(waitMs);
+        },
+    };
+}
+
 /** How long the wallet reuses an identical explorer read (explorerRateLimit.js reuseMs). */
 const WALLET_STATUS_REUSE_MS = 2_000;
 
@@ -603,8 +629,11 @@ async function priceHealth(venue) {
  *
  * Returns a summary rather than throwing when the venue is fine, so a caller
  * can log what it is pricing against.
+ *
+ * `minMarginSeconds` is the life the price must have left. A caller that is
+ * about to need more of it than the default asks for more.
  */
-export async function seedPrices({ attempts = 4 } = {}) {
+export async function seedPrices({ attempts = 4, minMarginSeconds = MIN_SEED_MARGIN_SECONDS } = {}) {
     const venue = VENUE_PRICE[REGTEST_COIN];
     if (!venue) {
         throw new Error(`seedPrices: no fixture price for ${REGTEST_COIN}`);
@@ -622,7 +651,7 @@ export async function seedPrices({ attempts = 4 } = {}) {
     let refreshing = false;
     if (before.usable) {
         const { margin, disagreement } = await priceHealth(venue);
-        const thin = margin !== null && margin < MIN_SEED_MARGIN_SECONDS;
+        const thin = margin !== null && margin < minMarginSeconds;
         if (!thin && !disagreement) {
             return { seeded: false, reason: 'venue already priced', marginSeconds: margin, ...before };
         }
@@ -762,6 +791,13 @@ export async function fundAddress(address, amountBtc = 1) {
         await new Promise((r) => setTimeout(r, 1_000));
     }
     throw new Error(`Funding ${address} with ${fundingAmount} BTC never appeared in the utxo-tracker view`);
+}
+
+/** Fund an address from the venue's quote for the exact native-fee action. */
+export async function fundAddressForNativeFee(address, { action, params }) {
+    const quote = await warmFeeQuote({ action, params, source: address });
+    await fundAddress(address, fundingAmountForNativeFeeQuote(quote));
+    return quote;
 }
 
 async function countUtxos(address) {
@@ -1620,6 +1656,9 @@ export async function selectVenueSendAsset(page, tick = REGTEST_TICKER) {
         + 'one address per chain from creation, so this usually means the venue chain is not the one '
         + 'the wallet was created against')
         .toBeVisible({ timeout: 30_000 });
+    // On a narrow screen the open filter panel floats over the results, so close it.
+    const filter = page.getByRole('button', { name: 'Filter coins and tokens', exact: true });
+    if (await filter.getAttribute('aria-expanded') === 'true') await filter.click();
     await row.getByRole('button', { name: /^Select / }).first().click();
 
     // Assert the selection took. The picker closes on click either way, so an
@@ -2186,6 +2225,47 @@ export async function expectConfirmModal(page, what = 'this action', timeoutMs =
     return modal;
 }
 
+/** How often one step is asked again while the wallet answers that the explorer is busy. */
+export const BUSY_ANSWER_TRIES = 4;
+
+/** The wait named by the busy answer on screen, or null when there is none. */
+export async function readBusyAnswerMs(page) {
+    const busy = page.getByRole('alert').filter({ hasText: EXPLORER_BUSY_ANSWER }).first();
+    if (!(await busy.isVisible().catch(() => false))) return null;
+    return busyAnswerWaitMs(await busy.textContent({ timeout: 1_000 }).catch(() => ''));
+}
+
+/** Sits out a busy answer's own wait and notes it in the run's log. */
+export async function waitOutBusyAnswer(page, waitMs, what) {
+    // eslint-disable-next-line no-console
+    console.log(`[explorer busy] waiting ${Math.round(waitMs / 1000)}s, then asking again for ${what}`);
+    await page.waitForTimeout(waitMs);
+}
+
+/**
+ * Submits a form until its confirm screen opens, sitting out the wait the
+ * wallet names while the explorer refuses reads over its request limit.
+ *
+ * That answer comes before anything is built or signed, so submitting again is
+ * safe. Any other refusal, or a last busy answer, fails with the screen's words.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {() => Promise<unknown>} submit  presses the form's own submit button
+ */
+export async function submitUntilConfirm(page, submit, what = 'this action', timeoutMs = 60_000) {
+    const modal = page.getByTestId('confirm-modal');
+    const busy = page.getByRole('alert').filter({ hasText: EXPLORER_BUSY_ANSWER });
+    for (let tries = 1; ; tries += 1) {
+        await submit();
+        // A form drops its last answer when it is submitted; never read that one as the new one.
+        if (tries > 1) await expect(busy).toHaveCount(0, { timeout: 5_000 }).catch(() => {});
+        await modal.or(busy).first().waitFor({ state: 'visible', timeout: timeoutMs }).catch(() => {});
+        const waitMs = await modal.isVisible() ? null : await readBusyAnswerMs(page);
+        if (waitMs === null || tries >= BUSY_ANSWER_TRIES) return expectConfirmModal(page, what, 1_000);
+        await waitOutBusyAnswer(page, waitMs, what);
+    }
+}
+
 /**
  * The confirm screen's intent sentence reads `words` and names `recipient`.
  *
@@ -2234,7 +2314,7 @@ async function readConfirmBlockers(page) {
  * reason the screen gave, `error` with the message a signing failure left, or
  * `ignored` when nothing changed at all.
  */
-async function readApproveOutcome(page, approve, windowMs = 1_500) {
+async function readApproveOutcome(page, approve, windowMs = 1_500, nextScreen = null) {
     const blocked = page.getByTestId('confirm-blocked');
     const failed = page.getByTestId('confirm-error').or(page.getByTestId('confirm-notice'));
     const deadline = Date.now() + windowMs;
@@ -2245,6 +2325,9 @@ async function readApproveOutcome(page, approve, windowMs = 1_500) {
     // tap as ignored.
     const quick = { timeout: 250 };
     for (;;) {
+        // The next confirm screen carries the same Approve id, so only its own
+        // content can say that this tap was taken and must not be repeated.
+        if (nextScreen && await nextScreen.isVisible().catch(() => false)) return { kind: 'accepted' };
         if (await approve.count() === 0 || !(await approve.isVisible().catch(() => false))) {
             return { kind: 'accepted' };
         }
@@ -2253,11 +2336,13 @@ async function readApproveOutcome(page, approve, windowMs = 1_500) {
         // Undefined: the button left between the two reads; the next pass sees it gone.
         if (busy === undefined && Date.now() < deadline) continue;
         if (await blocked.isVisible().catch(() => false)) {
-            return {
-                kind: 'blocked',
-                reason: await blocked.getAttribute('data-reason', quick).catch(() => null),
-                text: (await blocked.innerText(quick).catch(() => '')).trim(),
-            };
+            // Read reason and text in one pass; a notice that unmounted first was transient, so poll on.
+            const said = await blocked.evaluate((el) => ({
+                reason: el.getAttribute('data-reason'),
+                text: el.innerText,
+            }), undefined, quick).catch(() => null);
+            if (said) return { kind: 'blocked', reason: said.reason, text: String(said.text || '').trim() };
+            continue;
         }
         if (await failed.first().isVisible().catch(() => false)) {
             return { kind: 'error', text: (await failed.first().innerText(quick).catch(() => '')).trim() };
@@ -2285,8 +2370,15 @@ async function readApproveOutcome(page, approve, windowMs = 1_500) {
  * A cold dry run on this shared venue has been measured at several seconds,
  * so the budget is generous but finite: a bare click on an Approve that can
  * never go ahead would otherwise wait out the 30 min test timeout.
+ *
+ * A review whose Approve opens a SECOND confirm screen passes `nextScreen`, a
+ * locator only that second screen matches. On a fast venue the compose between
+ * them ends inside one poll, and without it the second screen's idle Approve
+ * reads as the first one ignoring the tap, so the retry signs it unseen.
+ *
+ * @param {{ nextScreen?: import('@playwright/test').Locator }} [options]
  */
-export async function approveConfirm(page, what = 'this action', timeoutMs = 120_000) {
+export async function approveConfirm(page, what = 'this action', timeoutMs = 120_000, { nextScreen = null } = {}) {
     const approve = page.getByTestId('confirm-approve');
     const checking = page.getByTestId('confirm-checking');
     const deadline = Date.now() + timeoutMs;
@@ -2305,8 +2397,9 @@ export async function approveConfirm(page, what = 'this action', timeoutMs = 120
         if (!(await approve.isVisible().catch(() => false))) {
             await fail('the Approve button is not on screen');
         }
+        if (last && nextScreen && await nextScreen.isVisible().catch(() => false)) return;
         await approve.click();
-        last = await readApproveOutcome(page, approve);
+        last = await readApproveOutcome(page, approve, undefined, nextScreen);
         if (last.kind === 'accepted') return;
         if (last.kind === 'error') await fail(`signing stopped with "${last.text}"`);
         if (last.kind === 'blocked' && last.reason !== 'checking') {

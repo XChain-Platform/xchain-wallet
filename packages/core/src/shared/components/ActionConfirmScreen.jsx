@@ -255,6 +255,11 @@ export function ActionConfirmScreen({
     // survives verbatim, and a decode carrying no outcome row (every action
     // that is not a bet or a resolve) comes back untouched.
     const decoded = withOutcomeLabels(composed?.decoded, outcomeLabels);
+    // The host built an action it could not read back. Nothing here can say what
+    // Approve would sign, so approval is refused and the form's own figures,
+    // which would read as if they came from the transaction, stay off the page.
+    const unreadable = Boolean(composed) && 'decoded' in composed && !composed.decoded;
+    const formSummary = unreadable ? null : summary;
     const amountDetail = decoded?.details?.find((detail) => detail?.label === 'Amount');
     const tokenDetail = decoded?.details?.find((detail) => detail?.label === 'Token');
 
@@ -273,13 +278,13 @@ export function ActionConfirmScreen({
     // An amount and its ticker travel as a pair: a form that states either one
     // states the hero's figure, so a decoded amount is never shown beside the
     // form's ticker (a dividend's per-unit rate read as its total).
-    const formStatesFigure = Boolean(summary) && ('amount' in summary || 'ticker' in summary);
+    const formStatesFigure = Boolean(formSummary) && ('amount' in formSummary || 'ticker' in formSummary);
     const resolvedSummary = {
         // A form summary overrides the decoded hero key by key, so a form that
         // only adds a notice keeps the decoded amount and verb.
         ...summaryFromDecoded({ decoded, actionName: composedActionName(composed) }),
         ...(formStatesFigure ? { amount: '', ticker: '' } : {}),
-        ...(summary || {}),
+        ...(formSummary || {}),
         chainId: summary?.chainId || composed?.chainId || chainId,
     };
     if (!resolvedSummary.address && sourceAddress) resolvedSummary.address = sourceAddress;
@@ -301,14 +306,14 @@ export function ActionConfirmScreen({
             : null;
     // Native coin the action itself sends, so Total cost covers the payment
     // as well as its fees (a coin send), never a token amount.
-    const summaryPaysCoin = summary?.direction === 'out'
-        && summary?.amount
-        && String(summary.ticker || '').toUpperCase() === String(ticker).toUpperCase();
+    const summaryPaysCoin = formSummary?.direction === 'out'
+        && formSummary?.amount
+        && String(formSummary.ticker || '').toUpperCase() === String(ticker).toUpperCase();
     const paymentAmount = composed?.bareNativePayment
         && amountDetail?.value
         && String(tokenDetail?.value || '').toUpperCase() === String(ticker).toUpperCase()
         ? String(amountDetail.value)
-        : (summaryPaysCoin ? String(summary.amount) : null);
+        : (summaryPaysCoin ? String(formSummary.amount) : null);
 
     return (
         <ConfirmActionModal
@@ -333,13 +338,14 @@ export function ActionConfirmScreen({
             // account of what the encoder built than the encoder's own output.
             // While a fallback existed, a host that failed to describe would
             // silently seat form state on the screen that says what you are
-            // signing. Now an undescribable action shows no intent line, which
-            // is a visible absence rather than a plausible substitute.
+            // signing. An undescribable action shows no intent line and cannot
+            // be approved.
             decoded={decoded}
+            refusal={unreadable ? t('confirmStandard.unreadable') : undefined}
             // §5.2.3: the host computes deltas from the PARSED COMPOSED action
             // (one canonical source with the intent above). A caller-supplied
             // simulation still wins, for surfaces that have a better one.
-            simulation={simulation || composed?.simulation || null}
+            simulation={unreadable ? null : (simulation || composed?.simulation || null)}
             error={confirmAction.error}
             sourceAddress={sourceAddress}
             sourceName={sourceName}

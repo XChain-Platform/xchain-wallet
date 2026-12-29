@@ -129,6 +129,7 @@ describe('notification delivery recovery', () => {
                         action_index: '9',
                         status: 'valid',
                         give_amount: '10',
+                        give_escrow: '1000',
                         give_tick: 'TOKEN',
                     }],
                 })),

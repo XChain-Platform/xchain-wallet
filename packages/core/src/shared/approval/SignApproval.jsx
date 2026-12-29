@@ -8,7 +8,9 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+    useCallback, useEffect, useMemo, useRef, useState,
+} from 'react';
 import {
     Screen,
     Button,
@@ -28,6 +30,7 @@ import {
 } from '@xchain-wallet/core';
 import '@xchain-wallet/core/i18n/locales/en/extension.js';
 import '@xchain-wallet/core/i18n/locales/en/components.js';
+import '@xchain-wallet/core/i18n/locales/en/execute.js';
 import '@xchain-wallet/core/i18n/locales/en/send.js';
 import '@xchain-wallet/core/i18n/locales/en/signerSelect.js';
 import '@xchain-wallet/core/i18n/locales/en/addressPreferences.js';
@@ -47,10 +50,13 @@ import {
 import { TickerIcon } from '@xchain-wallet/core/shared/components/TickerIcon.jsx';
 import { OriginIdentity } from '@xchain-wallet/core/shared/components/OriginIdentity.jsx';
 import '@xchain-wallet/core/i18n/locales/en/confirmStandard.js';
+import '@xchain-wallet/core/i18n/locales/en/coSigner.js';
 import { psbtRefusalReason } from '@xchain-wallet/core/shared/components/PsbtConfirmScreen.jsx';
 import { describeUnreadableReason, isUnreadableActionReason } from '@xchain-wallet/core/shared/components/psbtDecodeReasons.js';
 import { describePolicyReason } from '@xchain-wallet/core/shared/components/coSignPolicyReasons.js';
+import { coSignPauseText } from '@xchain-wallet/core/shared/utils/coSignPause.js';
 import { userFacingMessage } from '@xchain-wallet/core/shared/utils/userFacingMessage.js';
+import { submitFailureMessage } from '@xchain-wallet/core/shared/utils/submitFailureMessage.js';
 import {
     isAnotherDeviceLogin,
     linkAnswerOrigin,
@@ -58,6 +64,7 @@ import {
 } from '../../site_request/linkIdentity.js';
 import { canApproveWithReport, toggleAcknowledged } from '@xchain-wallet/core/shared/hooks/useConfirmAction.js';
 import { useFeeFiat } from '@xchain-wallet/core/shared/hooks/useFeeFiat.js';
+import { usePriceAlertPrices } from '@xchain-wallet/core/shared/hooks/usePriceAlertPrices.js';
 import { resolveDisplayTickers } from '@xchain-wallet/core/shared/utils/resolveDisplayTickers.js';
 import { neutralizeControlText, revealHiddenText } from '@xchain-wallet/core/shared/utils/textHardening.js';
 import { formatWithThousands, groupDecodedAmounts } from '@xchain-wallet/core/shared/utils/amountFormat.js';
@@ -69,7 +76,14 @@ import {
 } from '@xchain-wallet/core/shared/utils/confirmStandardModel.js';
 import { resolveFeeUnit, settingsCustomToDisplayRate } from '@xchain-wallet/core/flows/feeEstimate.js';
 import { exactNetworkFeeSats } from '@xchain-wallet/core/flows/psbtNetworkFee.js';
+import { isBareNativePayment } from '@xchain-wallet/core/flows/nativePayment.js';
+import {
+    contractActionKind, feeQuoteIsBusy, feeQuoteIsDefiniteRefusal, retryFeeQuoteAfterBusy, SDK_QUOTE_CALLS,
+} from '@xchain-wallet/core/flows/feeQuoteRetry.js';
+import { NativeFeeForfeitError } from '../../sdk/nativeFeePreflight.js';
+import { isXChainDataOutput } from '@xchain-wallet/core/flows/psbtCarrierOutput.js';
 import { actionWarningIds, withoutCoveredWarnings } from '@xchain-wallet/core/flows/actionWarnings.js';
+import { isNativeFeeMandatory } from '../../registry/nativeFee.js';
 import { WATCH_ONLY_SIGNING_MESSAGE } from '@xchain-wallet/core/shared/addressSelection.js';
 import { ApprovalHeader } from './ApprovalHeader.jsx';
 import { formatNativeBaseUnits, tickerForDescriptor } from '../../registry/coinTicker.js';
@@ -87,6 +101,8 @@ import {
     describeAction as describeActionOnHost,
     getTokenInfo,
 } from './index.js';
+import { getDispenserDestinationMessaging } from './adapter.js';
+import { useDispenserDestinationReview } from '../hooks/useDispenserDestination.js';
 import { signingPathLines } from './signingPathLines.js';
 import { explainedOutputAddresses } from './psbtOutputExplain.js';
 import shared from './approval.module.css';
@@ -148,6 +164,10 @@ const KIND_TITLE = {
  * @param {() => void} props.onReject
  */
 export function SignApproval({ id, kind, payload, onReject }) {
+    const approvalDispenserMessaging = useMemo(
+        () => getDispenserDestinationMessaging(),
+        [],
+    );
     const linkRequest = payload?.linkRequest;
     const linkMode = linkRequest !== null
         && typeof linkRequest === 'object'
@@ -172,30 +192,31 @@ export function SignApproval({ id, kind, payload, onReject }) {
     const [error, setError] = useState(/** @type {string | null} */ (null));
     const [busy, setBusy] = useState(false);
     // A tap on Approve that could not go ahead (G130): its reason, shown at
-    // the top of the window while that reason still holds.
-    const [blockedTap, setBlockedTap] = useState(/** @type {string | null} */ (null));
+    // the top of the window while approval remains blocked.
+    const [blockedTap, setBlockedTap] = useState(
+        /** @type {{ key: string, text: string } | null} */ (null),
+    );
     const [expired, setExpired] = useState(false);
     useBackHandler(onReject, busy);
     const [signInChoice, setSignInChoice] = useState(0);
     const [walletMode, setWalletMode] = useState(/** @type {string | null} */ (null));
     const [watchOnlyBlocked, setWatchOnlyBlocked] = useState(false);
+    const [approvalOwnAddresses, setApprovalOwnAddresses] = useState(
+        /** @type {Set<string> | null} */ (null),
+    );
     const [signInAllowedAddresses, setSignInAllowedAddresses] = useState(
         /** @type {Set<string> | null} */ (null),
     );
     const [settings, setSettings] = useState(/** @type {any | null} */ (null));
     const panicNotice = usePanicFreeze(PANIC_SURFACE_REJECT_ONLY, t('extension.approval.reject'));
     const inputRef = useRef(/** @type {HTMLInputElement | null} */ (null));
+    const dispenserApprovalReadRef = useRef(false);
+    const previewAddressReadRef = useRef(
+        /** @type {{ address: string | null, promise: Promise<string | null> | null }} */
+        ({ address: null, promise: null }),
+    );
     const requestedFee = approvalFeeRequest(payload, descriptor);
     const nativeTicker = tickerForDescriptor(descriptor);
-    const { formatNativeFee } = useFeeFiat({
-        chainId,
-        chainCoin: requestedFee?.coinAmount ? descriptor?.coin : null,
-        nativeTicker,
-        settings,
-    });
-    const approvalFeeText = requestedFee
-        ? formatApprovalFee(requestedFee, nativeTicker, formatNativeFee)
-        : null;
 
     const walletSigningTargets = useMemo(() => {
         if (!chainId) return [];
@@ -241,15 +262,19 @@ export function SignApproval({ id, kind, payload, onReject }) {
         setSigningWith('');
         setWalletMode(null);
         setWatchOnlyBlocked(false);
+        setApprovalOwnAddresses(null);
         setSignInAllowedAddresses(null);
         setWalletsSettled(false);
         // The wallet this request resolves to; its own mode (§20) decides
         // whether this prompt may sign. Until it is known the approval stays
         // blocked; with no wallet resolved it reads as full mode.
         let picked = null;
-        const pick = (wallet) => {
+        const pick = (wallet, addresses = []) => {
             picked = wallet;
             setWalletId(wallet.id);
+            setApprovalOwnAddresses(new Set(
+                addresses.map((entry) => String(entry?.address || '').trim()).filter(Boolean),
+            ));
             setSigningWith(String(wallet.name || wallet.label
                 || t('settings.thisWallet.wallet', {}, 'Wallet')));
         };
@@ -266,7 +291,18 @@ export function SignApproval({ id, kind, payload, onReject }) {
                 }
 
                 if (walletSigningTargets.length === 0 && kind !== 'signIn') {
-                    pick(wallets[0]);
+                    if (kind === 'signAction' && chainId) {
+                        try {
+                            const byChain = await getAddressesByChain(wallets[0].id);
+                            if (cancelled) return;
+                            pick(wallets[0], byChain?.[chainId] || []);
+                        } catch {
+                            if (cancelled) return;
+                            pick(wallets[0]);
+                        }
+                    } else {
+                        pick(wallets[0]);
+                    }
                     return;
                 }
 
@@ -327,7 +363,7 @@ export function SignApproval({ id, kind, payload, onReject }) {
                     }
                     return;
                 }
-                pick(match.wallet);
+                pick(match.wallet, match.addresses);
                 if (kind === 'signIn') {
                     setSignInAllowedAddresses(new Set(
                         match.addresses
@@ -397,21 +433,30 @@ export function SignApproval({ id, kind, payload, onReject }) {
         if (kind !== 'signAction' || !chainId || !walletId) return undefined;
         let cancelled = false;
         const dappFrom = payload?.payload?.from?.address || payload?.from?.address || null;
+        const sourceRead = { address: dappFrom, promise: null };
+        previewAddressReadRef.current = sourceRead;
         async function loadPreview() {
             setPreviewBalances({ loading: true, error: null, sdkShape: null, fromAddress: null });
             let address = dappFrom;
             try {
                 if (!address) {
-                    const byChain = await getAddressesByChain(walletId);
-                    address = byChain?.[chainId]?.[0]?.address || null;
+                    sourceRead.promise = Promise.resolve(getAddressesByChain(walletId))
+                        .then((byChain) => byChain?.[chainId]?.[0]?.address || null);
+                    address = await sourceRead.promise;
                 }
+                sourceRead.address = address;
                 if (!address) {
                     throw new Error(t('screen.SignApproval.noSigningAddress', {}, 'no signing address'));
                 }
+                if (cancelled) return;
+                setPreviewBalances({
+                    loading: true, error: null, sdkShape: null, fromAddress: address,
+                });
                 const sdkShape = await getAddressBalances(chainId, address);
                 if (cancelled) return;
                 setPreviewBalances({ loading: false, error: null, sdkShape, fromAddress: address });
             } catch (err) {
+                sourceRead.address = address;
                 if (cancelled) return;
                 setPreviewBalances({
                     loading: false,
@@ -589,14 +634,168 @@ export function SignApproval({ id, kind, payload, onReject }) {
         if (kind !== 'signPsbt' || !Array.isArray(psbtIntent.decomposed?.inputs)) return null;
         return psbtIntent.decomposed.inputs[0]?.address || null;
     }, [kind, psbtIntent]);
-    const preflightActionString = kind === 'signAction'
+    const candidatePreflightActionString = kind === 'signAction'
         ? (payload?.payload?.actionString || payload?.actionString || null)
         : kind === 'signPsbt'
             ? psbtIntent.action?.actionString || null
             : null;
+    const requestedSourceAddress = payload?.payload?.from?.address || payload?.from?.address || null;
     const preflightSourceAddress = kind === 'signPsbt'
         ? psbtSourceAddress
-        : previewBalances.fromAddress;
+        : (requestedSourceAddress || previewBalances.fromAddress);
+    let bareWebsitePayment = false;
+    let websitePaymentError = null;
+    if (kind === 'signAction') {
+        try {
+            bareWebsitePayment = isBareNativePayment({
+                action: payload?.action,
+                params: payload?.payload || {},
+            }, descriptor);
+        } catch (err) {
+            websitePaymentError = err;
+        }
+    }
+    const websitePayment = useMemo(() => {
+        const params = payload?.payload || {};
+        const action = String(payload?.action || '').trim().toUpperCase();
+        const sentTick = String(params.TICK || '').trim().toUpperCase();
+        const dest = String(params.DESTINATION || '').trim();
+        const amount = String(params.AMOUNT || '').trim();
+        if (kind !== 'signAction' || action !== 'SEND' || !chainId
+            || !sentTick || !dest || !amount) return null;
+        return {
+            dest,
+            sentTick,
+            amount,
+            isNativePayment: Boolean(nativeTicker) && sentTick === nativeTicker,
+        };
+    }, [kind, payload, chainId, nativeTicker]);
+    const [websiteDispenserChanged, setWebsiteDispenserChanged] = useState(null);
+    const { formatNativeFee } = useFeeFiat({
+        chainId,
+        chainCoin: requestedFee?.coinAmount ? descriptor?.coin : null,
+        nativeTicker,
+        settings,
+    });
+    const websiteDispenserPayments = websitePayment ? [websitePayment] : [];
+    const {
+        dispensersByPayment: websiteDispensersByPayment,
+        needsRecheck: websiteDispenserNeedsRecheck,
+        noticeFor: websiteDispenserNoticeFor,
+        recheck: recheckWebsiteDispenser,
+    } = useDispenserDestinationReview({
+        messaging: approvalDispenserMessaging,
+        chainId,
+        payments: websiteDispenserPayments,
+        enabled: Boolean(websitePayment && walletId && approvalOwnAddresses
+            && approvalDispenserMessaging),
+        debounceMs: 0,
+    });
+    const websiteDispenserFiatAlerts = useMemo(() => {
+        const codes = new Set();
+        for (const group of websiteDispensersByPayment) {
+            for (const dispenser of group || []) {
+                const code = String(dispenser?.row?.fiat_code || '').trim().toUpperCase();
+                if (code) codes.add(code);
+            }
+        }
+        return [...codes].sort().map((fiatCurrency) => ({ chainId, fiatCurrency }));
+    }, [chainId, websiteDispensersByPayment]);
+    const websiteDispenserPriceFor = usePriceAlertPrices({
+        alerts: websiteDispenserFiatAlerts,
+        allowCoingeckoFallback: settings?.privacy?.priceDataEnabled !== false,
+    });
+    const websiteDispenserFiatRateFor = useCallback((fiatCurrency) => (
+        websiteDispenserPriceFor({ chainId, fiatCurrency })
+    ), [chainId, websiteDispenserPriceFor]);
+    const websiteDispenserOwnAddresses = useMemo(() => {
+        const own = new Set(approvalOwnAddresses || []);
+        if (preflightSourceAddress) own.add(preflightSourceAddress);
+        return own;
+    }, [approvalOwnAddresses, preflightSourceAddress]);
+    const websiteDispenserNotice = websiteDispenserNoticeFor({
+        payments: websiteDispenserPayments,
+        payer: preflightSourceAddress,
+        fiatRateFor: websiteDispenserFiatRateFor,
+        ownAddresses: websiteDispenserOwnAddresses,
+    });
+    // A bare coin payment has no protocol action to dry-run. Feeding its
+    // compatibility SEND string to the token pre-flight reports TICK (unknown)
+    // even though the signed transaction is an ordinary coin payment.
+    const preflightActionString = bareWebsitePayment || websitePaymentError
+        ? null
+        : candidatePreflightActionString;
+    const nativeProtocolFeeMandatory = isNativeFeeMandatory(chainId);
+    const websiteContractAction = contractActionOfString(preflightActionString);
+    const needsNativeProtocolFee = kind === 'signAction'
+        && (nativeProtocolFeeMandatory || websiteContractAction)
+        && Boolean(preflightActionString)
+        && !bareWebsitePayment;
+    const [nativeFeeQuoteState, setNativeFeeQuoteState] = useState(
+        /** @type {{ status: 'idle'|'loading'|'ready'|'error'|'refused', sats: bigint | null, message?: string }} */
+        ({ status: 'idle', sats: null }),
+    );
+    const [nativeFeeRetry, setNativeFeeRetry] = useState(0);
+    const signActionNativeFeeSats = nativeFeeQuoteState.sats;
+    useEffect(() => {
+        if (!needsNativeProtocolFee) {
+            setNativeFeeQuoteState({ status: 'idle', sats: null });
+            return undefined;
+        }
+        // Without a verdict or a price, only a fee that must be paid in coin holds Approve.
+        const noVerdict = { status: nativeProtocolFeeMandatory ? 'error' : 'ready', sats: null };
+        if (!preflightSourceAddress) {
+            setNativeFeeQuoteState(noVerdict);
+            return undefined;
+        }
+        let cancelled = false;
+        const quoteController = new AbortController();
+        setNativeFeeQuoteState({ status: 'loading', sats: null });
+        const requestQuote = () => requoteNativeFee({
+            chainId, actionString: preflightActionString, source: preflightSourceAddress,
+        });
+        const quotePromise = websiteContractAction
+            ? retryFeeQuoteAfterBusy(requestQuote, { signal: quoteController.signal, maxAttempts: SDK_QUOTE_CALLS })
+            : requestQuote();
+        quotePromise.then((quote) => {
+            if (cancelled) return;
+            const busy = nativeProtocolFeeMandatory && websiteContractAction && feeQuoteIsBusy(quote);
+            if (busy || feeQuoteIsDefiniteRefusal(quote, { payFeeInNativeCoin: nativeProtocolFeeMandatory })) {
+                const reason = quote.supported === false || quote.denied === true
+                    ? 'unsupported'
+                    : 'invalid';
+                const refusal = new NativeFeeForfeitError({ reason, quote });
+                setNativeFeeQuoteState({
+                    status: 'refused',
+                    sats: null,
+                    message: submitFailureMessage(refusal, {
+                        coinTicker: nativeTicker,
+                        mandatory: nativeProtocolFeeMandatory,
+                        chainId,
+                        action: websiteContractAction,
+                    }),
+                });
+                return;
+            }
+            if (!nativeProtocolFeeMandatory || quote?.valid === false) {
+                setNativeFeeQuoteState(noVerdict);
+                return;
+            }
+            const quoted = exactBaseUnits(quote?.requiredFeeSatsExact ?? quote?.requiredFeeSats);
+            const dust = exactBaseUnits(quote?.dustThresholdSats);
+            if (quoted === null) {
+                setNativeFeeQuoteState(noVerdict);
+                return;
+            }
+            setNativeFeeQuoteState({
+                status: 'ready',
+                sats: dust !== null && quoted > 0n && dust > quoted ? dust : quoted,
+            });
+        }).catch(() => {
+            if (!cancelled) setNativeFeeQuoteState(noVerdict);
+        });
+        return () => { cancelled = true; quoteController.abort(); };
+    }, [chainId, nativeProtocolFeeMandatory, needsNativeProtocolFee, preflightActionString, preflightSourceAddress, nativeFeeRetry, websiteContractAction]);
 
     // Run pre-flight for either a dApp action request or the readable action
     // decoded from a dApp PSBT. The latter now matches the in-wallet PSBT path.
@@ -926,6 +1125,9 @@ export function SignApproval({ id, kind, payload, onReject }) {
             !coSignPreview.preview ||
             !coSignPreview.preview.decodeOk ||
             !coSignPreview.preview.policyOk);
+    // A rolling limit still filling its first window: a wait with an end, so it
+    // reads as a note with the time left, never as a warning.
+    const coSignPause = kind === 'coSign' ? coSignPauseText(coSignPreview.preview) : null;
 
     // §5.5 refusal, layered on top of the presentation gates: a PSBT that
     // spends our inputs but carries action bytes the decoder cannot explain
@@ -976,12 +1178,36 @@ export function SignApproval({ id, kind, payload, onReject }) {
         if (linkMode && !answerOrigin) return { key: 'linkTargets', text: t('extension.approval.invalidLinkTargets') };
         if (psbtRefusal) return { key: 'refusal', text: String(psbtRefusal) };
         if (psbtFailureText) return { key: 'refusal', text: psbtFailureText };
+        if (websitePaymentError) return {
+            key: 'refusal',
+            text: userFacingMessage(
+                String(websitePaymentError?.message || ''),
+                t('confirmStandard.blocked.fails'),
+            ),
+        };
+        if (needsNativeProtocolFee && nativeFeeQuoteState.status !== 'ready') {
+            return {
+                key: 'protocolFee',
+                text: nativeFeeQuoteState.status === 'loading'
+                    ? t(
+                        'extension.sign.protocolFeeChecking',
+                        {},
+                        'The wallet is still checking the protocol fee. Try again when the check finishes.',
+                    )
+                    : nativeFeeQuoteState.message || t(
+                        'extension.sign.protocolFeeUnavailable',
+                        {},
+                        "The protocol fee couldn't be checked. Try again.",
+                    ),
+            };
+        }
         if (preflightBlocked) {
             if (preflightState.actionString !== preflightActionString || preflightState.loading) return { key: 'checking', text: t('confirmStandard.blocked.checking') };
             const errors = (preflightState.report?.findings || []).filter((f) => f?.severity === 'error');
             return confirmationStatus?.overrides?.length > 0 && confirmationStatus.overrides.length === errors.length ? { key: 'signAnyway', text: t('confirmStandard.blocked.signAnyway') } : { key: 'fails', text: t('confirmStandard.blocked.fails') };
         }
         if (psbtApprovalBlocked || coSignApprovalBlocked) {
+            if (coSignPause) return { key: 'paused', text: coSignPause };
             return (psbtDecodePending || coSignPreview.loading)
                 ? { key: 'checking', text: t('confirmStandard.blocked.checking') }
                 : { key: 'refusal', text: t('confirmStandard.blocked.fails') };
@@ -994,13 +1220,13 @@ export function SignApproval({ id, kind, payload, onReject }) {
 
     async function handleApprove() {
         if (expired) return;
-        if (busy) return;
+        if (busy || dispenserApprovalReadRef.current) return;
         // A wallet whose mode is still loading answers nothing yet; a mode
         // that cannot sign shows Reject alone.
         if (modeApprovalBlocked) return;
         const blocked = approveBlockReason();
         if (blocked) {
-            setBlockedTap(blocked.key);
+            setBlockedTap(blocked);
             if (blocked.key === 'credentials') {
                 setError(t('confirmStandard.blocked.passwordField'));
                 inputRef.current?.focus?.({ preventScroll: true });
@@ -1009,6 +1235,54 @@ export function SignApproval({ id, kind, payload, onReject }) {
             if (scroller) scroller.scrollTop = 0;
             return;
         }
+        if (websitePayment && websiteDispenserNeedsRecheck) {
+            dispenserApprovalReadRef.current = true;
+            setBusy(true);
+            const dispenserDeadline = Date.now() + 3000;
+            let approvalPayer = preflightSourceAddress;
+            if (!requestedSourceAddress && !approvalPayer
+                && previewAddressReadRef.current.promise) {
+                const remaining = Math.max(1, dispenserDeadline - Date.now());
+                approvalPayer = await new Promise((resolve) => {
+                    let settled = false;
+                    const finish = (value) => {
+                        if (settled) return;
+                        settled = true;
+                        clearTimeout(timer);
+                        resolve(value || null);
+                    };
+                    const timer = setTimeout(() => finish(null), remaining);
+                    Promise.resolve(previewAddressReadRef.current.promise).then(finish, () => finish(null));
+                });
+            }
+            approvalPayer = approvalPayer
+                || previewAddressReadRef.current.address
+                || approvalOwnAddresses?.values().next().value
+                || null;
+            const ownAddressesAtApproval = new Set(websiteDispenserOwnAddresses);
+            if (approvalPayer) ownAddressesAtApproval.add(approvalPayer);
+            const changed = await recheckWebsiteDispenser({
+                amounts: [websitePayment.amount],
+                payer: approvalPayer,
+                shownPayer: preflightSourceAddress,
+                fiatRateFor: websiteDispenserFiatRateFor,
+                ownAddresses: ownAddressesAtApproval,
+                timeoutMs: Math.max(1, dispenserDeadline - Date.now()),
+            });
+            dispenserApprovalReadRef.current = false;
+            if (changed) {
+                setWebsiteDispenserChanged(t(
+                    'send.dispenser.reviewChanged',
+                    {},
+                    'Dispenser information changed. Review the updated notice, then approve again.',
+                ));
+                setBusy(false);
+                const scroller = document.querySelector('main');
+                if (scroller) scroller.scrollTop = 0;
+                return;
+            }
+        }
+        setWebsiteDispenserChanged(null);
         setBusy(true);
         setError(null);
         try {
@@ -1018,6 +1292,9 @@ export function SignApproval({ id, kind, payload, onReject }) {
                 password,
                 ...(signInPick ? { address: signInPick.address, chainId: signInPick.chainId } : {}),
                 ...(savePermanent ? { savePermanent: true } : {}),
+                ...(needsNativeProtocolFee && signActionNativeFeeSats !== null
+                    ? { approvedNativeFeeSats: signActionNativeFeeSats.toString() }
+                    : {}),
             });
             setPassword('');
             window.close();
@@ -1095,13 +1372,26 @@ export function SignApproval({ id, kind, payload, onReject }) {
     const exactPsbtFeeText = psbtFeeText
         ? `${psbtFeeText}${psbtFeeFiat ? ` (${psbtFeeFiat})` : ''}`
         : null;
+    const approvalFeeText = formatApprovalFee(requestedFee, nativeTicker, formatNativeFee);
+    const protocolFeeText = signActionNativeFeeSats === null ? null : formatApprovalFee({
+        coinAmount: formatNativeBaseUnits(signActionNativeFeeSats, descriptor),
+        rateText: null,
+    }, nativeTicker, formatNativeFee);
     const shownFeeText = kind === 'signPsbt' ? exactPsbtFeeText : approvalFeeText;
-    const feeFactRows = shownFeeText ? [{
+    const feeFactRows = [
+        ...(shownFeeText ? [{
         key: 'fee-network',
         label: t('send.networkFee'),
         value: shownFeeText,
         testId: 'confirm-fee-network',
-    }] : [];
+        }] : []),
+        ...(kind === 'signAction' && protocolFeeText ? [{
+            key: 'fee-protocol',
+            label: t('execute.protocolFee', {}, 'Protocol fee'),
+            value: protocolFeeText,
+            testId: 'confirm-fee-protocol',
+        }] : []),
+    ];
     const psbtPaymentFacts = kind === 'signPsbt' && psbtIntent.action
         ? (psbtIntent.decomposed?.outputs || [])
             .map((output, index) => ({ output, index }))
@@ -1110,12 +1400,14 @@ export function SignApproval({ id, kind, payload, onReject }) {
                 ? !psbtIntent.ownAddresses.has(output.address)
                 : String(output?.value ?? '') !== '0'))
             .map(({ output, index }) => {
-                const destination = output?.address || `unidentified script ${index + 1}`;
+                const xchainData = isXChainDataOutput(output, psbtIntent.action);
+                const destination = output?.address
+                    || (xchainData ? 'XChain data output' : `unidentified script ${index + 1}`);
                 return {
                     key: `psbt-payment-${index}`,
                     label: output?.address === psbtIntent.feeDestination
                         ? `Service fee to ${destination}`
-                        : `Pays to ${destination}`,
+                        : (xchainData ? destination : `Pays to ${destination}`),
                     value: output?.value === undefined || output?.value === null
                         ? 'Unknown amount'
                         : amountLabel(output.value, descriptor),
@@ -1226,6 +1518,7 @@ export function SignApproval({ id, kind, payload, onReject }) {
         ...(watcherMode ? [watcherCopy] : []),
         ...(kind === 'signAction' && previewBalances.error
             ? [t('screen.SignApproval.balancePreviewUnavailable', {}, 'Balance preview unavailable.')] : []),
+        ...(websiteDispenserNotice?.warnings || []),
     ];
     const preflightChecking = Boolean(preflightActionString)
         && (preflightState.loading || preflightState.actionString !== preflightActionString);
@@ -1259,8 +1552,12 @@ export function SignApproval({ id, kind, payload, onReject }) {
     });
     const currentBlock = blockedTap ? approveBlockReason() : null;
     const anotherDeviceLogin = linkMode && Boolean(origin) && isAnotherDeviceLogin(linkRequest);
-    const shownApprovalBlock = currentBlock && currentBlock.key === blockedTap ? currentBlock : null;
-    const shownBlock = shownApprovalBlock || anotherDeviceLogin;
+    const shownApprovalBlock = currentBlock && blockedTap
+        ? (currentBlock.key === 'checking' && blockedTap.key !== 'checking' ? blockedTap : currentBlock)
+        : null;
+    const nativeFeeQuoteFailed = needsNativeProtocolFee
+        && (nativeFeeQuoteState.status === 'error' || nativeFeeQuoteState.status === 'refused');
+    const shownBlock = shownApprovalBlock || anotherDeviceLogin || coSignPause || nativeFeeQuoteFailed;
     const signInAsLabel = linkMode
         ? t('extension.sign.signInAs')
         : t('extension.sign.providerSignInAs');
@@ -1349,17 +1646,70 @@ export function SignApproval({ id, kind, payload, onReject }) {
                 <ConfirmStandard
                     label={title}
                     facts={confirmationFacts}
-                    top={panicFrozen || shownBlock ? (
+                    top={panicFrozen || shownBlock || websiteDispenserNotice || websiteDispenserChanged ? (
                         <>
                             {panicFrozen ? (
                                 <PanicSignStatus notice={panicNotice} testId="approval-panic-freeze" role="alert" />
+                            ) : null}
+                            {websiteDispenserNotice ? (
+                                <Notice
+                                    tone={websiteDispenserNotice.kind === 'empty' ? 'warning' : 'info'}
+                                    role="note"
+                                    testId="approval-dispenser-notice"
+                                    flush
+                                >
+                                    {websiteDispenserNotice.summary}
+                                </Notice>
+                            ) : null}
+                            {websiteDispenserChanged ? (
+                                <Notice
+                                    tone="warning"
+                                    role="alert"
+                                    testId="approval-dispenser-changed"
+                                    flush
+                                >
+                                    {websiteDispenserChanged}
+                                </Notice>
                             ) : null}
                             {anotherDeviceLogin ? (
                                 <Notice tone="warning" role="note" testId="another-device-login" flush>
                                     {t('extension.sign.anotherDevice', { origin })}
                                 </Notice>
                             ) : null}
-                            {shownApprovalBlock ? (
+                            {/* One note for the wait; a tap on Approve announces it again. */}
+                            {coSignPause ? (
+                                <Notice
+                                    key={shownApprovalBlock ? 'tapped' : 'shown'}
+                                    tone="info"
+                                    role={shownApprovalBlock ? 'alert' : 'status'}
+                                    title={t('coSigner.pause.title')}
+                                    testId="cosign-paused"
+                                    flush
+                                >
+                                    {coSignPause}
+                                </Notice>
+                            ) : null}
+                            {nativeFeeQuoteFailed ? (
+                                <Notice
+                                    tone="danger"
+                                    role="alert"
+                                    testId="protocol-fee-unavailable"
+                                    flush
+                                    action={{
+                                        label: t('extension.sign.retry', {}, 'Check Again'),
+                                        onAction: () => setNativeFeeRetry((value) => value + 1),
+                                    }}
+                                >
+                                    {nativeFeeQuoteState.message || t(
+                                        'extension.sign.protocolFeeUnavailable',
+                                        {},
+                                        "The protocol fee couldn't be checked. Try again.",
+                                    )}
+                                </Notice>
+                            ) : null}
+                            {shownApprovalBlock
+                            && shownApprovalBlock.key !== 'paused'
+                            && !(shownApprovalBlock.key === 'protocolFee' && nativeFeeQuoteFailed) ? (
                                 <Notice tone="danger" role="alert" testId="confirm-blocked" data-reason={shownApprovalBlock.key} flush>
                                     {shownApprovalBlock.text}
                                 </Notice>
@@ -1469,6 +1819,8 @@ function coSignWarningLines(coSignPreview) {
         ? [t('extension.sign.clockWarning')]
         : [];
     if (!preview.decodeOk) return [coSignUndecodedSentence(preview.decodeReason), ...clock];
+    // The wait has its own note at the top of the window.
+    if (coSignPauseText(preview)) return clock;
     if (!preview.policyOk) {
         return [`${coSignPolicySentence(preview.policyReason)} ${t('extension.sign.policyRefusal')}`, ...clock];
     }
@@ -1507,7 +1859,13 @@ function advisoryPreflightReport(report) {
                 delete data.status;
                 delete data.error;
             }
-            return { ...finding, overridable: true, ...(data ? { data } : {}) };
+            // A missing source makes state-dependent errors advisory, but it
+            // cannot make a time-invariant protocol refusal possible.
+            return {
+                ...finding,
+                overridable: data?.permanent === true ? false : true,
+                ...(data ? { data } : {}),
+            };
         }),
     };
 }
@@ -1553,10 +1911,11 @@ function approvalFeeRequest(payload, descriptor) {
         }
     }
 
-    return { coinAmount, rateText };
+    return { coinAmount, rateText, baseUnits: exactBaseUnits(fee?.value) };
 }
 
 function formatApprovalFee(requestedFee, nativeTicker, formatNativeFee) {
+    if (!requestedFee) return null;
     if (requestedFee.coinAmount !== null && nativeTicker) {
         // The fee row reads like the in-wallet confirm's: "0.000015 BTC ($1.50)".
         const fiat = String(formatNativeFee(requestedFee.coinAmount) || '').replace(/^~/, '');
@@ -1565,6 +1924,16 @@ function formatApprovalFee(requestedFee, nativeTicker, formatNativeFee) {
     return t('extension.sign.feeSetBySite', {
         rate: requestedFee.rateText ? ` (${requestedFee.rateText})` : '',
     });
+}
+
+function exactBaseUnits(value) {
+    const raw = String(value ?? '').trim();
+    return /^\d+$/.test(raw) ? BigInt(raw) : null;
+}
+
+function contractActionOfString(actionString) {
+    const [action, , ...command] = String(actionString || '').split('|');
+    return contractActionKind({ action, params: { COMMAND: command.join('|') } });
 }
 
 function coSignUnreadableText() {

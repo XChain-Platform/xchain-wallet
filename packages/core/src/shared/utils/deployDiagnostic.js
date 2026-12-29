@@ -56,9 +56,37 @@ function plural(n, word) {
     return `${n} ${word}${Number(n) === 1 ? '' : 's'}`;
 }
 
+/**
+ * Name the refused form in the author's words. The SDK reports it as the parser's
+ * node type and the slot that held it, and gives no line.
+ *
+ * @param {unknown} form
+ * @returns {string}
+ */
+function refusedSyntaxCopy(form) {
+    const detail = typeof form === 'string' ? form : '';
+    if (detail.startsWith('DebuggerStatement')) {
+        return t('screen.deployDiagnostic.refusedDebugger', { name: 'debugger' }, "The network doesn't accept `{name}` in a contract. Remove it from the code.");
+    }
+    // A contract is a script, so the only meta property that parses is new.target.
+    if (detail.startsWith('MetaProperty')) {
+        // Joined, so the translation key scan does not read it as a key.
+        const name = ['new', 'target'].join('.');
+        return t('screen.deployDiagnostic.refusedNewTarget', { name }, "The network doesn't accept `{name}` in a contract. Remove it, or pass that value in as an argument.");
+    }
+    if (detail === 'MemberExpression in elements' || detail === 'MemberExpression in value') {
+        return t('screen.deployDiagnostic.refusedUnpacking', { example: '[a.x, a.y] = [1, 2]' }, "The network doesn't accept unpacking values straight into an object or a list, as in `{example}`. Set each value on its own line.");
+    }
+    if (!detail) {
+        return t('screen.deployDiagnostic.refusedSyntaxUnknown', {}, "This contract uses a kind of JavaScript the network doesn't accept. Rewrite that part in simpler code.");
+    }
+    return t('screen.deployDiagnostic.refusedSyntax', { detail }, "This contract uses a kind of JavaScript the network doesn't accept: {detail}. Rewrite that part in simpler code.");
+}
+
 // One entry per SDK string that names an internal the author cannot act on.
 // `test` is anchored on the emitting expression, so a rephrasing upstream stops
-// matching (and falls through to raw) rather than mistranslating.
+// matching (and falls through to raw) rather than mistranslating. `refusal` marks
+// copy that is true only of an error, never of the same finding as a warning.
 const RULES = [
     {
         // xchain-sdk/src/chunkHelper.js: 'Contract source needs N chunks,
@@ -120,11 +148,33 @@ const RULES = [
         test: /bulk allocation\s*\(([^)]+)\)\s*at line\s*(\d+);\s*gas-metered at runtime/i,
         copy: (m) => t('screen.deployDiagnostic.largeAllocation', { allocation: m[1], line: m[2] }, 'The bulk allocation `{allocation}` at line {line} is charged for by its size while the contract runs. Keep that size bounded, or a large input can use up all the gas and fail the transaction.'),
     },
+    {
+        // xchain-sdk/src/contract/metering/allocation_syntax.js refusal, whole: the
+        // warning form of it goes on to name the chains that refuse.
+        rule: 'allocation-syntax',
+        refusal: true,
+        test: /^unsupported syntax under the allocation meter$/i,
+        copy: (m, input) => refusedSyntaxCopy(/** @type {any} */ (input)?.form),
+    },
+    {
+        // xchain-sdk/src/contract/metering/size_limit.js.
+        rule: 'metered-size',
+        refusal: true,
+        test: /^contract too large to run once metered$/i,
+        copy: () => t('screen.deployDiagnostic.meteredSize', {}, 'This contract is too large for the network to run once gas counting is added to its code. Remove unused code or split it into smaller contracts.'),
+    },
+    {
+        // xchain-sdk/src/contract/source_price_preflight.js. The network adds this
+        // cost to the deploy's own limit, so it is a price to know, not a refusal.
+        rule: 'source-price',
+        test: /^the source alone costs (\d+) gas, above GAS_LIMIT (\d+);/i,
+        copy: (m) => t('screen.deployDiagnostic.sourcePrice', { gas: m[1], limit: m[2] }, 'Loading this contract uses {gas} gas every time it runs, more than the gas limit of {limit} set here. Remove unused code to lower it.'),
+    },
 ];
 
 // xchain-sdk/src/contracts.js suggestGasLimit(): a fixed-shape count dump, not
 // authored copy. Parsed rather than pattern-matched so every count survives.
-const RATIONALE = /^(\d+) bytes, (\d+) functions, (\d+) loops \((\d+) indexed for, charged 2x\/iteration\), (\d+) emit calls, (\d+) state ops$/;
+const RATIONALE = /^(\d+) bytes, (\d+) functions, (\d+) loops \((\d+) indexed for, charged 2x\/iteration\), (\d+) emit calls, (\d+) state ops(?:, (\d+) gas for the source)?$/;
 
 /**
  * Translate one deploy diagnostic without discarding unknown diagnostics.
@@ -138,9 +188,11 @@ export function humanizeDeployDiagnostic(input) {
         : (typeof input === 'string' ? input : '');
     const text = String(raw).trim();
     if (!text) return { message: '', matched: false, rule: null };
+    const isWarning = /** @type {any} */ (input)?.severity === 'warning';
     for (const r of RULES) {
+        if (r.refusal && isWarning) continue;
         const m = text.match(r.test);
-        if (m) return { message: r.copy(m), matched: true, rule: r.rule };
+        if (m) return { message: r.copy(m, input), matched: true, rule: r.rule };
     }
     return { message: text, matched: false, rule: null };
 }
@@ -157,12 +209,13 @@ export function humanizeGasRationale(input) {
     if (!text) return null;
     const m = text.match(RATIONALE);
     if (!m) return null;
-    const [, bytes, functions, loops, forLoops, emits, stateOps] = m;
+    const [, bytes, functions, loops, forLoops, emits, stateOps, source] = m;
     const parts = [
         plural(functions, 'function'),
         plural(loops, 'loop'),
         plural(emits, 'event emit'),
         plural(stateOps, 'state write'),
+        ...(source ? [`${source} gas for the source`] : []),
     ];
     // Counted `for` loops are metered twice per pass (body plus the update
     // expression), which is why the estimate jumps when one is present.

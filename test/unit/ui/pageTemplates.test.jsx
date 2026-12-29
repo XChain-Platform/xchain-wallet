@@ -884,7 +884,7 @@ describe('MintForm: every stage renders inside a page template', () => {
 
     it('lays out the done result inside a template', async () => {
         const messaging = mountMint();
-        await screen.findByText(/4,000 CAPTEST available to mint/);
+        await screen.findByText(/^4,000 available to mint/);
         fireEvent.change(await screen.findByLabelText(/^Amount\b/), { target: { value: '4000' } });
         fireEvent.click(screen.getByRole('button', { name: /^Mint$/ }));
         const approve = await screen.findByRole('button', { name: /^Approve$/ });

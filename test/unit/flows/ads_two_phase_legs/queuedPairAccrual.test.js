@@ -24,7 +24,6 @@ const { submitAction } = await import('../../../../packages/core/src/flows/submi
 const { BroadcastFailedError } = await import('../../../../packages/core/src/sdk/submitWithSigner.js');
 const { bookQueuedCommitLeg } = await import('../../../../packages/core/src/flows/adsDelivery.js');
 const { drainQueuedBroadcast, discardQueuedBroadcast } = await import('../../../../packages/core/src/flows/queuedBroadcast.js');
-const { MAINNET_LAUNCH_EPOCH } = await import('../../../../packages/core/src/flows/mainnetPrelaunch.js');
 const { createDefaultSettings, validateSettings } = await import('../../../../packages/core/src/schemas/settings.js');
 const { validatePendingTx } = await import('../../../../packages/core/src/schemas/pendingTx.js');
 
@@ -78,7 +77,7 @@ async function queuePair(w, encoding, chainId = 'bitcoin-mainnet') {
         onProgress('signing', { encoding });
         await onProgress('broadcasting', { txid: 'commit-txid', txHex: 'c0', revealTxid: 'reveal-txid', revealTxHex: 'r0' });
         throw new BroadcastFailedError({
-            cause: new Error('connection reset'), signedTxHex: 'c0', txid: 'commit-txid', chainId,
+            cause: new Error('mempool min fee not met'), signedTxHex: 'c0', txid: 'commit-txid', chainId,
             signedAt: 1, encoding, phase: 'phase1', revealTxHex: 'r0', revealTxid: 'reveal-txid',
         });
     });
@@ -100,15 +99,10 @@ async function queuePair(w, encoding, chainId = 'bitcoin-mainnet') {
 }
 
 async function drain(w, broadcastTx) {
-    const now = vi.spyOn(Date, 'now').mockReturnValue(MAINNET_LAUNCH_EPOCH * 1000 + 1);
-    try {
-        return await drainQueuedBroadcast({
-            vault: w.vault, chainRegistry, pendingTxId: w.row().id,
-            sdkRegistry: { get: () => ({ encoder: { broadcastTx } }) },
-        });
-    } finally {
-        now.mockRestore();
-    }
+    return drainQueuedBroadcast({
+        vault: w.vault, chainRegistry, pendingTxId: w.row().id,
+        sdkRegistry: { get: () => ({ encoder: { broadcastTx } }) },
+    });
 }
 
 const revealRefused = (message) => async (hex) => {
@@ -170,7 +164,8 @@ describe('a queued two-phase pair the core drain delivers', () => {
         await w.vault.pendingTxs.put({ ...row, status: 'broadcasting', error: null });
         const out = await drain(w, revealRefused(PERMANENT));
         expect(out.broadcast).toBe(false);
-        expect(w.row()).toMatchObject({ status: 'broadcast', commitLanded: true });
+        // The interrupted attempt never got its answer, so the refused reveal stays queued.
+        expect(w.row()).toMatchObject({ status: 'queued', commitLanded: true, broadcastUnanswered: true });
         expect(w.ads()).toMatchObject({ queued: '0.05', donated: '30', donationCount: 1 });
         expect(w.ads().reserved).toBeUndefined();
     });

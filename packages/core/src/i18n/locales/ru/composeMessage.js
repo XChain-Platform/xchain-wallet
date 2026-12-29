@@ -10,6 +10,9 @@ const messages = {
     'composeMessage.encryptionLabel': 'Шифрование',
     'composeMessage.fromHelp': 'Адрес, с которого отправляется это сообщение и оплачивается комиссия сети. Ответы будут приходить на него. В сети Dogecoin отправка быстрее и дешевле всего, а в сети Bitcoin медленнее всего, но она наиболее защищена.',
     'composeMessage.recipientHelp': 'Адрес получателя сообщения. Выберите адрес из контактов с помощью значка или вставьте любой адрес в этой сети.',
+    'composeMessage.recipientNetworkLabel': 'Сеть получателя',
+    'composeMessage.recipientNetworkHelp': 'Bitcoin и Litecoin используют этот формат адреса. Выберите сеть, в которой получатель использует этот адрес.',
+    'composeMessage.recipientNetworkPlaceholder': 'Выберите Bitcoin или Litecoin',
     'composeMessage.messageHelp': 'Текст для отправки. Он навсегда останется в блокчейне и будет зашифрован, если вы не выберете открытый текст.',
     'composeMessage.sendMessage': 'Отправить сообщение',
     'composeMessage.preparingReview': 'Подготовка к проверке…',
@@ -26,6 +29,7 @@ const messages = {
     'composeMessage.keyMissing': 'Пока нельзя зашифровать сообщение для этого адреса, потому что его ключ становится известен только после отправки транзакции XChain. Выберите ниже «Открытый текст» или запросите его ключ.',
     'composeMessage.requestSession': 'Запросить зашифрованный сеанс (опубликовать свой ключ)',
     'composeMessage.keyRequestSent': 'Запрос ключа отправлен. Когда получатель ответит или отправит любую транзакцию, вы сможете отправлять ему зашифрованные сообщения.',
+    'composeMessage.keyRequestRefused': 'Запрос ключа передан в сеть, но ожидается, что сеть его отклонит. Проверьте результат в истории.',
     'composeMessage.keyLookingUp': 'Поиск публичного ключа получателя…',
     'composeMessage.keyFound': '✓ Публичный ключ получателя найден.',
     'composeMessage.keyUnavailable': 'Ключ шифрования получателя больше недоступен. Обновите страницу и попробуйте снова.',
@@ -36,6 +40,7 @@ const messages = {
     'composeMessage.loadFailed': 'Не удалось загрузить адреса.',
     'composeMessage.noSigningAddress': 'В этой сети доставки нет адреса для подписи.',
     'composeMessage.enterRecipient': 'Введите адрес получателя.',
+    'composeMessage.chooseRecipientNetwork': 'Выберите сеть получателя.',
     'composeMessage.enterMessage': 'Напишите сообщение для отправки.',
     'composeMessage.invalidAddress': 'Введите действительный адрес',
     'composeMessage.incorrectPassword': 'Неверный пароль.',
@@ -48,7 +53,7 @@ const messages = {
     'composeMessage.whatKeyRequest': 'запрос ключа',
     'composeMessage.whatMessage': 'сообщение',
     'composeMessage.feeSummary': 'Комиссия сети: {amount}',
-    'composeMessage.networkHelp': 'Сеть, через которую отправляется сообщение. Адрес отправителя, адрес получателя и комиссия относятся к этой сети.',
+    'composeMessage.networkHelp': 'Сеть, которая записывает сообщение и оплачивает комиссию. Получатель может использовать другую поддерживаемую сеть.',
 };
 
 export default messages;

@@ -8,6 +8,7 @@ import { MessagingContext } from '../../../packages/core/src/shared/MessagingCon
 import { useBtcAddressesPresent } from '../../../packages/core/src/shared/hooks/useBtcAddressesPresent.js';
 import { useGovernanceAddressesPresent } from '../../../packages/core/src/shared/hooks/useGovernanceAddressesPresent.js';
 import { chainIdsWithAction } from '../../../packages/core/src/shared/hooks/useSupportedChains.js';
+import { useStakeAddressesPresent } from '../../../packages/core/src/shared/hooks/useStakeAddressesPresent.js';
 import { useVmAddressesPresent } from '../../../packages/core/src/shared/hooks/useVmAddressesPresent.js';
 
 function wrapperFor(messaging) {
@@ -67,6 +68,17 @@ describe('address-presence hooks', () => {
         });
 
         await waitFor(() => expect(result.current).toBe(true));
+    });
+
+    it.each(['litecoin-mainnet', 'dogecoin-mainnet'])('finds a staking address on %s without a Bitcoin address', async (chainId) => {
+        const messaging = {
+            getAddressesByChain: vi.fn(async () => ({ [chainId]: [{ address: 'stake-address' }] })),
+        };
+        const { result } = renderHook(
+            () => ({ stake: useStakeAddressesPresent('wallet-1'), btc: useBtcAddressesPresent('wallet-1') }),
+            { wrapper: wrapperFor(messaging) },
+        );
+        await waitFor(() => expect(result.current).toEqual({ stake: true, btc: false }));
     });
 
     it('finds an address on a contract-capable chain', async () => {

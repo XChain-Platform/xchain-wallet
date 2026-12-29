@@ -465,6 +465,10 @@ describe('PreflightPanel <-> xchain-sdk contract', () => {
             .toBe(preflightConstants.FINDING_CODES.DRYRUN_SUBCOMMAND_UNJUDGED);
         expect(TIER1_NOTICE_CODES.DRYRUN_ORACLE_FEES_OWED)
             .toBe(preflightConstants.FINDING_CODES.DRYRUN_ORACLE_FEES_OWED);
+        expect(TIER1_NOTICE_CODES.DRYRUN_NATIVE_FEE_OWED)
+            .toBe(preflightConstants.FINDING_CODES.DRYRUN_NATIVE_FEE_OWED);
+        expect(TIER1_NOTICE_CODES.DRYRUN_COIN_PAYMENTS_OWED)
+            .toBe(preflightConstants.FINDING_CODES.DRYRUN_COIN_PAYMENTS_OWED);
         // Every pinned code must still exist in the registry, so a deletion is
         // caught rather than read as undefined matching undefined.
         const registry = Object.values(preflightConstants.FINDING_CODES);

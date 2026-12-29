@@ -25,7 +25,6 @@ vi.mock('../../../../packages/core/src/sdk/submitWithSigner.js', async (importOr
 const { createBackgroundHost } = await import('../../../../packages/extension/src/background/createBackgroundHost.js');
 const { submitAction } = await import('../../../../packages/core/src/flows/submitAction.js');
 const { BroadcastFailedError } = await import('../../../../packages/core/src/sdk/submitWithSigner.js');
-const { MAINNET_LAUNCH_EPOCH } = await import('../../../../packages/core/src/flows/mainnetPrelaunch.js');
 const { createDefaultSettings } = await import('../../../../packages/core/src/schemas/settings.js');
 const { signedTxFor, trackerFor } = await import('../../../helpers/signedTx.js');
 
@@ -148,7 +147,7 @@ async function queuePair(w, q, encoding, { handedToQueue = true } = {}) {
             txid: 'txid-commit', txHex: COMMIT.txHex, revealTxid: 'txid-reveal', revealTxHex: REVEAL.txHex,
         });
         throw new BroadcastFailedError({
-            cause: new Error('connection reset'), signedTxHex: COMMIT.txHex, txid: 'txid-commit', chainId: MAIN,
+            cause: new Error('mempool min fee not met'), signedTxHex: COMMIT.txHex, txid: 'txid-commit', chainId: MAIN,
             signedAt: 1, encoding, phase: 'phase1', revealTxHex: REVEAL.txHex, revealTxid: 'txid-reveal',
         });
     });
@@ -183,7 +182,6 @@ const revealAnswer = (answer) => async (hex) => {
 
 beforeEach(() => {
     submitWithSignerMock.mockReset();
-    vi.spyOn(Date, 'now').mockReturnValue((MAINNET_LAUNCH_EPOCH + 86_400) * 1000);
 });
 afterEach(() => { vi.restoreAllMocks(); });
 

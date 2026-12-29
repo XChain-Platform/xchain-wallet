@@ -48,6 +48,7 @@ const messages = {
         'このネットワークでは、プロトコル手数料を支払えるのは{ticker}だけです。',
     'flows.protocolFee.unverifiedNotice':
         '金額は確定していますが、ネットワークはコントラクトのアクションを事前に確認しないため、受け入れられるかを前もって判断できません。拒否された場合も手数料は消費されます。',
+    'flows.protocolFee.unverifiedNoticeInParts': 'ネットワークはコントラクトのアクションを事前に確認しないため、受け入れられるかを前もって判断できません。拒否された場合も手数料は消費されます。',
     'flows.protocolFee.toggleLabel': 'プロトコル手数料を{ticker}で支払う',
     'flows.protocolFee.toggleHelp': 'このアクションのプロトコル手数料を、同じトランザクションで送る{ticker}残高とXCHAIN残高のどちらから支払うか選びます。',
     'flows.feesCard.calculating': '計算中',
@@ -65,7 +66,6 @@ const messages = {
     'flows.rbf.noEntry': '差し替える項目がありません。',
     'flows.rbf.noHash': 'この項目にはトランザクションハッシュがありません。',
     'flows.rbf.alreadyConfirmed': 'すでに承認されています。',
-    'flows.rbf.actionUnsupported': '{action}アクションでは手数料を引き上げられません。',
     'flows.rbf.notAllowed': 'このトランザクションでは手数料の差し替えが許可されていません。',
     'flows.rbf.nothingToUndo': '取り消せるものがありません。',
     'flows.rbf.cancelConfirmed': '取り消しはすでに承認されています。',
@@ -82,8 +82,6 @@ const messages = {
     'flows.pasteIntegrity.changed': '貼り付けてから再読み込みするまでに、クリップボードの内容が変わりました。',
 
     'flows.submit.nothingSigned': '何も署名されていません。',
-    'flows.submit.spendConflict':
-        'このトランザクションが使用するコインの1つは、別のトランザクションですでに使用されています。何も送信されていません。',
     'flows.coinpay.paymentInFlight':
         'この約定への支払いはすでに送信中です。何も送信されませんでした。もう一度支払うと、コインが二重に送信されます。以前の支払いは履歴で確認してください。',
 };

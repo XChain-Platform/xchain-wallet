@@ -50,8 +50,10 @@ import { encoderErrorMessage } from '../../sdk/encoderErrors.js';
 import { explorerErrorMessage } from '../../sdk/explorerErrors.js';
 import { knownSdkErrorMessage, unknownSdkErrorCode } from '../../sdk/sdkErrorMessages.js';
 import { validationErrorMessage } from '../../sdk/validationErrors.js';
-import { broadcastFailureKindFromError, isSpendConflictRejection } from '../../flows/broadcastPermanence.js';
+import { broadcastFailureKindFromError, isSpendConflictRejection, refusalNamesSentPayment } from '../../flows/broadcastPermanence.js';
 import { OFFER_LIFECYCLE_REFUSAL } from '../../flows/marketExpiry.js';
+import { groupRuleApplies } from '../../flows/deployOutcome.js';
+import { isNativeFeeMandatory } from '../../registry/nativeFee.js';
 import {
     BROADCAST_QUEUE_UNAVAILABLE_NAME,
     INPUTS_ALREADY_SPENT_NAME,
@@ -61,12 +63,15 @@ import {
 import { APPROVE_REFUSAL_NAME } from './approveRefusal.js';
 import { humanizeError } from './humanizeError.js';
 import { actionDisplayLabel } from './actionDisplayLabel.js';
+import { checkActivityFirst } from '../alertCopy.js';
 import { CHUNK_LANE_OPENER_RE } from './chunkLaneCopy.js';
 import { USER_COPY_CODES, isShowableRefusal, protocolRefusalReason, userFacingMessage } from './userFacingMessage.js';
 import { panicRefusalMessage } from '../safety/panicNotice.js';
 import { SIGNATURE_MISMATCH_MESSAGE } from '../../signers/verifyInputSignatures.js';
 import { t } from '../../i18n/index.js';
+import { contractQuoteFailureMessage } from './contractQuoteFailure.js';
 import '../../i18n/locales/en/flows.js';
+import '../../i18n/locales/en/shell.js';
 import '../../i18n/locales/en/screens/g16.js';
 import '../../i18n/locales/en/screens/pinned21.js';
 
@@ -78,6 +83,168 @@ function isSignerCancellation(err) {
     const e = /** @type {any} */ (err);
     if (/^(?:Signer|User)Cancel(?:led|ed)Error$/.test(String(e.name || ''))) return true;
     return SIGNER_CANCELLED_RE.test(String(e.message || ''));
+}
+
+function composedFeeRateMessage(err) {
+    if (!err || typeof err !== 'object' || /** @type {any} */ (err).name !== 'ComposedFeeRateError') return '';
+    const e = /** @type {any} */ (err);
+    const recovered = /\(chosen ([0-9]+(?:\.[0-9]+)?) sat\/vB; best ([0-9]+(?:\.[0-9]+)?) sat\/vB\)\.?$/
+        .exec(String(e.message || ''));
+    const chosenRate = Number(e.chosenRate ?? recovered?.[1]);
+    const bestRate = Number(e.bestRate ?? recovered?.[2]);
+    if (!Number.isFinite(chosenRate) || chosenRate <= 0 || !Number.isFinite(bestRate) || bestRate < 0) return '';
+    const rate = bestRate.toFixed(2);
+    return t(
+        'screen.submitFailureMessage.composedFeeRate',
+        { rate },
+        "The network service won't build this transaction above {rate} sat/vB (counted the way miners count it). Pick {rate} sat/vB or lower, or try again later.",
+    );
+}
+
+function signedFeeRateMessage(err) {
+    if (!err || typeof err !== 'object' || /** @type {any} */ (err).name !== 'SignedFeeRateError') return '';
+    return t(
+        'screen.submitFailureMessage.signedFeeRate',
+        {},
+        'The second transaction for this action would pay less than the fee rate you chose. Nothing was sent. Choose another fee rate or try again.',
+    );
+}
+
+const BLOCK_LIMIT_REFUSAL = 'invalid: BLOCK_LIMIT';
+
+// The SDK's wait for a sent transaction puts this before the indexer's verdict.
+const MINED_VERDICT_PREFIX = /^Action was indexed but marked invalid:\s*/;
+
+/** False only for a block known to be below the height from which a multipart publish uses up its parts. */
+function publishUsesUpParts(chainId, blockIndex) {
+    return groupRuleApplies({ chainId, blockIndex: Number(blockIndex) > 0 ? blockIndex : null }) !== false;
+}
+
+/**
+ * Copy for a contract call that was mined after the block's contract capacity
+ * was already used. Match the indexer's complete verdict instead of inferring
+ * this outcome from words that can occur in unrelated failures.
+ *
+ * @param {unknown} err
+ * @param {{ coinTicker?: string, contractFeePaidInNativeCoin?: boolean,
+ *   action?: string, refusedBeforeSigning?: boolean, multipartPublish?: boolean,
+ *   chainId?: string, blockIndex?: number|string|null }} opts  blockIndex: the publish's block, when known
+ * @returns {string}
+ */
+export function contractBlockLimitMessage(
+    err, {
+        coinTicker, contractFeePaidInNativeCoin, action, refusedBeforeSigning, multipartPublish,
+        chainId, blockIndex,
+    } = {},
+) {
+    if (refusedBeforeSigning === true) return '';
+    const refusal = protocolRefusalReason(err);
+    const raw = err && typeof err === 'object'
+        ? String(/** @type {any} */ (err).message || '').trim()
+        : (typeof err === 'string' ? err.trim() : '');
+    if ((refusal || raw.replace(MINED_VERDICT_PREFIX, '')) !== BLOCK_LIMIT_REFUSAL) return '';
+
+    const publishing = String(action || '').toUpperCase() === 'DEPLOY';
+    const knownTicker = /^(?:BTC|LTC|DOGE)$/.test(String(coinTicker || ''));
+    const knownNativeFee = contractFeePaidInNativeCoin === true && knownTicker;
+    const possibleCoin = knownTicker ? coinTicker : 'BTC/LTC/DOGE';
+    if (publishing) {
+        if (multipartPublish === true) {
+            if (publishUsesUpParts(chainId, blockIndex)) {
+                if (knownNativeFee) {
+                    return t(
+                        'screen.submitFailureMessage.contractPublishBlockLimitPartsUsedNativeFee',
+                        { coinTicker },
+                        "The block had no room left for this contract, so it did not run. The network fee, the contract fee you paid in {coinTicker}, and the parts' own fees are already spent. Its parts are used up. To publish again, change the code or use another address.",
+                    );
+                }
+                return t(
+                    'screen.submitFailureMessage.contractPublishBlockLimitPartsUsed',
+                    {},
+                    "The block had no room left for this contract, so it did not run. The network fee is already spent, and the parts' own fees stay spent. Its parts are used up. To publish again, change the code or use another address.",
+                );
+            }
+            if (knownNativeFee) {
+                return t(
+                    'screen.submitFailureMessage.contractPublishBlockLimitMultipartNativeFee',
+                    { coinTicker },
+                    "The block had no room left for this contract, so it did not run. The network fee, the contract fee you paid in {coinTicker}, and the parts' own fees are already spent. You can send it again.",
+                );
+            }
+            return t(
+                'screen.submitFailureMessage.contractPublishBlockLimitMultipart',
+                {},
+                "The block had no room left for this contract, so it did not run. The network fee is already spent, and the parts' own fees stay spent. You can send it again.",
+            );
+        }
+        if (contractFeePaidInNativeCoin === false) {
+            return t(
+                'screen.submitFailureMessage.contractPublishBlockLimitXchainFee',
+                {},
+                'The block had no room left for this contract, so it did not run. No XCHAIN was charged. The network fee is already spent. You can send it again.',
+            );
+        }
+        if (knownNativeFee) {
+            return t(
+                'screen.submitFailureMessage.contractPublishBlockLimitNativeFee',
+                { coinTicker },
+                'The block had no room left for this contract, so it did not run. The network fee, and the contract fee you paid in {coinTicker}, are already spent. You can send it again.',
+            );
+        }
+        return t(
+            'screen.submitFailureMessage.contractPublishBlockLimitUnknownFee',
+            { coinTicker: possibleCoin },
+            'The block had no room left for this contract, so it did not run. The network fee is already spent. If its contract fee was paid in {coinTicker}, that fee is already spent too. You can send it again.',
+        );
+    }
+    if (contractFeePaidInNativeCoin === false) {
+        return t(
+            'screen.submitFailureMessage.contractBlockLimitXchainFee',
+            {},
+            'The block had no room left for this contract call, so it did not run. No XCHAIN was charged. The network fee is already spent. You can send it again.',
+        );
+    }
+    if (knownNativeFee) {
+        return t(
+            'screen.submitFailureMessage.contractBlockLimitNativeFee',
+            { coinTicker },
+            'The block had no room left for this contract call, so it did not run. The network fee, and the contract fee you paid in {coinTicker}, are already spent. You can send it again.',
+        );
+    }
+    return t(
+        'screen.submitFailureMessage.contractBlockLimitUnknownFee',
+        { coinTicker: possibleCoin },
+        'The block had no room left for this contract call, so it did not run. The network fee is already spent. If its contract fee was paid in {coinTicker}, that fee is already spent too. You can send it again.',
+    );
+}
+
+/**
+ * The mined BLOCK_LIMIT notice for one normalized History entry. This is the
+ * shared adapter for the compact History card and the shipped Action detail
+ * page, including multipart DEPLOY formats and recorded contract-fee mode.
+ *
+ * @param {any} entry
+ * @param {{ coinTicker?: string }} [options]
+ * @returns {string}
+ */
+export function recordedContractBlockLimitMessage(entry, { coinTicker } = {}) {
+    if (!(Number(entry?.blockIndex) > 0)) return '';
+    const action = String(entry?.action || '').toUpperCase();
+    if (action !== 'EXECUTE' && action !== 'DEPLOY') return '';
+    const raw = entry?.raw && typeof entry.raw === 'object' ? entry.raw : {};
+    const feeMode = Number(raw.fee_payment_mode ?? raw.FEE_PAYMENT_MODE ?? raw.feePaymentMode);
+    // Litecoin and Dogecoin take the protocol fee in coin only.
+    const paidInCoin = feeMode === 1 || isNativeFeeMandatory(entry.chainId || coinTicker);
+    const contractFeePaidInNativeCoin = paidInCoin ? true : feeMode === 2 ? false : undefined;
+    const actionFormat = Number(raw.action_format ?? raw.ACTION_FORMAT ?? raw.actionFormat);
+    return contractBlockLimitMessage(raw.status ?? raw.STATUS ?? entry?.status, {
+        action,
+        coinTicker,
+        contractFeePaidInNativeCoin,
+        multipartPublish: action === 'DEPLOY' && [2, 3, 4].includes(actionFormat),
+        chainId: entry.chainId,
+        blockIndex: entry.blockIndex,
+    });
 }
 
 function compactActionableMessage(message) {
@@ -127,6 +294,18 @@ function isNativeFeeForfeit(err) {
 }
 
 /**
+ * True when the fee pre-flight stopped on the network's own verdict about the
+ * action, rather than on a price, a busy service or a wallet rule.
+ *
+ * @param {unknown} err
+ * @returns {boolean}
+ */
+export function isNetworkRefusal(err) {
+    return isNativeFeeForfeit(err) && /pre-flight failed \((?:unsupported\)|invalid\): (?:invalid:|(?:reverted|failed|out_of_resource)$))/
+        .test(String(/** @type {any} */ (err).message || ''));
+}
+
+/**
  * A watcher-lane refusal for an action the encoder chunked.
  *
  * Keyed on `name` and then on the message, for the same boundary-survival
@@ -154,6 +333,7 @@ export function isWatcherChunkLane(err) {
     // the reveal (submitWithSigner.js#HardwareChunkLaneError).
     if (e.name === 'HardwareChunkLaneError') return true;
     if (e.name === 'MultipartSignerCapabilityError') return true;
+    if (e.name === 'LargeMultiSendSignerCapabilityError') return true;
     // Same shape: a single-encode compose refused a TAPROOT envelope it cannot
     // carry (submitWithSigner.js#EnvelopeConfirmLaneError).
     if (e.name === 'EnvelopeConfirmLaneError') return true;
@@ -353,26 +533,6 @@ export function isSpentCoinsRefusal(err) {
 
 const INTERRUPTED_CODES = new Set(['RUNTIME_DISCONNECTED', 'RUNTIME_NO_RESPONSE']);
 
-export const MAINNET_PRELAUNCH_MESSAGE = t(
-    'screen.submitFailureMessage.mainnetPrelaunch',
-    {},
-    "This action isn't available on mainnet before launch. Nothing was signed. Switch to a test network to try it.",
-);
-
-/**
- * The refusal the signing path raises for an XChain action on a mainnet chain
- * before launch. Matched by name and code so the message survives the hop
- * through the extension background, which rebuilds errors from those two fields.
- *
- * @param {unknown} err
- * @returns {boolean}
- */
-function isMainnetPrelaunch(err) {
-    const e = /** @type {any} */ (err);
-    return Boolean(e && typeof e === 'object'
-        && (e.code === 'MAINNET_PRELAUNCH' || e.name === 'MainnetPrelaunchError'));
-}
-
 /**
  * A request the extension's service worker dropped by restarting, as the
  * messaging wrapper reports it. Matched by name and code so core does not
@@ -415,18 +575,36 @@ function isBackgroundInterrupted(err) {
  *   descriptor rather than the id
  * @param {string|number} [opts.requiredNative]  native-coin protocol fee, when the caller holds
  * the quote; otherwise read off the error
+ * @param {boolean} [opts.contractFeePaidInNativeCoin] whether a contract screen selected the
+ * native-coin contract fee. Omit when the caller does not know the fee lane.
+ * @param {string} [opts.action]       DEPLOY selects contract-publish wording. DEPLOY, and EXECUTE for a
+ *   call or a batch holding one, also select the contract words for a refusal before signing.
+ * @param {boolean} [opts.refusedBeforeSigning] suppresses mined-cost wording on a pre-sign refusal.
+ * @param {boolean} [opts.multipartPublish] says earlier publish-part fees stay spent.
  * @param {string} [opts.fallback]     the form's own copy for everything else
  * @param {string} [opts.verb]         action named in the generic opener ("Couldn't <verb>.")
  * @returns {string}
  */
 export function submitFailureMessage(
-    err, { coinTicker, mandatory = false, chainId, networkKind, requiredNative, fallback = '', verb = 'complete this' } = {},
+    err, {
+        coinTicker, mandatory = false, chainId, networkKind, requiredNative,
+        contractFeePaidInNativeCoin, action, refusedBeforeSigning, multipartPublish,
+        fallback = '', verb = 'complete this',
+    } = {},
 ) {
     const generic = t(
         'screen.humanizeError.generic',
         { verb },
         "Couldn't {verb}. Something went wrong. Try again.",
     );
+    const blockLimitCopy = contractBlockLimitMessage(err, {
+        coinTicker,
+        contractFeePaidInNativeCoin,
+        action,
+        refusedBeforeSigning,
+        multipartPublish,
+    });
+    if (blockLimitCopy) return blockLimitCopy;
     const protocolRefusal = protocolRefusalReason(err);
     if (protocolRefusal) return protocolRefusal;
     // A freeze refusal says so only when the user armed it; a duress-armed one
@@ -436,15 +614,17 @@ export function submitFailureMessage(
     if (/** @type {any} */ (err)?.name === 'PanicModeActiveError') return generic;
     // The extension's service worker restarted while the request was in
     // flight. The error already carries the wallet's own sentence, which says
-    // to review and try again; the generic line would hide that.
+    // to check activity first when it may have sent; the generic line would hide that.
     if (isBackgroundInterrupted(err)) return String(/** @type {any} */ (err).message).trim();
+    // Another action on this page is being prepared or confirmed; the sentence says which.
+    if (/** @type {any} */ (err)?.name === 'ConfirmActionBusyError') return String(/** @type {any} */ (err).message).trim();
     // The host refused a send whose network is no longer the active one, at
     // Approve or after an Undo hold. Its sentence names the remedy.
     if (isActiveNetworkChanged(err)) return String(/** @type {any} */ (err).message).trim();
-    // A mainnet action refused before launch names the chain id and the word
-    // "prelaunch" in its own text, which the filters below reduce to the
-    // generic line. Nothing was signed, and the remedy is a test network.
-    if (isMainnetPrelaunch(err)) return MAINNET_PRELAUNCH_MESSAGE;
+    const composedRateCopy = composedFeeRateMessage(err);
+    if (composedRateCopy) return composedRateCopy;
+    const signedRateCopy = signedFeeRateMessage(err);
+    if (signedRateCopy) return signedRateCopy;
     // Errors the wallet raises with a sentence written for the user (a stale
     // donation, a changed fee, spent inputs, a refused cosigner reply) carry a
     // code the tail would otherwise reduce to the generic line.
@@ -462,6 +642,8 @@ export function submitFailureMessage(
     // or the generic line would hide. Keyed on the name that crosses messaging.
     if (/** @type {any} */ (err)?.name === 'SignatureMismatchError') return SIGNATURE_MISMATCH_MESSAGE;
     if (isNativeFeeForfeit(err)) {
+        const contractCopy = action === 'DEPLOY' || action === 'EXECUTE' ? contractQuoteFailureMessage(err) : '';
+        if (contractCopy) return contractCopy;
         // The sentence can quote the indexer's verdict, which names the field
         // it refused ("mint exceeds MINT_ADDRESS_MAX"). The general filter
         // reads that field name as an error code and would hide the one thing
@@ -513,11 +695,10 @@ export function submitFailureMessage(
         return userFacingMessage(`${String(/** @type {any} */ (err).message || '').trim()} ${nothingSigned}`, generic);
     }
     const broadcastKind = broadcastFailureKindFromError(err);
-    // The node refused the signed transaction because a coin it spends is spent
-    // or held by another transaction. Nothing left the wallet, and the bytes can
-    // never go out, so the sentence says that rather than quoting the node. A
-    // refused second phase follows a commit that did go out, so it keeps its own copy.
-    if (isNodeSpendConflict(err)) return t('flows.submit.spendConflict');
+    // Say to check activity first: this payment, or an earlier copy of it, may be on the network.
+    // A refused second phase follows a commit that did go out, whatever the reason names.
+    if (broadcastKind === 'permanent' && isSecondPhaseBroadcast(err)) return checkActivityFirst();
+    if (broadcastKind === 'permanent' && refusalNamesSentPayment(err) && !isSecondPhaseBroadcast(err)) return t('shell.queuedBroadcastBanner.permanentFailureRemoved');
     if (isCommitFeeTooLowBroadcast(err)) return NETWORK_FEE_TOO_LOW_MESSAGE;
     if (broadcastKind === 'transient') return SIGNED_NOT_BROADCAST_MESSAGE;
     // Encoder codes are checked only once the error is known NOT to be a
@@ -568,6 +749,7 @@ export function submitFailureMessage(
  * @returns {string}
  */
 export function submitFailureDetails(err, message) {
+    if (composedFeeRateMessage(err) || signedFeeRateMessage(err)) return '';
     const unknownCode = unknownSdkErrorCode(err);
     if (unknownCode) return unknownCode;
     if (knownSdkErrorMessage(err)) return '';

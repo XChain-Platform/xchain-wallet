@@ -39,11 +39,13 @@ import {
     shouldAutoApproveSign,
 } from '@xchain-wallet/core/shared/utils/originAutoApprove.js';
 import { logConsole } from '@xchain-wallet/core/shared/utils/logConsole.js';
-import { assertMainnetActionAllowed } from '@xchain-wallet/core/flows/mainnetPrelaunch.js';
+import { humanizeDeployDiagnostic } from '@xchain-wallet/core/shared/utils/deployDiagnostic.js';
+import { neutralizeControlText } from '@xchain-wallet/core/shared/utils/textHardening.js';
 import {
     CHAIN_GATED_ACTIONS,
     assertActionAllowedOnChain,
 } from '../../../core/src/registry/actions.js';
+import { isNativeFeeMandatory } from '../../../core/src/registry/nativeFee.js';
 import { createSignPasswordCache } from './signPasswordCache.js';
 import { LOGIN_PROOF_LIMIT, selectLoginAddresses } from './loginAddressSet.js';
 import { buildLoginResult } from './loginResult.js';
@@ -88,6 +90,10 @@ const {
     filterChainIdsByActiveNetwork,
     unsafeNumericAmount,
     assertNativeAmountPrecision,
+    assertBatchExecuteGasSafe,
+    assertPsbtBatchExecuteGasSafe,
+    prepareGatedSend,
+    deploySourceRefusal,
 } = flows;
 
 // §43.2 parallel(): cap the batch so a single call can't ask the user to
@@ -96,6 +102,9 @@ const {
 // legitimate cross-chain composer draft (§42.8.2) yet small enough that the
 // grouped approval modal stays reviewable.
 const MAX_PARALLEL_ACTIONS = 20;
+const CONNECT_PROMPT_THROTTLE_BURST = 3;
+const CONNECT_PROMPT_THROTTLE_WINDOW_MS = 60_000;
+const BRIDGE_APP_NAME_MAX = 120;
 
 // Subdirectory (relative to the extension root) where the build copies the
 // per-chain branding icons and exposes them via `web_accessible_resources`
@@ -116,6 +125,16 @@ function approvalRequester(req) {
     return Number.isInteger(req?.requesterTabId)
         ? { requesterTabId: req.requesterTabId }
         : {};
+}
+
+function bridgeSiteIdentity(req) {
+    const requestedName = typeof req?.appName === 'string'
+        ? neutralizeControlText(req.appName, { maxLength: BRIDGE_APP_NAME_MAX })
+        : '';
+    return {
+        appName: requestedName || neutralizeControlText(req.origin, { maxLength: BRIDGE_APP_NAME_MAX }),
+        appIcon: typeof req?.appIcon === 'string' ? req.appIcon : '',
+    };
 }
 
 /**
@@ -141,6 +160,7 @@ function resolveChainIconUrl(getAssetUrl, icon) {
  * @param {{
  *   approvals?: import('./Approvals.js').Approvals,
  *   signThrottle?: ReturnType<typeof createSignThrottle>,
+ *   connectPromptThrottle?: ReturnType<typeof createSignThrottle>,
  *   signThrottleReady?: (vault: import('@xchain-wallet/core').storage.Vault) => Promise<void>,
  *   events?: typeof noopBridgeEvents,
  *   signPasswordCache?: import('./signPasswordCache.js').SignPasswordCache,
@@ -151,6 +171,10 @@ function resolveChainIconUrl(getAssetUrl, icon) {
 export function registerBridgeHandlers(host, opts = {}) {
     const approvals = opts.approvals ?? rejectAllApprovals;
     const signThrottle = opts.signThrottle ?? createSignThrottle();
+    const connectPromptThrottle = opts.connectPromptThrottle ?? createSignThrottle({
+        burst: CONNECT_PROMPT_THROTTLE_BURST,
+        windowMs: CONNECT_PROMPT_THROTTLE_WINDOW_MS,
+    });
     const signThrottleReady = opts.signThrottleReady ?? (async () => {});
     const events = opts.events ?? noopBridgeEvents;
     const getAssetUrl = opts.getAssetUrl ?? defaultAssetUrl;
@@ -251,7 +275,8 @@ export function registerBridgeHandlers(host, opts = {}) {
                 `requested ${JSON.stringify(requiredBridgeVersion)}; supported: ${BRIDGE_SUPPORTED_VERSIONS.join(', ')}`,
             );
         }
-        const { origin, appName = origin, appIcon } = req;
+        const { origin } = req;
+        const { appName, appIcon } = bridgeSiteIdentity(req);
         // The site's own icon, rasterized to PNG by the content script inside
         // the requesting page (contentScript.js captureSiteIcon). It is page
         // data, so anything but a small PNG data URL is dropped here; the
@@ -332,6 +357,9 @@ export function registerBridgeHandlers(host, opts = {}) {
                 const accountOptions = await deps.vault.accounts.list()
                     .then((list) => list.map((a) => ({ id: a.id, name: a.name })))
                     .catch(() => []);
+                // Count only requests that will open a prompt. Existing grants,
+                // joined tabs and Developer-Mode auto-approval stay unaffected.
+                assertNotThrottled(connectPromptThrottle, req);
                 decision = await approvals.connect({
                     origin,
                     appName,
@@ -700,6 +728,11 @@ export function registerBridgeHandlers(host, opts = {}) {
         // Signing is held to the active network; the refusals above keep
         // their codes because none of them can sign.
         await assertChainOnActiveNetwork(deps, req.chainId);
+        await refuseStarvedBatchCall(() => assertPsbtBatchExecuteGasSafe({
+            sdkRegistry: deps.sdkRegistry,
+            chainId: req.chainId,
+            psbtHex: req.psbtHex,
+        }));
         const decision = await approvals.signPsbt({
             origin: req.origin,
             kind: 'signPsbt',
@@ -1186,7 +1219,7 @@ async function executeSignAction(req, deps, ctx) {
     assertNoSigningDivergenceParams(params);
     const prepared = ctx.resolved
         ?? (legacyTransfer
-            ? await prepareLegacyTransfer(req, deps, params, spendFromAddress)
+            ? await prepareLegacyTransfer(req, deps, params, spendFromAddress, walletId)
             : await prepareGenericAction(req, deps, params, spendFromAddress));
     let { fromSource } = prepared;
 
@@ -1318,13 +1351,23 @@ async function executeSignAction(req, deps, ctx) {
     const onBroadcastFailure = typeof enqueueOnBroadcastFailure === 'function'
         ? enqueueOnBroadcastFailure(walletId)
         : undefined;
+    const nativeFeeOpts = isNativeFeeMandatory(req.chainId)
+        ? {
+            payFeeInNativeCoin: true,
+            ...(decision.approvedNativeFeeSats !== undefined
+                ? { approvedNativeFeeSats: decision.approvedNativeFeeSats }
+                : {}),
+        }
+        : {};
     if (legacyTransfer && actionName === 'SEND') {
         const submitted = await sendToken({
             ...pickFlowParams(actionName, params),
+            ...nativeFeeOpts,
             from: fromSource,
             to: prepared.toAddress,
             tick: prepared.sendTick,
             amount: prepared.sendAmount,
+            ...(prepared.gatedPlan ? { preparedGatedPlan: prepared.gatedPlan } : {}),
             vault: deps.vault,
             walletId,
             password: decision.password,
@@ -1345,6 +1388,7 @@ async function executeSignAction(req, deps, ctx) {
         // the source by category flags, so forwarding one would widen intent.
         const submitted = await sweepToken({
             ...pickFlowParams(actionName, params),
+            ...nativeFeeOpts,
             from: fromSource,
             to: prepared.toAddress,
             vault: deps.vault,
@@ -1363,6 +1407,7 @@ async function executeSignAction(req, deps, ctx) {
         return finish(submitted);
     }
     const advancedOptions = {
+        ...nativeFeeOpts,
         from: fromSource,
         action: actionName,
         params: prepared.params,
@@ -1383,21 +1428,51 @@ async function executeSignAction(req, deps, ctx) {
     return finish(submitted);
 }
 
-async function prepareLegacyTransfer(req, deps, params, spendFromAddress) {
+async function prepareLegacyTransfer(req, deps, params, spendFromAddress, walletId) {
     assertSupportedSweepParams(req.action, params);
     assertSingleSendAmount(req.action, params, deps.chainRegistry.get(req.chainId));
     const resolved = await resolveSendValues(req, deps, params, spendFromAddress);
+    const payload = approvalPayload(req.action, {
+        params,
+        toAddress: resolved.toAddress,
+        tick: resolved.sendTick,
+        amount: resolved.sendAmount,
+        spendFromAddress,
+    });
+    const gatedPlan = req.action === 'SEND' && isSet(resolved.sendTick) ? await prepareGatedSend({
+        sdkRegistry: deps.sdkRegistry,
+        chainRegistry: deps.chainRegistry,
+        vault: deps.vault,
+        walletId,
+        chainId: req.chainId,
+        source: { address: spendFromAddress },
+        to: resolved.toAddress,
+        tick: resolved.sendTick,
+        amount: resolved.sendAmount,
+        memo: params.memo,
+    }) : null;
+    const actionString = gatedPlan
+        ? deps.sdkRegistry.get(req.chainId).actions.createAction(gatedPlan.actionData).actionString
+        : legacyTransferActionString(req.action, payload);
     return {
         ...resolved,
         params,
-        payload: approvalPayload(req.action, {
-            params,
-            toAddress: resolved.toAddress,
-            tick: resolved.sendTick,
-            amount: resolved.sendAmount,
-            spendFromAddress,
-        }),
+        gatedPlan,
+        payload: {
+            ...payload,
+            actionString,
+        },
     };
+}
+
+// Run a batched-call gas check, answering the site in its own error vocabulary.
+async function refuseStarvedBatchCall(check) {
+    try {
+        await check();
+    } catch (err) {
+        if (err?.name !== 'BatchExecuteGasError') throw err;
+        throw bridgeError('INVALID_PARAMS', err.message);
+    }
 }
 
 async function prepareGenericAction(req, deps, params, spendFromAddress) {
@@ -1431,6 +1506,18 @@ async function prepareGenericAction(req, deps, params, spendFromAddress) {
         );
     }
 
+    if (actionName === 'DEPLOY') {
+        const refusal = await deploySourceRefusal({
+            sdkRegistry: deps.sdkRegistry,
+            chainId: req.chainId,
+            // The SDK takes any spelling of the field, so every one is judged.
+            codeEncodings: Object.keys(safeParams)
+                .filter((key) => normalizeSiteActionField(key) === 'CODE_ENCODING')
+                .map((key) => safeParams[key]),
+        });
+        if (refusal) throw bridgeError('INVALID_PARAMS', humanizeDeployDiagnostic(refusal).message);
+    }
+
     let composed;
     try {
         composed = sdk.actions.composeActionString(
@@ -1448,6 +1535,12 @@ async function prepareGenericAction(req, deps, params, spendFromAddress) {
             `this wallet does not sign ${refusedComposedLeg} inside BATCH`,
         );
     }
+    // A site action on Bitcoin pays from an XCHAIN balance, which runs a batched call with full gas.
+    if (isNativeFeeMandatory(req.chainId)) {
+        await refuseStarvedBatchCall(() => assertBatchExecuteGasSafe({
+            sdk, actionString: composed?.actionString, source: spendFromAddress,
+        }));
+    }
 
     if (CHAIN_GATED_ACTIONS.includes(actionName)) {
         try {
@@ -1462,17 +1555,6 @@ async function prepareGenericAction(req, deps, params, spendFromAddress) {
             throw bridgeError('UNSUPPORTED_ACTION', err?.message ?? actionName);
         }
     }
-    try {
-        assertMainnetActionAllowed({
-            chainId: req.chainId,
-            source: spendFromAddress,
-            actionData: { action: actionName, params: safeParams },
-            descriptor: deps.chainRegistry.get(req.chainId),
-        });
-    } catch (err) {
-        throw bridgeError('UNSUPPORTED_ACTION', err?.message ?? actionName);
-    }
-
     return {
         params: safeParams,
         fromSource: null,
@@ -1675,8 +1757,9 @@ async function groupedSlot(slotReq, deps, site) {
     assertSignActionSource(actionName, legacyTransfer, spendFromAddress);
     await assertAddressPermitted(deps, site, chainId, spendFromAddress);
     assertNoSigningDivergenceParams(params);
+    const walletId = legacyTransfer ? await walletIdForAddress(deps.vault, spendFromAddress) : null;
     const resolved = legacyTransfer
-        ? await prepareLegacyTransfer(slotReq, deps, params, spendFromAddress)
+        ? await prepareLegacyTransfer(slotReq, deps, params, spendFromAddress, walletId)
         : await prepareGenericAction(slotReq, deps, params, spendFromAddress);
     return { row: { chainId, action: actionName, payload: resolved.payload }, resolved };
 }
@@ -1804,6 +1887,21 @@ function approvalPayload(actionName, { params, toAddress, tick, amount, spendFro
         };
     }
     return { ...common, TICK: tick, AMOUNT: amount };
+}
+
+function legacyTransferActionString(actionName, payload) {
+    const fields = actionName === 'SWEEP'
+        ? [
+            payload.DESTINATION,
+            payload.BALANCES,
+            payload.OWNERSHIPS,
+            payload.ORDERS,
+            payload.SWAPS,
+            payload.DISPENSERS,
+        ]
+        : [payload.TICK, payload.AMOUNT, payload.DESTINATION];
+    if (payload.MEMO !== undefined) fields.push(payload.MEMO);
+    return [actionName, '0', ...fields].join('|');
 }
 
 // ---------------------------------------------------------------------------

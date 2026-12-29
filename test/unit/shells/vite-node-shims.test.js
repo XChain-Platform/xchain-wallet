@@ -44,6 +44,15 @@ function aliasFor(alias, name) {
     return alias?.[name];
 }
 
+// Require the real file for the SDK's bare musig subpath, which the package exports map does not resolve.
+describe.each([...CONFIGS, ['desktop', '../../../packages/desktop/vite.config.js']])('%s shell musig alias', (_name, path) => {
+    it('points @brandonblack/musig/base_crypto at its shipped file', async () => {
+        const mod = await import(path);
+        expect(aliasFor(mod.default?.resolve?.alias, '@brandonblack/musig/base_crypto'), 'musig alias missing')
+            .toMatch(/[\\/]musig[\\/]lib[\\/]base_crypto\.js$/);
+    });
+});
+
 describe.each(CONFIGS)('%s shell vite config', (_name, path) => {
     it('aliases http and https to the browser Agent shim', async () => {
         const mod = await import(path);

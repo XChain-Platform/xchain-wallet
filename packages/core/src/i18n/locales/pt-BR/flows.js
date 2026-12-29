@@ -28,6 +28,7 @@ const messages = {
     'flows.protocolFee.paidInPlural': 'As taxas de protocolo são pagas em {ticker}',
     'flows.protocolFee.onlyWay': '{ticker} é a única forma de pagar uma taxa de protocolo nesta rede.',
     'flows.protocolFee.unverifiedNotice': 'O valor é exato, mas a rede não verifica ações de contrato antecipadamente, por isso não pode informar antes se esta será aceita. Se ela for rejeitada, a taxa ainda será gasta.',
+    'flows.protocolFee.unverifiedNoticeInParts': 'A rede não verifica ações de contrato antecipadamente, por isso não pode informar antes se esta será aceita. Se ela for rejeitada, a taxa ainda será gasta.',
     'flows.protocolFee.toggleLabel': 'Pagar taxa de protocolo em {ticker}',
     'flows.protocolFee.toggleHelp': 'Escolhe qual saldo paga a taxa de protocolo desta ação: {ticker}, enviado nesta transação, ou seu saldo de XCHAIN.',
     'flows.feesCard.calculating': 'Calculando',
@@ -43,7 +44,6 @@ const messages = {
     'flows.rbf.noEntry': 'Nenhum registro para substituir.',
     'flows.rbf.noHash': 'Este registro não tem hash de transação.',
     'flows.rbf.alreadyConfirmed': 'Já confirmada.',
-    'flows.rbf.actionUnsupported': 'Não é possível aumentar a taxa de ações {action}.',
     'flows.rbf.notAllowed': 'Esta transação não permitiu a substituição de taxa.',
     'flows.rbf.nothingToUndo': 'Não há nada para desfazer.',
     'flows.rbf.cancelConfirmed': 'O cancelamento já foi confirmado.',
@@ -53,7 +53,6 @@ const messages = {
     'flows.signRisk.largeAmount': 'Valor alto ({amount} sats). Confirme o caminho e o endereço no dispositivo.',
     'flows.pasteIntegrity.changed': 'O conteúdo da área de transferência mudou entre a colagem e a nova leitura.',
     'flows.submit.nothingSigned': 'Nada foi assinado.',
-    'flows.submit.spendConflict': 'Uma das moedas gastas por esta transação já foi usada por outra transação. Nada foi enviado.',
     'flows.coinpay.paymentInFlight': 'Um pagamento para esta correspondência já está a caminho. Nada foi enviado: pagar novamente envia a moeda uma segunda vez. Consulte o Histórico para ver o pagamento anterior.',
 };
 

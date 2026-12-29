@@ -1111,6 +1111,7 @@ export function PublishFileForm({ walletId, onBack }) {
                     onChange={setFeePick}
                     customEstimate={feeCustomEstimate}
                     revealKey={sectionErrorKey('fee')}
+                    advanced={{ encoding: false }}
                 />
             )}
         >

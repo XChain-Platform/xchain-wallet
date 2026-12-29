@@ -21,13 +21,16 @@
 // fails. Drop the dot-structure rules and three cases fail.
 
 import { describe, it, expect } from 'vitest';
+import { createRequire } from 'node:module';
 import {
     ALLOWED_TICKER_CHARACTERS,
     MAX_TICKER_LENGTH,
     MIN_TICKER_LENGTH,
     TICKER_HELP,
+    MIN_NEW_TOP_LEVEL_TICKER_LENGTH,
     TICKER_LIMIT,
     isAuthorableTicker,
+    newTopLevelTickerError,
     tickerGrammarError,
     tickerReferenceError,
 } from '../../../packages/core/src/shared/utils/tickerGrammar.js';
@@ -264,5 +267,40 @@ describe('ticker reference grammar', () => {
     it('names the field in its copy', () => {
         expect(tickerReferenceError('A|B', { noun: 'Callback token', allowRef: true }))
             .toMatch(/^Callback token can only use .* or a \^ID\.$/);
+    });
+});
+
+// The creation floor the indexer applies to a NEW top-level name once the
+// tick-namespace activation is armed, which it is on every chain the wallet runs.
+describe('new top-level name length floor', () => {
+    const require = createRequire(import.meta.url);
+    const sdkConstants = require('xchain-sdk/src/preflight/constants.js');
+
+    it('carries the floor the SDK pre-flight mirrors from the indexer', () => {
+        expect(MIN_NEW_TOP_LEVEL_TICKER_LENGTH).toBe(sdkConstants.MIN_NEW_TOP_LEVEL_TICK_LENGTH);
+        expect(MIN_NEW_TOP_LEVEL_TICKER_LENGTH).toBe(4);
+    });
+
+    it.each(['F', 'XX', 'XXX', 'A~B', '  XXX  '])('refuses %j as a new top-level name', (tick) => {
+        expect(newTopLevelTickerError(tick)).toBe('Ticker must be at least 4 characters.');
+    });
+
+    it.each(['XXXX', 'JDOG$', 'A'.repeat(MAX_TICKER_LENGTH)])('accepts %j at or above the floor', (tick) => {
+        expect(newTopLevelTickerError(tick)).toBeNull();
+    });
+
+    it('leaves dotted names and ^id references to their own rules', () => {
+        expect(newTopLevelTickerError('ABCD.X')).toBeNull();
+        expect(newTopLevelTickerError('^12')).toBeNull();
+    });
+
+    it('leaves an empty field to the grammar rule', () => {
+        expect(newTopLevelTickerError('')).toBeNull();
+        expect(newTopLevelTickerError('   ')).toBeNull();
+    });
+
+    it('names the field in its copy', () => {
+        expect(newTopLevelTickerError('XXX', { noun: 'Token name' }))
+            .toBe('Token name must be at least 4 characters.');
     });
 });

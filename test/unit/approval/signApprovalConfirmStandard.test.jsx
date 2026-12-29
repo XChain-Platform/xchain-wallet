@@ -43,10 +43,10 @@ vi.mock('../../../packages/core/src/shared/approval/index.js', () => ({
     preflight: vi.fn(async () => ({
         verdict: 'fail',
         findings: [{
-            code: 'BALANCE_INSUFFICIENT',
+            code: 'EXECUTE_NATIVE_GAS_UNSAFE',
             severity: 'error',
-            overridable: false,
-            message: 'The action would exceed the available balance.',
+            overridable: true,
+            message: 'A fresh exact quote did not disclose the simulated gas need.',
         }],
         unverified: [],
     })),
@@ -153,6 +153,8 @@ describe('SignApproval Confirm Standard', () => {
             { timeout: 10_000 },
         );
         const status = screen.getByTestId('confirm-status');
+        expect(status).toHaveTextContent('Send this call on its own.');
+        expect(status).toHaveTextContent('In this batch, the protocol fee may not cover the work this contract call needs.');
         expect(screen.getByTestId('confirm-modal').firstElementChild).toBe(screen.getByTestId('confirm-status-slot'));
         const password = screen.getByLabelText('Password');
         const buttons = screen.getByTestId('confirm-buttons');
@@ -163,6 +165,6 @@ describe('SignApproval Confirm Standard', () => {
         // G130: the failing check is answered after a tap, never by disabling Approve.
         expect(screen.getByTestId('confirm-approve')).toBeEnabled();
         fireEvent.click(screen.getByTestId('confirm-approve'));
-        expect(screen.getByTestId('confirm-blocked')).toHaveAttribute('data-reason', 'fails');
+        expect(screen.getByTestId('confirm-blocked')).toHaveAttribute('data-reason', 'signAnyway');
     });
 });
