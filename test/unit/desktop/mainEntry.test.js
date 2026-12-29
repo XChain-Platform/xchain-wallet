@@ -16,6 +16,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const electron = vi.hoisted(() => {
     const appListeners = new Map();
     const powerMonitorListeners = new Map();
+    const nativeUpdaterListeners = new Map();
     const browserWindowOptions = [];
     const ipcHandlers = new Map();
     const isolatedSession = { partition: 'trezor-connect-isolated' };
@@ -24,6 +25,7 @@ const electron = vi.hoisted(() => {
         displays: [{ workArea: { x: 0, y: 0, width: 1920, height: 1080 } }],
         normalBounds: { x: 0, y: 0, width: 1024, height: 768 },
         loadFileError: null,
+        closeWindow: null,
     };
     const ownerWindow = {};
     const popup = vi.fn();
@@ -60,6 +62,7 @@ const electron = vi.hoisted(() => {
             this.restore = vi.fn();
             this.show = vi.fn();
             this.focus = vi.fn();
+            this.close = vi.fn(() => { state.closeWindow?.(this); });
             this.getNormalBounds = vi.fn(() => state.normalBounds);
             BrowserWindow.instances.push(this);
         }
@@ -123,6 +126,10 @@ const electron = vi.hoisted(() => {
         },
         shell: { openExternal: vi.fn(async () => {}) },
         dialog: { showMessageBoxSync: vi.fn(() => 0) },
+        nativeUpdaterListeners,
+        autoUpdater: {
+            on: vi.fn((name, listener) => { nativeUpdaterListeners.set(name, listener); }),
+        },
         Notification: class Notification {},
     };
 });
@@ -245,12 +252,14 @@ const tempDirs = [];
 beforeEach(() => {
     electron.appListeners.clear();
     electron.powerMonitorListeners.clear();
+    electron.nativeUpdaterListeners.clear();
     electron.browserWindowOptions.length = 0;
     electron.ipcHandlers.clear();
     electron.state.userDataDir = '/tmp/xchain-main-entry-test';
     electron.state.displays = [{ workArea: { x: 0, y: 0, width: 1920, height: 1080 } }];
     electron.state.normalBounds = { x: 0, y: 0, width: 1024, height: 768 };
     electron.state.loadFileError = null;
+    electron.state.closeWindow = null;
     fsControl.failSyncWrite = false;
     electron.BrowserWindow.instances.length = 0;
     electron.Tray.instances.length = 0;
@@ -690,11 +699,9 @@ describe('desktop main entry point', { timeout: 90_000 }, () => {
         });
     });
 
-    it.each(['darwin', 'win32', 'linux'])('hides on %s close, permits an explicit quit, and reveals hidden windows', async (platform) => {
-        const { applyWindowCloseConvention, revealWindow } = await import('../../../packages/desktop/main/index.js');
-        const event = { preventDefault: vi.fn() };
+    it('restores, shows and focuses a minimized window', async () => {
+        const { revealWindow } = await import('../../../packages/desktop/main/index.js');
         const win = {
-            hide: vi.fn(),
             show: vi.fn(),
             focus: vi.fn(),
             restore: vi.fn(),
@@ -703,36 +710,10 @@ describe('desktop main entry point', { timeout: 90_000 }, () => {
             isVisible: vi.fn(() => false),
         };
 
-        expect(applyWindowCloseConvention(win, event, { platform, quitting: false })).toBe(true);
-        expect(event.preventDefault).toHaveBeenCalledOnce();
-        expect(win.hide).toHaveBeenCalledOnce();
-
-        event.preventDefault.mockClear();
-        win.hide.mockClear();
-        expect(applyWindowCloseConvention(win, event, { platform: 'darwin', quitting: true })).toBe(false);
-        expect(event.preventDefault).not.toHaveBeenCalled();
-        expect(win.hide).not.toHaveBeenCalled();
-
         expect(revealWindow(win)).toBe(true);
         expect(win.restore).toHaveBeenCalledOnce();
         expect(win.show).toHaveBeenCalledOnce();
         expect(win.focus).toHaveBeenCalledOnce();
-    });
-
-    it.each(['darwin', 'win32', 'linux'])('tells the %s renderer its window hid on close', async (platform) => {
-        const { applyWindowCloseConvention } = await import('../../../packages/desktop/main/index.js');
-        const send = vi.fn();
-        const win = {
-            hide: vi.fn(),
-            isDestroyed: vi.fn(() => false),
-            webContents: { send, isDestroyed: vi.fn(() => false) },
-        };
-
-        expect(applyWindowCloseConvention(win, { preventDefault: vi.fn() }, {
-            platform, quitting: false, otherVisible: false, detached: false,
-        })).toBe(true);
-
-        expect(send).toHaveBeenCalledWith('xchain:window-hidden');
     });
 
     it.each(['win32', 'linux'])('restores a hidden window from the %s tray', async (platform) => {
@@ -755,42 +736,7 @@ describe('desktop main entry point', { timeout: 90_000 }, () => {
         expect(win.show).toHaveBeenCalledOnce();
     });
 
-    it.each(['darwin', 'win32', 'linux'])('closes a %s window for real while another window is still visible', async (platform) => {
-        const { applyWindowCloseConvention } = await import('../../../packages/desktop/main/index.js');
-        const win = { hide: vi.fn() };
-        for (const options of [{ otherVisible: true, detached: false }, { otherVisible: false, detached: true }]) {
-            const event = { preventDefault: vi.fn() };
-            expect(applyWindowCloseConvention(win, event, { platform, quitting: false, ...options })).toBe(false);
-            expect(event.preventDefault).not.toHaveBeenCalled();
-        }
-        expect(win.hide).not.toHaveBeenCalled();
-    });
-
-    it.each(['darwin', 'win32', 'linux'])('hides only the last of two %s windows on close', async (platform) => {
-        const original = Object.getOwnPropertyDescriptor(process, 'platform');
-        Object.defineProperty(process, 'platform', { value: platform });
-        try {
-            const { createWindow } = await import('../../../packages/desktop/main/index.js');
-            const first = createWindow();
-            const second = createWindow();
-            const closeOf = (win) => win.on.mock.calls.find(([name]) => name === 'close')[1];
-
-            const firstClose = { preventDefault: vi.fn() };
-            closeOf(first)(firstClose);
-            expect(firstClose.preventDefault).not.toHaveBeenCalled();
-            expect(first.hide).not.toHaveBeenCalled();
-            first.isDestroyed.mockReturnValue(true);
-
-            const lastClose = { preventDefault: vi.fn() };
-            closeOf(second)(lastClose);
-            expect(lastClose.preventDefault).toHaveBeenCalledOnce();
-            expect(second.hide).toHaveBeenCalledOnce();
-        } finally {
-            Object.defineProperty(process, 'platform', original);
-        }
-    });
-
-    it.each(['win32', 'linux'])('keeps a %s app in the tray when its windows close and removes the tray on quit', async (platform) => {
+    it.each(['win32', 'linux'])('shows a %s tray icon while the app runs and removes it on quit', async (platform) => {
         const original = Object.getOwnPropertyDescriptor(process, 'platform');
         Object.defineProperty(process, 'platform', { value: platform });
         try {
@@ -799,9 +745,6 @@ describe('desktop main entry point', { timeout: 90_000 }, () => {
             await vi.waitFor(() => expect(electron.Tray.instances).toHaveLength(1));
             const [tray] = electron.Tray.instances;
             expect(tray.image).toMatch(/build[\\/]icon\.png$/);
-
-            electron.appListeners.get('window-all-closed')();
-            expect(electron.app.quit).not.toHaveBeenCalled();
 
             electron.appListeners.get('before-quit')({ preventDefault: vi.fn() });
             expect(tray.destroy).toHaveBeenCalledOnce();
@@ -1357,6 +1300,556 @@ describe('desktop main entry point', { timeout: 90_000 }, () => {
             .toThrow('Check your activity first: it may already have gone through.');
         vi.unstubAllGlobals();
         error.mockRestore();
+    });
+});
+
+/**
+ * Electron's window list, quit and native Mac updater, in the order Electron
+ * runs them: closing asks 'close' and then the page's unload guard, 'closed'
+ * precedes 'window-all-closed', and the updater's own restart starts only
+ * after that last window is gone.
+ */
+function modelNativeLifecycle() {
+    const model = {
+        exited: false, relaunching: false, relaunched: false, relaunchError: null, dirtyPages: new Set(),
+    };
+    let quitting = false;
+    let restartAfterClose = false;
+    const open = () => electron.BrowserWindow.instances.filter((win) => !win.isDestroyed());
+    const emit = (win, name, event) => {
+        for (const [event_, listener] of [...win.on.mock.calls]) if (event_ === name) listener(event);
+    };
+    const preventable = () => {
+        const event = { defaultPrevented: false, preventDefault: () => { event.defaultPrevented = true; } };
+        return event;
+    };
+    const unloadAllowed = (win) => {
+        if (!model.dirtyPages.has(win)) return true;
+        const listeners = new Map();
+        electron.appListeners.get('web-contents-created')({}, Object.assign(win.webContents, {
+            session: electron.session.defaultSession,
+            setWindowOpenHandler: vi.fn(),
+            on: (name, listener) => { listeners.set(name, listener); },
+        }));
+        const event = preventable();
+        listeners.get('will-prevent-unload')(event);
+        return event.defaultPrevented;
+    };
+    model.close = (win) => {
+        if (win.isDestroyed()) return true;
+        const event = preventable();
+        emit(win, 'close', event);
+        if (event.defaultPrevented || !unloadAllowed(win)) {
+            quitting = false;
+            return false;
+        }
+        win.isDestroyed.mockReturnValue(true);
+        emit(win, 'closed');
+        if (open().length > 0) return true;
+        if (quitting) model.exited = true;
+        else electron.appListeners.get('window-all-closed')?.();
+        if (restartAfterClose) model.nativeRestart();
+        return true;
+    };
+    model.closeAll = () => { for (const win of open()) model.close(win); };
+    model.quit = () => {
+        if (quitting) return;
+        const event = preventable();
+        electron.appListeners.get('before-quit')(event);
+        if (event.defaultPrevented) return;
+        quitting = true;
+        if (open().length === 0) model.exited = true;
+        else model.closeAll();
+    };
+    model.nativeRestart = () => {
+        electron.nativeUpdaterListeners.get('before-quit-for-update')?.();
+        if (open().length === 0) {
+            model.relaunching = true;
+            return;
+        }
+        restartAfterClose = true;
+        model.closeAll();
+    };
+    // Squirrel writes its relaunch request in the background and then ends
+    // the app; an app that is already gone never gets relaunched.
+    model.finishRelaunch = () => {
+        if (!model.relaunching) return;
+        model.relaunching = false;
+        if (model.relaunchError) {
+            model.failNative(model.relaunchError);
+            return;
+        }
+        model.relaunched = !model.exited;
+        model.quit();
+    };
+    // A native failure reaches the app twice: relayed by electron-updater, and
+    // as the native event itself.
+    model.failNative = (message) => {
+        updater.attachUpdater.mock.calls[0][0].onEvent({ type: 'error', info: { message } });
+        electron.nativeUpdaterListeners.get('error')?.();
+    };
+    model.open = open;
+    electron.app.quit.mockImplementation(model.quit);
+    electron.state.closeWindow = model.close;
+    updater.restartAndInstall.mockImplementation(async () => {
+        model.nativeRestart();
+        return { ok: true };
+    });
+    return model;
+}
+
+describe('closing the last window and restarting to update', { timeout: 90_000 }, () => {
+    const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform');
+    const trusted = () => ({ senderFrame: { url: appIndex }, sender: { getURL: () => appIndex } });
+
+    afterEach(() => {
+        Object.defineProperty(process, 'platform', originalPlatform);
+        electron.app.quit.mockReset();
+        updater.restartAndInstall.mockReset();
+        electron.dialog.showMessageBoxSync.mockReset().mockReturnValue(0);
+        vi.useRealTimers();
+    });
+
+    async function boot(platform = 'darwin') {
+        Object.defineProperty(process, 'platform', { value: platform });
+        electron.state.userDataDir = mkdtempSync(join(tmpdir(), 'xchain-main-lifecycle-'));
+        tempDirs.push(electron.state.userDataDir);
+        updater.attachUpdater.mockResolvedValue({
+            checkForUpdates: updater.checkForUpdates,
+            downloadUpdate: updater.downloadAndInstall,
+            restartAndInstall: updater.restartAndInstall,
+            isActive: true,
+        });
+        electron.app.whenReady.mockResolvedValueOnce();
+        const native = modelNativeLifecycle();
+        const main = await import('../../../packages/desktop/main/index.js');
+        await vi.waitFor(() => expect(electron.BrowserWindow.instances).toHaveLength(1));
+        const [win] = electron.BrowserWindow.instances;
+        protocol.pickDeepLinkTarget.mockReturnValue(win);
+        return { native, main, win };
+    }
+
+    function holdSend(win) {
+        let finish;
+        runtime.handleIpcMessage.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+        const sending = electron.ipcHandlers.get('xchain-wallet:message')(
+            { senderFrame: { url: appIndex }, sender: win.webContents },
+            { type: 'action.send', request: {} },
+        );
+        return async () => {
+            finish({ ok: true });
+            await sending;
+        };
+    }
+
+    const restart = () => electron.ipcHandlers.get('xchain:updater-install')(trusted(), 'restart');
+    const retainedUpdate = () => electron.ipcHandlers.get('xchain:updater-state')(trusted());
+
+    /** Press Restart to Update; the native fetch then runs until nativeRestart(). */
+    async function startFetch() {
+        updater.restartAndInstall.mockResolvedValueOnce({ ok: true });
+        await expect(restart()).resolves.toEqual({ ok: true });
+    }
+
+    /** Run work while the page unloads: its close was let through, the window is not gone yet. */
+    function duringUnload(win, work) {
+        let done = false;
+        win.on('close', (event) => {
+            if (event.defaultPrevented || done) return;
+            done = true;
+            work();
+        });
+    }
+
+    it.each(['darwin', 'win32', 'linux'])('ends the %s app when its last window closes', async (platform) => {
+        const { native, win } = await boot(platform);
+
+        expect(native.close(win)).toBe(true);
+
+        expect(win.hide).not.toHaveBeenCalled();
+        expect(native.exited).toBe(true);
+        expect(runtime.tearDownHost).toHaveBeenCalledOnce();
+    });
+
+    it.each(['darwin', 'win32', 'linux'])('closes only one of two %s windows, then ends with the last', async (platform) => {
+        const { native, main, win } = await boot(platform);
+        const second = main.createWindow();
+        // A minimized window is still an open window.
+        second.isVisible.mockReturnValue(false);
+
+        expect(native.close(win)).toBe(true);
+        expect(native.exited).toBe(false);
+        expect(native.open()).toEqual([second]);
+        expect(runtime.tearDownHost).not.toHaveBeenCalled();
+
+        expect(native.close(second)).toBe(true);
+        expect(native.exited).toBe(true);
+    });
+
+    it('ends the app when only the hardware wallet window is left', async () => {
+        const { native, win } = await boot();
+        void electron.ipcHandlers.get('xchain:trezor-bridge-call')(trusted(), { method: 'getFeatures' });
+        await vi.waitFor(() => expect(electron.BrowserWindow.instances).toHaveLength(2));
+
+        native.close(win);
+
+        expect(native.exited).toBe(true);
+    });
+
+    it.each(['darwin', 'win32', 'linux'])('keeps the %s window until a send in flight settles, then ends', async (platform) => {
+        const { native, win } = await boot(platform);
+        const finishSend = holdSend(win);
+
+        expect(native.close(win)).toBe(false);
+        expect(native.close(win)).toBe(false);
+        expect(win.hide).not.toHaveBeenCalled();
+        expect(native.exited).toBe(false);
+        expect(runtime.tearDownHost).not.toHaveBeenCalled();
+
+        await finishSend();
+        expect(native.exited).toBe(true);
+        expect(runtime.tearDownHost).toHaveBeenCalledOnce();
+    });
+
+    it('ends at the quit deadline when a send never settles after the close', async () => {
+        const { native, win } = await boot();
+        holdSend(win);
+        vi.useFakeTimers();
+
+        expect(native.close(win)).toBe(false);
+        vi.advanceTimersByTime(14_999);
+        expect(native.exited).toBe(false);
+        vi.advanceTimersByTime(1);
+
+        expect(native.exited).toBe(true);
+    });
+
+    it('keeps the app and the window when the person stays on an unsent form', async () => {
+        const { native, main, win } = await boot();
+        native.dirtyPages.add(win);
+
+        expect(native.close(win)).toBe(false);
+        expect(electron.dialog.showMessageBoxSync).toHaveBeenCalledOnce();
+        expect(native.exited).toBe(false);
+
+        // The window that stayed still counts: closing another one leaves it be.
+        const second = main.createWindow();
+        const finishSend = holdSend(win);
+        expect(native.close(second)).toBe(true);
+        await finishSend();
+        expect(native.exited).toBe(false);
+        expect(native.open()).toEqual([win]);
+    });
+
+    it('closes every window for an update restart and leaves the exit to the updater', async () => {
+        const { native, main, win } = await boot();
+        main.createWindow();
+        native.dirtyPages.add(win);
+
+        await expect(restart()).resolves.toEqual({ ok: true });
+
+        expect(win.hide).not.toHaveBeenCalled();
+        expect(electron.dialog.showMessageBoxSync).not.toHaveBeenCalled();
+        expect(native.open()).toEqual([]);
+        expect(native.exited).toBe(false);
+        native.finishRelaunch();
+        expect(native.relaunched).toBe(true);
+        expect(native.exited).toBe(true);
+        expect(runtime.tearDownHost).toHaveBeenCalledOnce();
+    });
+
+    it('holds an update restart for a send that began meanwhile, then restarts', async () => {
+        const { native, main, win } = await boot();
+        const second = main.createWindow();
+        const finishSend = holdSend(win);
+
+        await restart();
+        expect(native.open()).toEqual([win, second]);
+        expect(native.relaunching).toBe(false);
+
+        await finishSend();
+        expect(native.open()).toEqual([]);
+        native.finishRelaunch();
+        expect(native.relaunched).toBe(true);
+        expect(native.exited).toBe(true);
+    });
+
+    it('watches the idle time once only a minimized window is left', async () => {
+        const { native, main, win } = await boot();
+        const second = main.createWindow();
+        second.isVisible.mockReturnValue(false);
+        vi.useFakeTimers();
+
+        native.close(win);
+        await vi.advanceTimersByTimeAsync(30_000);
+
+        expect(native.exited).toBe(false);
+        expect(runtime.enforceIdleAutoLock).toHaveBeenCalledWith(runtime.instance);
+    });
+
+    it('goes on with its window when the restart is refused', async () => {
+        const { native, win } = await boot();
+        const refusal = { ok: false, reason: 'wallet operation in progress', retryable: true };
+        updater.restartAndInstall.mockResolvedValueOnce(refusal);
+
+        await expect(restart()).resolves.toEqual(refusal);
+
+        expect(native.open()).toEqual([win]);
+        expect(win.hide).not.toHaveBeenCalled();
+        expect(native.exited).toBe(false);
+        native.close(win);
+        expect(native.exited).toBe(true);
+    });
+
+    it('opens a window again when the restart fails, and still guards the next send', async () => {
+        const { native, win } = await boot();
+        const finishFirst = holdSend(win);
+        await restart();
+        await finishFirst();
+        expect(native.open()).toEqual([]);
+        protocol.pickDeepLinkTarget.mockReturnValue(null);
+
+        native.relaunchError = 'relaunch failed';
+        native.finishRelaunch();
+
+        await vi.waitFor(() => expect(native.open()).toHaveLength(1));
+        expect(native.exited).toBe(false);
+        expect(runtime.tearDownHost).not.toHaveBeenCalled();
+
+        const [reopened] = native.open();
+        const finishSend = holdSend(reopened);
+        expect(native.close(reopened)).toBe(false);
+        expect(native.exited).toBe(false);
+        await finishSend();
+        expect(native.exited).toBe(true);
+    });
+
+    it('ends the app itself when the updater neither restarts nor reports', async () => {
+        const { native } = await boot();
+        vi.useFakeTimers();
+
+        await restart();
+        expect(native.exited).toBe(false);
+        vi.advanceTimersByTime(10_000);
+
+        expect(native.exited).toBe(true);
+    });
+
+    it.each(['close', 'quit'])('still installs when the last window goes by %s during the native fetch', async (how) => {
+        const { native, main, win } = await boot();
+        if (how === 'quit') main.createWindow();
+        await startFetch();
+
+        if (how === 'close') native.close(win);
+        else native.quit();
+        // Another quit during the wait changes nothing.
+        native.quit();
+        expect(native.open()).toEqual([]);
+        expect(native.exited).toBe(false);
+        expect(runtime.tearDownHost).not.toHaveBeenCalled();
+
+        native.nativeRestart();
+        native.finishRelaunch();
+        expect(native.relaunched, 'the new version starts').toBe(true);
+        expect(native.exited).toBe(true);
+        expect(runtime.tearDownHost).toHaveBeenCalledOnce();
+    });
+
+    it('gives the native fetch five minutes without a window, then ends the app', async () => {
+        const { native, win } = await boot();
+        await startFetch();
+        vi.useFakeTimers();
+
+        native.close(win);
+        await vi.advanceTimersByTimeAsync(299_999);
+        expect(native.exited).toBe(false);
+        expect(runtime.enforceIdleAutoLock).toHaveBeenCalledWith(runtime.instance);
+        await vi.advanceTimersByTimeAsync(1);
+
+        expect(native.exited).toBe(true);
+    });
+
+    it('goes back to the short limit once the fetch is done', async () => {
+        const { native, win } = await boot();
+        await startFetch();
+        vi.useFakeTimers();
+        native.close(win);
+        vi.advanceTimersByTime(60_000);
+
+        native.nativeRestart();
+        vi.advanceTimersByTime(9_999);
+        expect(native.exited).toBe(false);
+        vi.advanceTimersByTime(1);
+
+        expect(native.exited).toBe(true);
+    });
+
+    it('never ends an app whose window was opened again during the fetch', async () => {
+        const { native, win } = await boot();
+        await startFetch();
+        vi.useFakeTimers();
+        native.close(win);
+        protocol.pickDeepLinkTarget.mockReturnValue(null);
+        electron.appListeners.get('activate')();
+        await vi.advanceTimersByTimeAsync(600_000);
+        expect(native.open()).toHaveLength(1);
+        expect(native.exited).toBe(false);
+
+        native.nativeRestart();
+        native.finishRelaunch();
+        expect(native.relaunched).toBe(true);
+        expect(native.exited).toBe(true);
+    });
+
+    it('still asks about an unsent form when a window is closed during the fetch', async () => {
+        const { native, win } = await boot();
+        native.dirtyPages.add(win);
+        await startFetch();
+
+        expect(native.close(win)).toBe(false);
+        expect(electron.dialog.showMessageBoxSync).toHaveBeenCalledOnce();
+        expect(native.open()).toEqual([win]);
+    });
+
+    it.each(['close', 'quit'])('holds a %s during the fetch for a send, then waits for the updater', async (how) => {
+        const { native, win } = await boot();
+        await startFetch();
+        const finishSend = holdSend(win);
+
+        if (how === 'close') native.close(win);
+        else native.quit();
+        expect(native.open()).toEqual([win]);
+        await finishSend();
+        expect(native.open()).toEqual([]);
+        expect(native.exited).toBe(false);
+
+        native.nativeRestart();
+        native.finishRelaunch();
+        expect(native.relaunched).toBe(true);
+        expect(native.exited).toBe(true);
+    });
+
+    it('does not pass on a second restart request during the fetch', async () => {
+        const { native, win } = await boot();
+        await startFetch();
+        await expect(restart()).resolves.toEqual({ ok: true });
+        expect(updater.restartAndInstall).toHaveBeenCalledOnce();
+
+        // A failed check from the menu is not a failed restart either.
+        updater.attachUpdater.mock.calls[0][0].onEvent({ type: 'error', info: { message: 'offline' } });
+        native.close(win);
+        expect(native.exited).toBe(false);
+    });
+
+    it.each(['open', 'closed'])('reports a failed fetch with the window %s, and the next close ends the app', async (window) => {
+        const { native, win } = await boot();
+        updater.attachUpdater.mock.calls[0][0].onEvent({ type: 'ready', info: { version: '1.0.2' } });
+        await startFetch();
+        if (window === 'closed') {
+            native.close(win);
+            protocol.pickDeepLinkTarget.mockReturnValue(null);
+        }
+
+        native.failNative('signature');
+
+        await vi.waitFor(() => expect(native.open()).toHaveLength(1));
+        await expect(retainedUpdate()).resolves.toEqual({ type: 'rejected', info: {} });
+        expect(native.exited).toBe(false);
+        native.close(native.open()[0]);
+        expect(native.exited).toBe(true);
+    });
+
+    it('does not wait when the updater refuses, or fails within the request', async () => {
+        const { native, win } = await boot();
+        updater.restartAndInstall.mockResolvedValueOnce({ ok: false, reason: 'update is not ready' });
+        await restart();
+        updater.restartAndInstall.mockImplementationOnce(async () => {
+            native.failNative('no feed');
+            return { ok: true };
+        });
+        await restart();
+
+        native.close(win);
+        expect(native.exited).toBe(true);
+    });
+
+    it('does not hold up the Mac shutting down during the fetch', async () => {
+        const { native } = await boot();
+        await startFetch();
+
+        electron.powerMonitorListeners.get('shutdown')();
+        native.quit();
+
+        expect(native.exited).toBe(true);
+        expect(runtime.tearDownHost).toHaveBeenCalledOnce();
+    });
+
+    it.each(['win32', 'linux'])('lets the %s updater quit the app as before', async (platform) => {
+        const { native } = await boot(platform);
+        await startFetch();
+
+        native.quit();
+
+        expect(native.exited).toBe(true);
+    });
+
+    it('holds an update restart for a send that begins while the window of a held one unloads', async () => {
+        const { native, win } = await boot();
+        const finishFirst = holdSend(win);
+        await restart();
+        let finishSecond;
+        duringUnload(win, () => { finishSecond = holdSend(win); });
+        protocol.pickDeepLinkTarget.mockReturnValue(null);
+
+        await finishFirst();
+        native.finishRelaunch();
+        expect(native.exited, 'the second send is still in flight').toBe(false);
+        expect(runtime.tearDownHost).not.toHaveBeenCalled();
+
+        await vi.waitFor(() => expect(native.open()).toHaveLength(1));
+        await finishSecond();
+        native.finishRelaunch();
+        expect(native.relaunched).toBe(true);
+        expect(native.exited).toBe(true);
+    });
+
+    it('gives a send that begins after the deadline of a stuck one its own wait, and ends at the next', async () => {
+        const { native, win } = await boot();
+        holdSend(win);
+        vi.useFakeTimers();
+        await restart();
+        duringUnload(win, () => { holdSend(win); });
+        protocol.pickDeepLinkTarget.mockReturnValue(null);
+
+        await vi.advanceTimersByTimeAsync(15_000);
+        native.finishRelaunch();
+        expect(native.exited).toBe(false);
+        await vi.advanceTimersByTimeAsync(14_999);
+        expect(native.exited).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        native.finishRelaunch();
+
+        expect(native.exited).toBe(true);
+    });
+
+    it('ends by itself after a send held the exit the updater asked for once', async () => {
+        const { native, win } = await boot();
+        await startFetch();
+        let finishSend;
+        duringUnload(win, () => { finishSend = holdSend(win); });
+        protocol.pickDeepLinkTarget.mockReturnValue(null);
+        native.close(win);
+        native.nativeRestart();
+        native.finishRelaunch();
+        expect(native.exited).toBe(false);
+        await vi.waitFor(() => expect(native.open()).toHaveLength(1));
+
+        vi.useFakeTimers();
+        await finishSend();
+        vi.advanceTimersByTime(10_000);
+
+        expect(native.exited).toBe(true);
+        expect(native.relaunched).toBe(true);
     });
 });
 

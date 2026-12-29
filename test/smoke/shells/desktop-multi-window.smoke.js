@@ -23,8 +23,8 @@
 //   4. Deep-link forwarder targets the focused window (or last-created
 //      fallback) instead of a singleton; updater events broadcast to
 //      every live window.
-//   5. macOS close hides the window, dock activation reveals it, and a fully
-//      closed app opens a window through the idle auto-lock gate.
+//   5. Closing the last window ends the app, dock activation reveals a window
+//      that is not visible, and showing one goes through the idle auto-lock gate.
 //   6. Successful session and wallet-selection changes notify sibling
 //      renderers, and normal window bounds survive close and reopen.
 
@@ -100,7 +100,7 @@ assert.ok(/buildApplicationMenu\(\);[\s\S]*?canCreateWindows = true;\s*\n\s*inst
 assert.ok(/app\.on\('activate',[\s\S]*?restoreWindowAfterIdleCheck\(\)/.test(src),
     'app.activate reveals a hidden window or opens one through the idle-check helper');
 
-// A windowless app keeps the vault open, and a new renderer re-stamps
+// An app with no visible window keeps the vault open, and a renderer re-stamps
 // the idle clock on its first message, so the check must finish first.
 const helper = src.slice(src.indexOf('function openWindowAfterIdleCheck('));
 assert.ok(helper.length > 0 && src.includes('function openWindowAfterIdleCheck('),
@@ -115,10 +115,13 @@ const restoreHelper = src.slice(src.indexOf('function restoreWindowAfterIdleChec
 assert.ok(restoreHelper.indexOf('runWindowlessIdleGate(') !== -1
     && restoreHelper.indexOf('runWindowlessIdleGate(') < restoreHelper.indexOf('revealWindow(target)'),
     'restoring a hidden window reveals it through the idle gate');
-assert.ok(/applyWindowCloseConvention\(win,\s*event\)[\s\S]*?startWindowlessIdleLock\(\)/.test(src),
-    'hiding the last visible window starts the windowless idle check');
-assert.ok(/\['darwin', 'win32', 'linux'\]\.includes\(platform\) \|\| quitting[\s\S]*?event\.preventDefault\(\);[\s\S]*?win\.hide\(\)/.test(src),
-    'window close hides on every platform unless the application is explicitly quitting');
+assert.ok(/win\.on\('close',[\s\S]*?holdCloseForActiveWork\(win\)[\s\S]*?startWindowlessIdleLock\(\)/.test(src),
+    'closing the last visible window starts the windowless idle check for the minimized ones');
+assert.ok(!/\.hide\(\)/.test(src),
+    'no window is hidden instead of closed');
+assert.ok(/win\.on\('closed',[\s\S]*?endAfterLastWindow/.test(src)
+    && /app\.on\('window-all-closed',[\s\S]*?endAfterLastWindow/.test(src),
+    'the app ends once its last window is closed');
 assert.ok(/function installTray\([\s\S]*?platform === 'darwin'[\s\S]*?new Tray\([\s\S]*?restoreWindowAfterIdleCheck\(\)/.test(src),
     'Windows and Linux install a tray that restores the wallet through the idle gate');
 assert.ok(/function createWindow\([^)]*\)\s*\{\s*\/\/[^\n]*\n\s*stopWindowlessIdleLock\(\);/.test(src),
@@ -143,5 +146,5 @@ assert.ok(/new FileWindowBoundsStore\(windowBoundsPathFor\(app\.getPath\('userDa
     'normal window bounds persist, restore, and cascade against the current displays');
 
 console.log(
-    'OK: desktop-multi-window smoke (§24.6 / G057 window creation, routing, sibling state sync, dock and tray reopen, and remembered bounds)',
+    'OK: desktop-multi-window smoke (§24.6 / G057 window creation, routing, sibling state sync, close ends the app, dock and tray raise, and remembered bounds)',
 );
