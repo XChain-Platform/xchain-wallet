@@ -42,10 +42,16 @@ import '../../i18n/locales/en/confirmStandard.js';
 import '../../i18n/locales/en/actionWarnings.js';
 import '../../i18n/locales/en/addressList.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/preflightCopy.js';
 import '../../i18n/locales/en/send.js';
 
 const DRYRUN_UNAVAILABLE = 'DRYRUN_UNAVAILABLE';
 const DRYRUN_ORACLE_FEES_OWED = 'DRYRUN_ORACLE_FEES_OWED';
+const OWED_OUTPUT_COPY = Object.freeze({
+    DRYRUN_ORACLE_FEES_OWED: 'confirmStandard.warning.oracleFeesOwed',
+    DRYRUN_NATIVE_FEE_OWED: 'preflightCopy.notice.nativeFeeOwed',
+    DRYRUN_COIN_PAYMENTS_OWED: 'preflightCopy.notice.coinPaymentsOwed',
+});
 
 /** A warning finding as a point: the copy the wallet vouches for, the producer's own words beneath. */
 function warningPoint(f, key) {
@@ -491,6 +497,7 @@ export function confirmHeadline({ variant = 'action', actionName = '', decoded =
  * @property {string} value          the text, also the full-value title when it is cut short
  * @property {boolean} [address]     the value is an address (cut in the middle, not at the end)
  * @property {import('react').ReactNode} [node]   drawn in place of the text; value stays the title
+ * @property {boolean} [wrap]        shown whole over several lines instead of cut short
  * @property {string[]} [chips]      drawn as lock chips across the card's width (a token's locks)
  * @property {string} [testId]
  * @property {string} [assetTick]    draws this asset's token or coin icon beside the label
@@ -690,6 +697,7 @@ export function withNetworkFact({ facts = [], chainName = '' } = {}) {
  * @property {string} ticker
  * @property {string|null} [fiat]
  * @property {string} [display]           the fee-line value when it says more than the amount (a donation's recipient)
+ * @property {boolean} [wrap]             the row is shown whole over several lines
  * @property {boolean} [notRefunded]      a native-coin protocol fee: an output that stays paid if the action is rejected
  */
 
@@ -718,6 +726,7 @@ export function feeFacts(fees) {
                 label: String(fee.label || ''),
                 value: fee.notRefunded ? t('confirmStandard.notRefunded', { value: priced }) : priced,
                 testId: `confirm-fee-${fee.key}`,
+                ...(fee.wrap ? { wrap: true } : {}),
             };
         });
 }
@@ -725,6 +734,7 @@ export function feeFacts(fees) {
 /**
  * @typedef {object} ConfirmStatus
  * @property {'success'|'danger'|'info'} tone
+ * @property {boolean} [caution]         danger paint with warning semantics
  * @property {string} title
  * @property {Array<{ key: string, text: string, detail?: string|null, place?: 'lead'|'after' }>} points
  *   each point is one issue, and several issues are a bulleted list (U101); a
@@ -767,11 +777,11 @@ export function confirmStatus({ report = null, applies = true, loading = false, 
     }
     const S = PREFLIGHT_CHECK_STATES;
     const findings = Array.isArray(report?.findings) ? report.findings : [];
-    const oracleOwed = findings.find((f) => f?.code === DRYRUN_ORACLE_FEES_OWED) || null;
+    const owedOutputs = findings.filter((f) => Object.hasOwn(OWED_OUTPUT_COPY, f?.code));
     const checkState = preflightCheckState(report);
-    // Owed oracle fees keep the red notice they raise today, so the calm
-    // settlement note never carries them.
-    const state = checkState === S.SETTLE_CHECKS && oracleOwed ? S.PARTIAL : checkState;
+    // Owed-output disclosures keep the red notice the existing oracle-fee
+    // disclosure raises, so the calm settlement note never carries them.
+    const state = checkState === S.SETTLE_CHECKS && owedOutputs.length > 0 ? S.PARTIAL : checkState;
     if (state === S.SETTLE_CHECKS) {
         // The wallet's headline names which limits wait; the SDK's reason text
         // is report-reader wording, so it stays out of this note.
@@ -845,13 +855,18 @@ export function confirmStatus({ report = null, applies = true, loading = false, 
     }
     // One short line, never a block (operator 2026-11-16).
     if (state === S.NOT_CHECKED) title = t('confirmStandard.warning.notCheckedLine');
-    // A batch's oracle usage fees are a disclosure, not a verdict: the probe
-    // carries no outputs, so the amounts owed are said whatever the state.
-    if (oracleOwed) {
-        points.push({ key: 'oracle-owed', text: t('confirmStandard.warning.oracleFeesOwed'), detail: String(oracleOwed.message || '').trim() || null });
+    // A batch probe carries no outputs, so each amount it says the transaction
+    // owes is a disclosure rather than a verdict. Say every disclosure whatever
+    // the state, while leaving signature policy unchanged for info findings.
+    for (const owed of owedOutputs) {
+        points.push({
+            key: owed.code === DRYRUN_ORACLE_FEES_OWED ? 'oracle-owed' : `owed-${owed.code}`,
+            text: t(OWED_OUTPUT_COPY[owed.code]),
+            detail: String(owed.message || '').trim() || null,
+        });
         if (!title) {
             title = t('confirmStandard.warning.warn');
-            slotState = 'oracleFees';
+            slotState = owed.code === DRYRUN_ORACLE_FEES_OWED ? 'oracleFees' : 'owedOutputs';
         }
     }
     if (!title) {
@@ -859,6 +874,7 @@ export function confirmStatus({ report = null, applies = true, loading = false, 
     }
     return {
         tone: 'danger',
+        caution: state === S.WARN,
         title,
         points,
         overrides,

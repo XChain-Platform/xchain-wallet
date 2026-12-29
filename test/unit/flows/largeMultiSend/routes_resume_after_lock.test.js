@@ -127,7 +127,10 @@ describe('large multi-send Resume after a lock', () => {
         const before = session(disk, chain);
         const first = resume(jobId, before);
         await vi.advanceTimersByTimeAsync(POLL_MS);
+        expect(before.vault.isOpen).toBe(true);
+        await expect(status(jobId, before)).resolves.toMatchObject({ running: true });
         before.vault.close();
+        expect(before.vault.isOpen).toBe(false);
 
         const after = session(disk, chain);
         const second = resume(jobId, after);
@@ -138,7 +141,18 @@ describe('large multi-send Resume after a lock', () => {
         await expect(second).resolves.toEqual({ value: { jobId } });
         expect((await first).error).toBeInstanceOf(Error);
         await expect(status(jobId, after)).resolves.toMatchObject({
-            state: 'complete', batches: [{ index: 0, state: 'confirmed', txids: [TXID] }],
+            state: 'complete',
+            running: false,
+            batches: [{
+                index: 0,
+                state: 'confirmed',
+                fundingTxid: null,
+                fundingState: 'broadcast',
+                commitConfirmed: false,
+                rowCount: 1,
+                mined: true,
+                txids: [TXID],
+            }],
         });
         expect(chain.sdk.encoder.broadcastTx).not.toHaveBeenCalled();
         expect(before.signer.signPsbt).not.toHaveBeenCalled();

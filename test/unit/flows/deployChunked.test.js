@@ -44,6 +44,14 @@ import {
 
 const FROM = { address: 'addr-1', publicKey: '02ab', derivationPath: "m/84'/1'/0'/0/0", addressId: 'a1' };
 const HASH = 'a'.repeat(64);
+const LOAD_REFUSAL = 'invalid: CODE_ENCODING (contract needs more than 250000 gas to load)';
+
+/** The load limit in force: the long source is refused, a small one is priced. */
+function quoteWithLoadLimit() {
+    return vi.fn(async ({ params }) => (String(params.CODE).length > 100
+        ? { supported: true, valid: false, error: LOAD_REFUSAL }
+        : { supported: true, valid: null, xchainFee: '1', constructorFees: { least: {}, chosenLimit: {} } }));
+}
 
 function checkedCompose(actionData, sequence) {
     return {
@@ -241,6 +249,61 @@ describe('PC-38 deployChunkedRun', () => {
         const { opts } = baseOpts({ opts: { code: 'small' } });
         await expect(deployChunkedRun(opts)).rejects.toThrow(/single DEPLOY/);
         expect(submitAction).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['bitcoin paid in XCHAIN', false],
+        ['bitcoin paid in bitcoin', true],
+        ['litecoin', true],
+        ['dogecoin', true],
+    ])('checks the complete source before part 1 on %s', async (_lane, payFeeInNativeCoin) => {
+        const vault = fakeVault();
+        const sdk = fakeSdk({
+            quoteNativeFee: quoteWithLoadLimit(),
+        });
+        const { opts } = baseOpts({ vault, sdk, opts: { payFeeInNativeCoin, approvedNativeFeeSats: '1000', approvedXchainFee: '1' } });
+
+        await expect(deployChunkedRun(opts)).rejects.toMatchObject({ name: 'DeployStoppedError', code: 'contract-refused' });
+        expect(composeActionForConfirm).not.toHaveBeenCalled();
+        expect(submitAction).not.toHaveBeenCalled();
+        expect(vault.store.size).toBe(0);
+    });
+
+    it('saves the complete-source refusal on resume before checking another part', async () => {
+        const vault = fakeVault();
+        vault.store.set('resume-1', {
+            schemaVersion: 1,
+            id: 'resume-1',
+            walletId: 'w1',
+            chainId: 'c',
+            sourceAddress: FROM.address,
+            codeHash: HASH,
+            code: 'x'.repeat(500),
+            totalChunks: 3,
+            chunks: [
+                { index: 0, txid: 'tx0', actionIndex: '1000' },
+                { index: 1, txid: null, actionIndex: null },
+                { index: 2, txid: null, actionIndex: null },
+            ],
+            assembleParams: { VERSION: '2', CODE_HASH: HASH, GAS_LIMIT: '100000' },
+            deployTxid: null,
+            contractActionIndex: null,
+            stage: 'chunking',
+            createdAt: new Date().toISOString(),
+            name: 'Thing',
+        });
+        const sdk = fakeSdk({
+            quoteNativeFee: quoteWithLoadLimit(),
+        });
+        const { opts } = baseOpts({ vault, sdk, opts: { resumeId: 'resume-1', approvedXchainFee: '1' } });
+
+        await expect(deployChunkedRun(opts)).rejects.toMatchObject({ name: 'DeployStoppedError', code: 'contract-refused' });
+        expect(composeActionForConfirm).not.toHaveBeenCalled();
+        expect(vault.store.get('resume-1')).toMatchObject({
+            stage: 'failed',
+            failureCode: 'contract-refused',
+            failureReason: LOAD_REFUSAL,
+        });
     });
 
     it('sends every carrier in order, then the assembler last', async () => {
@@ -864,12 +927,18 @@ describe('a resumed assembler asks what it already produced before re-sending', 
             assembly_status: 'invalid: CODE_HASH (mismatch)',
         }]);
         submitAction.mockImplementation(async () => ({ txid: 'tx-2', indexed: { action_index: 3100 } }));
+        sdk.getAction.mockImplementation(async (idx) => (String(idx) === '3100'
+            ? { action_index: 3100, deployed_contract_index: 3100, assembly_status: 'valid' }
+            : String(idx) === ASM
+                ? { action_index: ASM, deployed_contract_index: null, assembly_status: 'invalid: CODE_HASH (mismatch)' }
+                : { status: 'valid', code_hash: HASH, chunk_index: Number(idx) - 900 }));
         const { opts } = baseOpts({ vault, sdk, opts: { resumeId: 'r1' } });
         await deployChunkedRun(opts);
 
         const sent = submitAction.mock.calls.map((c) => c[0].actionData.params);
         expect(sent).toHaveLength(1);
         expect(sent[0].VERSION).toBe('2');
+        expect(vault.store.get('r1')).toMatchObject({ stage: 'done', contractActionIndex: '3100' });
     });
 
     it('waits on the txid first when the assembling leg has not indexed yet', async () => {
@@ -955,6 +1024,33 @@ describe('a fresh run records the contract index the explorer resolves', () => {
         const { opts } = baseOpts({ vault, sdk });
         await deployChunkedRun(opts);
         expect([...vault.store.values()][0].contractActionIndex).toBe('1004');
+    });
+
+    it.each(['out_of_resource', 'failed', 'reverted'])
+    ('keeps a final transaction with status %s out of the published state', async (status) => {
+        let n = 0;
+        submitAction.mockImplementation(async () => {
+            n += 1;
+            return { txid: `tx${n}`, indexed: { action_index: 1000 + n } };
+        });
+        const vault = fakeVault();
+        const sdk = fakeSdk({
+            getAction: vi.fn(async () => ({
+                status,
+                deployed_contract_index: null,
+                assembly_status: status,
+            })),
+        });
+        const { opts } = baseOpts({ vault, sdk });
+
+        await expect(deployChunkedRun(opts)).rejects.toMatchObject({ code: 'start-up-failed' });
+        const record = [...vault.store.values()][0];
+        expect(record).toMatchObject({
+            stage: 'assembling',
+            contractActionIndex: null,
+            failureCode: 'start-up-failed',
+            failureReason: status,
+        });
     });
 });
 

@@ -54,6 +54,7 @@ function FeesCardContent({
     nativeFeeProps = null,
     nativeSwitch,
     fiat = null,
+    unpricedText = '',
 }) {
     const selectorProps = feeSelector?.props || {};
     const toggleProps = children?.props || {};
@@ -98,7 +99,8 @@ function FeesCardContent({
         fiatText: totalFiat,
     });
     const pendingText = t('flows.feesCard.calculating');
-    const reviewText = t('flows.feesCard.pricedAtReview');
+    // The review itself passes its own words: there is no later review to price at.
+    const reviewText = unpricedText || t('flows.feesCard.pricedAtReview');
     const unresolvedText = quoteUnavailable ? reviewText : pendingText;
     // Data state, not a toggle: the safety text shows only for an unverified fee.
     const showUnverifiedHint = Boolean(effectiveNativeFeeProps?.unverified && payInNative);
@@ -129,7 +131,7 @@ function FeesCardContent({
                             ? `${normalized.free ? '0' : protocolNative} ${ticker}`
                             : `${protocolXchain ?? '0'} XCHAIN`}
                     fiat={protocolFiat}
-                    control={showNativeSwitch ? (
+                    control={showNativeSwitch && !mandatory ? (
                         <Switch
                             label={(
                                 <span className={styles.visuallyHidden}>
@@ -138,11 +140,17 @@ function FeesCardContent({
                             )}
                             className={styles.protocolSwitch}
                             checked={checked}
-                            disabled={mandatory || effectiveNativeFeeProps?.disabled === true}
+                            disabled={effectiveNativeFeeProps?.disabled === true}
                             onChange={(event) => effectiveNativeFeeProps?.onChange?.(event.target.checked)}
                         />
                     ) : null}
                 />
+                {showNativeSwitch && mandatory ? (
+                    // No choice here, so the switch is a line of its own that says which coin pays.
+                    <div className={`${styles.row} ${styles.lockedSwitch}`} data-fees-row="switch">
+                        <Switch label={t('flows.protocolFee.toggleLabel', { ticker })} checked disabled onChange={() => {}} />
+                    </div>
+                ) : null}
                 {showUnverifiedHint ? (
                     <p className={styles.hint} data-fees-unverified-hint="">
                         {t('flows.protocolFee.unverifiedNotice')}

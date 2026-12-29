@@ -9,6 +9,8 @@ import { defaultRegistry } from '../../../../packages/core/src/registry/index.js
 import { compiledPayloadByteLen } from '../../../../packages/core/src/flows/envelopeSelection.js';
 import {
     estimateJobFee,
+    largeMultiSendComparisonIds,
+    largeMultiSendPeopleCount,
     planBatches,
 } from '../../../../packages/core/src/flows/largeMultiSend/planBatches.js';
 import { quoteMultipartFile } from '../../../../packages/core/src/flows/multipartFilePlan.js';
@@ -62,6 +64,24 @@ function actionParams(input, batch) {
     return buildSendParams(input
         .slice(batch.firstRow, batch.firstRow + batch.rowCount)
         .map(({ address, tick, amount }) => ({ to: address, tick, amount })));
+}
+
+function planForComparison(input, chain = BTC, from = FROM) {
+    return planBatches({
+        rows: input,
+        chain,
+        from,
+        capacity: { carrier: 'envelope', maxBytes: 10_000_000 },
+    });
+}
+
+function sendAction(input) {
+    return sdk.actions.createAction({
+        action: 'SEND',
+        params: buildSendParams(input.map(({ address, tick, amount }) => ({
+            to: address, tick, amount,
+        }))),
+    }).actionString;
 }
 
 describe('large multi-send batch planning', () => {
@@ -142,6 +162,84 @@ describe('large multi-send batch planning', () => {
             .not.toBe(first.jobId);
         expect(planBatches({ rows: input, chain: DOGE, from: `${FROM}x`, capacity }).jobId)
             .not.toBe(first.jobId);
+    });
+
+    it('compares lists by exact recipient totals across packing, merges, order and spelling', () => {
+        const recipientB = bitcoin.address.toBech32(Buffer.alloc(20, 7), 0, 'bcrt');
+        const base = [
+            { address: ADDRESS, tick: 'DANK', amount: '1.0' },
+            { address: recipientB, tick: 'PEPE', amount: '2' },
+            { address: ADDRESS, tick: 'DANK', amount: '3' },
+        ];
+        const expected = largeMultiSendComparisonIds(planForComparison(base));
+        const changedSender = largeMultiSendComparisonIds(planForComparison(base, BTC, `${FROM}x`));
+        const merged = largeMultiSendComparisonIds(planForComparison([
+            { address: ADDRESS, tick: 'DANK', amount: '4' },
+            { address: recipientB, tick: 'PEPE', amount: '2.0' },
+        ]));
+        const reordered = largeMultiSendComparisonIds(planForComparison([...base].reverse()));
+        const upperBech32 = largeMultiSendComparisonIds(planForComparison(base.map((row) => ({
+            ...row, address: row.address.toUpperCase(),
+        }))));
+        const legacy = bitcoin.payments.p2pkh({
+            hash: Buffer.alloc(20, 8), network: bitcoin.networks.bitcoin,
+        }).address;
+
+        expect(expected).toHaveLength(1);
+        expect(changedSender).toEqual(expected);
+        expect(merged).toEqual(expected);
+        expect(reordered).toEqual(expected);
+        expect(upperBech32).toEqual(expected);
+        for (const changed of [
+            base.map((row, index) => (index === 0 ? { ...row, amount: '1.1' } : row)),
+            base.map((row, index) => (index === 0 ? { ...row, tick: 'OTHER' } : row)),
+            base.map((row, index) => (index === 0 ? { ...row, address: recipientB } : row)),
+        ]) {
+            expect(largeMultiSendComparisonIds(planForComparison(changed))).not.toEqual(expected);
+        }
+        expect(largeMultiSendComparisonIds(planForComparison(base, DOGE))).not.toEqual(expected);
+        expect(largeMultiSendComparisonIds(planForComparison([
+            { address: legacy, tick: 'DANK', amount: '1' },
+        ], 'bitcoin-mainnet'))).not.toEqual(largeMultiSendComparisonIds(planForComparison([
+            { address: legacy.toLowerCase(), tick: 'DANK', amount: '1' },
+        ], 'bitcoin-mainnet')));
+    });
+
+    it('matches an older 8,000 plus 1 packing and ignores unreadable stored SEND text', () => {
+        const input = Array.from({ length: 8_001 }, () => ({
+            address: ADDRESS, tick: 'DANK', amount: '1',
+        }));
+        const current = planForComparison(input);
+        const older = {
+            ...current,
+            batches: [
+                { actionString: sendAction(input.slice(0, 8_000)) },
+                { actionString: sendAction(input.slice(8_000)) },
+            ],
+        };
+
+        expect(current.batches).toHaveLength(1);
+        expect(largeMultiSendComparisonIds(current)).toHaveLength(1);
+        expect(largeMultiSendComparisonIds(older)).toEqual(largeMultiSendComparisonIds(current));
+        expect(() => largeMultiSendComparisonIds({
+            ...older, batches: [{ actionString: 'SEND|not-readable' }],
+        })).not.toThrow();
+        expect(largeMultiSendComparisonIds({
+            ...older, batches: [{ actionString: 'SEND|not-readable' }],
+        })).toEqual([]);
+    });
+
+    it('counts an address once however many payments it gets, and nothing it cannot read', () => {
+        const two = sendAction([
+            { address: ADDRESS, tick: 'DANK', amount: '1' },
+            { address: ADDRESS, tick: 'PEPE', amount: '2' },
+            { address: FROM, tick: 'DANK', amount: '3' },
+        ]);
+        expect(largeMultiSendPeopleCount(two, 'bitcoin-regtest')).toBe(2);
+        expect(largeMultiSendPeopleCount(sendAction([
+            { address: ADDRESS, tick: 'DANK', amount: '1' },
+        ]), 'bitcoin-regtest')).toBe(1);
+        expect(largeMultiSendPeopleCount('SEND|not-readable', 'bitcoin-regtest')).toBeNull();
     });
 
     it('matches the multipart upload quote for every envelope payload', () => {

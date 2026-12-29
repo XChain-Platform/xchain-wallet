@@ -11,6 +11,7 @@
 const messages = {
     "screen.OrderDetail.autoPayOff": "自动付款已关闭（仅通知）",
     "screen.OrderDetail.autoPayOn": "自动付款已开启",
+    "screen.OrderDetail.missedPayment": "有买家未按时付款。请取消此订单，然后用剩余部分重新下单。",
     "screen.OrderDetail.openMarket": "打开 {base} / {quote} 市场",
     "screen.OrderDetail.openMarketDesc": "查看订单簿并交易",
     "screen.OrderDetail.orderActions": "订单操作",

@@ -29,6 +29,6 @@ describe('firmware low-coverage branches', () => {
     });
 
     it('pads missing right-side numeric version segments', () => {
-        expect(compareVersions('1.0.1', '1')).toBe(1);
+        expect(compareVersions('9.0.1', '9')).toBe(1);
     });
 });

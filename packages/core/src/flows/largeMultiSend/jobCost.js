@@ -17,7 +17,7 @@ const DATA_OUTPUT_VBYTES = 92;
 const CHUNK_BYTES = 476;
 const FULL_CHUNK_SPEND_VBYTES = 695;
 // Allow for a balance spread over a few coins, which the first wave gathers.
-const FUNDING_INPUTS = 5;
+export const FUNDING_INPUTS = 5;
 const BASE58_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{25,35}$/;
 
 function spendsLegacyInput(from, descriptor) {
@@ -25,7 +25,8 @@ function spendsLegacyInput(from, descriptor) {
     return BASE58_ADDRESS.test(String((typeof from === 'string' ? from : from?.address) ?? ''));
 }
 
-function sourceShape(from, descriptor) {
+/** The input, change and overhead sizes the encoder charges a transaction from this source. */
+export function sourceShape(from, descriptor) {
     return {
         overhead: TX_OVERHEAD_VBYTES,
         input: spendsLegacyInput(from, descriptor) ? LEGACY_INPUT_VBYTES : SEGWIT_INPUT_VBYTES,

@@ -242,12 +242,32 @@ describe('submitFailureMessage native-fee verdicts', () => {
     };
 
     it.each([
-        ['invalid: mint exceeds MINT_ADDRESS_MAX', 'mint exceeds MINT_ADDRESS_MAX'],
-        ['invalid: MINT_START_BLOCK (not reached)', 'MINT_START_BLOCK (not reached)'],
-    ])('shows the refused field for %s instead of the generic line', (detail, shown) => {
+        ['invalid: mint exceeds MINT_ADDRESS_MAX', 'mint exceeds MINT_ADDRESS_MAX',
+            ' Waiting will not change this, so adjust the action and try again.'],
+        ['invalid: MINT_START_BLOCK', 'MINT_START_BLOCK', ''],
+    ])('shows the refused field for %s instead of the generic line', (detail, shown, finalAdvice) => {
         const message = submitFailureMessage(verdict(detail), { coinTicker: 'LTC', mandatory: true });
         expect(message).toBe(`The network would refuse this action as it stands: ${shown}. Nothing was `
-            + 'signed or sent. Waiting will not change this, so adjust the action and try again.');
+            + `signed or sent.${finalAdvice}`);
+    });
+
+    it.each([
+        ['litecoin-mainnet', "Trades between two chains aren't open on mainnet yet."],
+        ['dogecoin-testnet', "Trades between two chains aren't open on this network yet."],
+    ])('uses the shared cross-chain notice for %s', (chainId, notice) => {
+        const message = submitFailureMessage(
+            verdict('invalid: GET_COIN (cross-chain not enabled)'),
+            { coinTicker: 'LTC', mandatory: true, chainId },
+        );
+        expect(message).toBe(`${notice} Nothing was signed or sent.`);
+        expect(message).not.toContain('Waiting will not change this');
+    });
+
+    it('says to try again when the fee service is only busy', () => {
+        const message = submitFailureMessage(
+            verdict('fee quote busy (3 quotes already pending); retry shortly'), { coinTicker: 'LTC', mandatory: true },
+        );
+        expect(message).toBe("The network is busy and couldn't check this yet. Nothing was sent. Try again in a few seconds.");
     });
 
     it('still hides a verdict that carries wire text', () => {
@@ -263,6 +283,16 @@ describe('submitFailureMessage native-fee verdicts', () => {
         expect(isShowableRefusal('TypeError: x is not a function')).toBe(false);
         expect(isShowableRefusal('fetchQuote: {"token":"secret"}')).toBe(false);
         expect(isShowableRefusal('')).toBe(false);
+    });
+
+    it('explains a signing-time protocol fee increase in site wording', () => {
+        const err = new NativeFeeForfeitError({
+            reason: 'increased',
+            quote: { error: 'the protocol fee increased after approval' },
+        });
+        expect(submitFailureMessage(err, { coinTicker: 'LTC', mandatory: true })).toBe(
+            'The protocol fee went up after you approved it. Nothing was sent. Ask the site to try again.',
+        );
     });
 });
 

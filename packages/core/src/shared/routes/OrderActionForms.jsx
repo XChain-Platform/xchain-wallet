@@ -15,16 +15,21 @@
 // action index, reads it with the same fixed reads Order detail makes
 // (loadOrderDetail), and draws the standard Edit Order or Cancel Order form
 // pre-filled from it. A broadcast cancel leaves the session's Cancelling mark,
-// so Order detail and My Orders show it at once when Back returns there.
+// so Order detail and My Orders show it at once when Back returns there. A
+// cancel that waits for the order's payments shows the line Order detail
+// shows, not the form.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { EmptyState, FormPage, PageHeader, Screen, StatusMessage } from '@xchain-wallet/core/ui';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/components.js';
 import '../../i18n/locales/en/screens/g10c.js';
 import '../../i18n/locales/en/screens/pinned21.js';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
+import { useMissedOrderPayment } from '../hooks/useMissedOrderPayment.js';
 import { markOrderCancelBroadcast } from '../utils/orderCancelMarks.js';
+import { cancelWaitsForPayments } from '../utils/orderPayments.js';
+import { deriveStatus } from '../utils/orderView.js';
 import { loadOrderDetail } from './OrderDetail.jsx';
 import { OrderActionPanel } from './OrderActionPanel.jsx';
 
@@ -51,6 +56,13 @@ export function OrderActionRoute({ type, walletId, accountId, chainId, actionInd
             .then((result) => { if (!cancelled) setData(result); });
         return () => { cancelled = true; };
     }, [messaging, walletId, accountId, chainId, actionIndex]);
+
+    const loaded = data?.item ?? null;
+    const canCancel = type === 'cancel' && Boolean(loaded?.owner)
+        && deriveStatus(loaded, loaded.cancelledKeys, Math.floor(Date.now() / 1000)) === 'open';
+    const payments = useMissedOrderPayment(messaging, loaded, canCancel);
+    // A form already on screen stays there: its submit checks again, and its result has to show.
+    const shownFor = useRef(/** @type {string | null} */ (null));
 
     const title = type === 'edit'
         ? t('components.placeOrderPanel.editOrder', {}, 'Edit Order')
@@ -90,6 +102,14 @@ export function OrderActionRoute({ type, walletId, accountId, chainId, actionInd
             </StatusMessage>,
         );
     }
+    if (canCancel && shownFor.current !== item.key && cancelWaitsForPayments(item, payments)) {
+        return page(
+            <StatusMessage variant="info" testId="order-cancel-waits">
+                {t('screen.OrderActionPanel.cancelWaits', {}, 'You can cancel once the open payments are settled.')}
+            </StatusMessage>,
+        );
+    }
+    shownFor.current = item.key;
     return (
         <OrderActionPanel
             type={type}
@@ -98,6 +118,7 @@ export function OrderActionRoute({ type, walletId, accountId, chainId, actionInd
             variant={variant}
             walletId={walletId}
             messaging={messaging}
+            paymentsOwed={payments.owed !== false}
             onDone={onDone}
             onCancelBroadcast={() => markOrderCancelBroadcast(messaging, item.key)}
             onBack={onBack}

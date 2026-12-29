@@ -71,7 +71,7 @@ const messages = {
     'palette.tradeSwap.title': '兑换',
     'palette.tradeSwap.subtitle': '用一种代币兑换另一种代币，全部成交或全部不成交',
     'palette.tradeOrder.title': '创建订单',
-    'palette.tradeOrder.subtitle': '按您设定的价格交易',
+    'palette.tradeOrder.subtitle': '按您的价格或更优价格交易',
     'palette.tradeCoinpay.title': '支付订单',
     'palette.tradeCoinpay.subtitle': '结算已匹配的订单',
     'palette.tradeXchainSwap.title': '跨链兑换',

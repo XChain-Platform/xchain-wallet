@@ -34,6 +34,9 @@
 // a still-valid signed tx as `failed` loses money (the fee) - the
 // conservative default keeps the signed tx recoverable.
 
+import { checkActivityFirst } from '../shared/alertCopy.js';
+import { parseRawTx } from '../signers/verifySignedTx.js';
+
 // Stand-in for `/first.*second/i` that avoids js/polynomial-redos: an
 // unanchored ".*" between two literals backtracks over every start
 // position in the string, which is O(n^2) on adversarial node-reject
@@ -70,9 +73,9 @@ const SPEND_CONFLICT_PATTERNS = [
     /missing\s*or\s*spent/i,
     /missingorspent/i,
     /bad-txns-inputs-missingorspent/i,
+    /missing\s+inputs/i,
     /bad-txns-inputs-spent/i,
     /bad-txns-spends-conflicting-tx/i,
-    /missing\s+inputs/i,
     /already\s+spent/i,
     /txn-mempool-conflict/i,
     /rejecting\s+replacement/i,
@@ -81,10 +84,20 @@ const SPEND_CONFLICT_PATTERNS = [
     /too\s+many\s+potential\s+replacements/i,
 ];
 
+// The node cannot tell a coin it has not seen from one already spent, which is
+// what it answers for a reveal whose own commit has not reached it yet.
+const UNSEEN_INPUT_PATTERNS = SPEND_CONFLICT_PATTERNS.slice(0, 4);
+
 // The node already holds THIS txid: in its mempool, or confirmed. Bitcoin Core
 // names the confirmed case "Transaction already in block chain" before v22 and
 // "Transaction outputs already in utxo set" from v22 on (RPC code -27 for both).
 const ALREADY_ON_NETWORK_PATTERN = /txn-already-known|txn-already-in-mempool|already\s+in\s+(?:the\s+)?(?:block\s*chain|utxo\s+set)/i;
+
+// Other wordings for a transaction the node holds, read only to choose what a screen says.
+const ALREADY_KNOWN_WORDING = /already\s+known|already\s+in\s+(?:the\s+)?mempool|already\s+have\s+transaction/i;
+
+// A confirmed transaction spent the same coins; it may be an earlier copy of this payment.
+const CONFIRMED_RIVAL = orderedSubstringMatcher('conflict', 'confirmed', { secondStartsWord: true });
 
 // Inputs spent or missing, a conflict in the mempool, or a confirmed
 // conflicting tx: the signed tx is dead and only a re-compose (new inputs)
@@ -94,7 +107,7 @@ const PERMANENT_PATTERNS = [
     // This txid already reached a node, so these bytes never need sending again;
     // submitWithSigner and the queue lanes check isAlreadyOnNetworkRejection first.
     ALREADY_ON_NETWORK_PATTERN,
-    orderedSubstringMatcher('conflict', 'confirmed', { secondStartsWord: true }),
+    CONFIRMED_RIVAL,
     // A dust output is a property of the signed BYTES, not of the node's mood: every node
     // on every relay policy rejects the same transaction, so re-queuing it retries forever.
     // Seen live on a DIVIDEND whose 2-sat protocol-fee output was below Bitcoin's dust limit,
@@ -117,6 +130,35 @@ const TRANSIENT_PATTERNS = [
     /min relay fee/i, /insufficient priority/i, /rate.?limit/i,
     /502|503|504/,
 ];
+
+// Refusals that are the node's policy of the moment: transient, but still its answer.
+const POLICY_REFUSAL_PATTERNS = [
+    /too-long-mempool-chain/i, orderedSubstringMatcher('mempool', 'full'), /mempool min fee/i,
+    /min relay fee/i, /insufficient priority/i, /rate.?limit/i, /maxfeerate/i, /warming up/i,
+];
+
+// The encoder's message when it recognised no reject text, and the text each
+// structured `node_reason` stands for, so both spellings reach the same patterns.
+const GENERIC_BROADCAST_MESSAGE = /transaction broadcast failed/i;
+const NODE_REASON_TEXT = {
+    INPUTS_MISSING_OR_SPENT: 'bad-txns-inputs-missingorspent',
+    SPEND_CONFLICT: 'txn-mempool-conflict',
+    REPLACEMENT_FEE: 'insufficient fee for replacement',
+    TX_ALREADY_IN_CHAIN: 'txn-already-known',
+    DUST: 'dust',
+    SCRIPT_VERIFY_FAILED: 'script-verify-flag-failed',
+    MEMPOOL_CHAIN_TOO_LONG: 'too-long-mempool-chain',
+    MEMPOOL_FULL: 'mempool full',
+    MEMPOOL_MIN_FEE: 'mempool min fee not met',
+    MIN_RELAY_FEE: 'min relay fee not met',
+    INSUFFICIENT_PRIORITY: 'insufficient priority',
+    RATE_LIMITED: 'rate limit exceeded',
+    MAX_FEE_RATE: 'fee exceeds maximum configured by maxfeerate',
+    NODE_WARMING_UP: 'node is warming up',
+};
+
+// JSON-RPC codes for a request the encoder turned away before its node saw it.
+const REQUEST_REFUSED_CODES = new Set([-32700, -32600, -32601, -32602]);
 
 // Permanence has to survive the messaging boundary, and that envelope
 // carries ONLY `{ name, message }` (MessageHost.serializeError) - a custom
@@ -146,11 +188,33 @@ export function broadcastFailureKindFromError(err) {
 }
 
 /**
+ * Tell whether every input of signed bytes spends an output of one commit, so the
+ * input a node misses can only be that commit's. Bytes it cannot read answer false.
+ *
+ * @param {unknown} txHex
+ * @param {unknown} commitTxid
+ * @returns {boolean}
+ */
+export function spendsOnlyCommit(txHex, commitTxid) {
+    if (typeof txHex !== 'string' || typeof commitTxid !== 'string' || !commitTxid) return false;
+    try {
+        const { inputs } = parseRawTx(txHex);
+        return inputs.length > 0
+            && inputs.every((input) => input.prevTxHash.toLowerCase() === commitTxid.toLowerCase());
+    } catch {
+        return false;
+    }
+}
+
+/**
  * @param {unknown} err   a BroadcastFailedError, an Error, or a raw reason string
+ * @param {{ spendsOwnCommit?: boolean }} [opts]   the answer `spendsOnlyCommit` gives for
+ *   the refused bytes: an input the node does not see then means "wait", never "spent"
  * @returns {'permanent' | 'transient'}
  */
-export function classifyBroadcastFailure(err) {
+export function classifyBroadcastFailure(err, { spendsOwnCommit = false } = {}) {
     const reason = extractReason(err);
+    if (spendsOwnCommit && UNSEEN_INPUT_PATTERNS.some((re) => re.test(reason))) return 'transient';
     for (const re of PERMANENT_PATTERNS) if (re.test(reason)) return 'permanent';
     for (const re of TRANSIENT_PATTERNS) if (re.test(reason)) return 'transient';
     // Ambiguous: keep the signed tx recoverable (see header rationale).
@@ -171,6 +235,34 @@ export function isSpendConflictRejection(err) {
     return SPEND_CONFLICT_PATTERNS.some((re) => re.test(reason));
 }
 
+/** The reason a replacement keeps once its original confirmed: it was broadcast, and lost. */
+export const REPLACEMENT_LOST_ERROR = 'The original transaction confirmed before this replacement did.';
+
+/**
+ * Report whether a refusal names this payment, or one spending the same coins, as
+ * already on the network. Never say nothing was sent after one.
+ *
+ * @param {unknown} err
+ * @returns {boolean}
+ */
+export function refusalNamesSentPayment(err) {
+    const reason = extractReason(err);
+    return isSpendConflictRejection(err) || isAlreadyOnNetworkRejection(err)
+        || ALREADY_KNOWN_WORDING.test(reason) || CONFIRMED_RIVAL.test(reason);
+}
+
+/**
+ * Report whether a stored refusal may come from this very payment having reached
+ * the network: it names that, or gives no reason that rules it out.
+ *
+ * @param {unknown} error   the text a failed record keeps
+ * @returns {boolean}
+ */
+export function refusalMayMeanSent(error) {
+    return refusalNamesSentPayment(error)
+        || (GENERIC_BROADCAST_MESSAGE.test(String(error ?? '')) && isBroadcastUnanswered(error));
+}
+
 /**
  * Report whether a re-send of the SAME signed bytes was refused because the node
  * already holds this txid, which means the transaction was delivered.
@@ -183,6 +275,58 @@ export function isSpendConflictRejection(err) {
 export function isAlreadyOnNetworkRejection(err) {
     return hasAlreadyOnNetworkDetails(err)
         || ALREADY_ON_NETWORK_PATTERN.test(extractReason(err));
+}
+
+/**
+ * Report whether a broadcast ended without the node's answer: a timeout, an
+ * abort, a dropped connection, a gateway error, or the encoder losing its own
+ * node call. The transaction may be on the network, so its bytes stay live.
+ *
+ * Anything not recognised as a refusal counts as unanswered, because mistaking
+ * a delivered payment for a refused one invites paying twice.
+ *
+ * @param {unknown} err
+ * @returns {boolean}
+ */
+export function isBroadcastUnanswered(err) {
+    for (const layer of errorLayers(err)) {
+        if (layer.code === 'ENCODER_TIMEOUT') return true;
+        const status = Number(layer.details?.status ?? layer.status);
+        if (status >= 400 && status < 500 && status !== 408) return false;
+        if (REQUEST_REFUSED_CODES.has(layer.details?.rpcError?.code)) return false;
+        if (nodePayloadsOf(layer).some((p) => Number.isInteger(p.node_code) || p.reason === 'NODE_REJECTED')) {
+            return false;
+        }
+    }
+    const reason = extractReason(err);
+    return ![...PERMANENT_PATTERNS, ...POLICY_REFUSAL_PATTERNS].some((re) => re.test(reason));
+}
+
+/** List an error and its nested causes, nearest first. */
+function errorLayers(err) {
+    const layers = [];
+    const pending = [err];
+    while (pending.length > 0 && layers.length < 16) {
+        const value = pending.shift();
+        if (value == null || typeof value !== 'object' || layers.includes(value)) continue;
+        layers.push(value);
+        pending.push(value.cause, value.response?.data?.error);
+    }
+    return layers;
+}
+
+/** List the structured node verdicts one error carries. */
+function nodePayloadsOf(value) {
+    return [value?.data, value?.details?.context, value?.details?.rpcError?.data]
+        .filter((p) => p != null && typeof p === 'object');
+}
+
+function nodeReasonText(value) {
+    if (!GENERIC_BROADCAST_MESSAGE.test(String(value?.message ?? ''))) return null;
+    for (const payload of nodePayloadsOf(value)) {
+        if (Object.hasOwn(NODE_REASON_TEXT, payload.node_reason)) return NODE_REASON_TEXT[payload.node_reason];
+    }
+    return null;
 }
 
 function hasAlreadyOnNetworkDetails(err) {
@@ -243,6 +387,11 @@ function extractReason(err) {
         for (const key of ['rejectReason', 'code', 'message']) {
             try { if (value[key] != null) parts.push(String(value[key])); } catch { /* ignore unreadable fields */ }
         }
+        // Read the node's own reason only where the encoder's message names none.
+        try {
+            const nodeReason = nodeReasonText(value);
+            if (nodeReason) parts.push(nodeReason);
+        } catch { /* ignore unreadable fields */ }
         try { if (value.cause != null) pending.push(value.cause); } catch { /* ignore unreadable causes */ }
         // Node RPC errors nest the reject string under response.data.error.
         try {
@@ -251,6 +400,11 @@ function extractReason(err) {
         } catch { /* ignore unreadable responses */ }
     }
     return parts.join(' ');
+}
+
+/** Run a write that follows an accepted send; when it fails, say to check activity first, never to retry. */
+export async function writeAfterSend(write) {
+    try { return await write(); } catch (cause) { throw Object.assign(new Error(checkActivityFirst(), { cause }), { code: 'CHECK_ACTIVITY_FIRST' }); }
 }
 
 export { extractReason as _extractReason };

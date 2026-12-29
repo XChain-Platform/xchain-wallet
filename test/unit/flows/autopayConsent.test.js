@@ -112,6 +112,23 @@ describe('setAutopayEnabled / listAutopayOrders / exposure', () => {
         const exposure = await autopayExposureBase({ vault, walletId: 'w1' });
         expect(exposure).toEqual({ 'bitcoin-regtest': '9000000' });
     });
+
+    it('keeps an enabled order\'s unpaid balance exposed until it is paid or disabled', async () => {
+        const vault = makeVault();
+        await recordAutopayConsent({ vault, ...BASE });
+        expect(await autopayExposureBase({ vault, walletId: 'w1' }))
+            .toEqual({ 'bitcoin-regtest': '5000000' });
+
+        await recordAutopayPayment({
+            vault, id: 'bitcoin-regtest::ab12',
+            orderMatchActionIndex: '900', coinAmountBase: '1000000', txid: 'pay1',
+        });
+        expect(await autopayExposureBase({ vault, walletId: 'w1' }))
+            .toEqual({ 'bitcoin-regtest': '4000000' });
+
+        await setAutopayEnabled({ vault, id: 'bitcoin-regtest::ab12', enabled: false });
+        expect(await autopayExposureBase({ vault, walletId: 'w1' })).toEqual({});
+    });
 });
 
 describe('recordAutopayPayment', () => {

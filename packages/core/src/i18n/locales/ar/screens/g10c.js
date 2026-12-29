@@ -79,6 +79,7 @@ const messages = {
     "screen.OrderActionPanel.allowListHelp": "لا يمكن أن يطابق طلب التداول إلا العناوين الموجودة في هذه القائمة. اختر قائمة تملكها؛ وسيُبقي الحقل الذي لا تغيّره على القائمة الحالية.",
     "screen.OrderActionPanel.blockListHelp": "لا يمكن للعناوين الموجودة في هذه القائمة مطابقة طلب التداول. اختر قائمة تملكها؛ وسيُبقي الحقل الذي لا تغيّره على القائمة الحالية.",
     "screen.OrderActionPanel.cancelResultCopy": "سيُغلق طلب التداول ويعود إليك أي مبلغ ضمان بمجرد تأكيد الإلغاء.",
+    "screen.OrderActionPanel.cancelWaits": "يمكنك الإلغاء بعد تسوية المدفوعات المفتوحة.",
     "screen.OrderActionPanel.editResultCopy": "سيصبح تحديث طلب التداول نافذًا بمجرد تأكيده.",
     "screen.OrderActionPanel.orderCancel": "إلغاء طلب التداول",
     "screen.OrderActionPanel.orderEdit": "تعديل طلب التداول",

@@ -18,6 +18,7 @@ import {
     divideDecimalStrings,
     formatDecimalAmount,
     multiplyDecimalStrings,
+    sumDecimalStrings,
     subtractDecimalStrings,
     trimAmountTail,
 } from './amountFormat.js';
@@ -72,8 +73,8 @@ export function orderStatusLabel(status) {
 
 // The lifecycle half of an order detail. `state.status` is the indexer's
 // latest order status (open / cancelling / cancelled / expiring / expired /
-// complete / filled) and `state.give_remaining` is the give amount net of settled
-// matches, zeroed once the order is terminal. Null when the detail lacks
+// complete / filled) and `state.give_remaining` and `state.get_remaining` are the
+// two amounts net of matches, zeroed once the order is terminal. Null when the detail lacks
 // the block, so the caller falls back to the feeds alone. The optional
 // expiry_status records the chain-clock classification from the query flow.
 export function fillStateOf(detail) {
@@ -82,13 +83,26 @@ export function fillStateOf(detail) {
     return {
         status: String(state.status || ''),
         giveRemaining: state.give_remaining ?? null,
+        ...(state.get_remaining != null ? { getRemaining: state.get_remaining } : {}),
         expiration: state.expiration ?? null,
         ...(state.expiry_status != null ? { expiryStatus: state.expiry_status } : {}),
     };
 }
 
+// Whether an order still open has had its whole give taken by matches.
+export function isFullyTaken(item) {
+    const remaining = compareDecimalStrings(item.fill?.giveRemaining, '0');
+    return item.fill?.status === 'open' && remaining !== null && remaining <= 0;
+}
+
+// A match against the native coin settles when its payment arrives; a match
+// between tokens settles at once.
+export const settlesByPayment = (row) => isNativeGive(row) || !row.get_tick;
+
 export function deriveStatus(item, cancelledKeys, nowSec) {
-    if (cancelledKeys.has(item.key)) return 'cancelled';
+    // An applied cancel closes the order once its last payment is settled. An order
+    // that gives coin has no escrow to return and can keep the cancelling status after that.
+    if (cancelledKeys.has(item.key)) return item.fill?.status === 'cancelling' && !isNativeGive(item.row) ? 'cancelling' : 'cancelled';
     if (String(item.row.status || 'valid') !== 'valid') return 'invalid';
     const fill = item.fill;
     if (fill) {
@@ -97,8 +111,9 @@ export function deriveStatus(item, cancelledKeys, nowSec) {
         if (fill.status === 'cancelled') return 'cancelled';
         if (fill.status === 'expiring') return 'expiring';
         if (fill.status === 'expired') return 'expired';
-        const remaining = compareDecimalStrings(fill.giveRemaining, '0');
-        if (fill.status === 'open' && remaining !== null && remaining <= 0) return 'filled';
+        // Fully taken is not yet filled while a payment is outstanding: the
+        // order stays open until the match rows, where loaded, show all paid.
+        if (isFullyTaken(item) && (!settlesByPayment(item.row) || settledGive(item) !== null)) return 'filled';
         if (fill.expiryStatus === 'expired') return 'expired';
         if (fill.expiryStatus != null) return 'open';
     }
@@ -118,24 +133,53 @@ export function partialRemaining(item) {
     return String(fill.giveRemaining);
 }
 
+// The give amount an order's loaded match rows settled, or null unless every
+// one of them is settled and together they cover the order.
+function settledGive(item) {
+    const { row } = item;
+    const orderIndex = row.action_index == null ? null : String(row.action_index);
+    const matchedGive = [];
+    const matchedGet = [];
+    for (const match of Array.isArray(item.matches) ? item.matches : []) {
+        if (!match) continue;
+        const amounts = orderIndex !== null && String(match.get_action_index ?? '') === orderIndex
+            ? [match.give_amount, match.get_amount]
+            : orderIndex !== null && String(match.give_action_index ?? '') === orderIndex
+                ? [match.get_amount, match.give_amount]
+                : null;
+        if (!amounts) continue;
+        if (match.status !== 'valid') return null;
+        if (amounts.some((amount) => compareDecimalStrings(amount, '0') !== 1)) continue;
+        matchedGive.push(amounts[0]);
+        matchedGet.push(amounts[1]);
+    }
+    if (matchedGive.length === 0) return null;
+    const given = sumDecimalStrings(matchedGive);
+    const complete = compareDecimalStrings(given, row.give_amount) === 0
+        || compareDecimalStrings(sumDecimalStrings(matchedGet), row.get_amount) === 0;
+    return complete ? trimAmountTail(given) : null;
+}
+
 // Filled and remaining give amounts for the detail page, exact decimals.
 // The indexer zeroes give_remaining once an order is terminal, so only a
 // live order (open, or on its way to cancelled or expired) reads them off
-// it; a filled order filled its whole give; a cancelled, expired or invalid
-// one says neither, since its zero is not a fill. Null fields too for an
-// ownership side or a detail with no remaining figure.
+// it. A filled order reads its actual give from match rows already loaded on
+// the page, or leaves that amount unknown; so does a live order for coin with
+// nothing left, whose matches may still wait for payment. A cancelled, expired
+// or invalid one says neither, since its zero is not a fill. Null fields too
+// for an ownership side or a detail with no remaining figure.
 export function fillAmounts(item, status) {
     const row = item.row;
     const none = { filled: null, remaining: null };
     if (Number(row.give_ownership) === 1) return none;
     if (status === 'filled') {
-        const whole = compareDecimalStrings(row.give_amount, '0') === null ? null : trimAmountTail(String(row.give_amount));
-        return { filled: whole, remaining: whole == null ? null : '0' };
+        return { filled: settledGive(item), remaining: compareDecimalStrings(row.give_amount, '0') === null ? null : '0' };
     }
     if (status !== 'open' && status !== 'cancelling' && status !== 'expiring') return none;
     const remaining = item.fill?.giveRemaining;
     if (remaining == null || compareDecimalStrings(remaining, '0') === null) return { filled: null, remaining: null };
-    const filled = subtractDecimalStrings(row.give_amount, remaining);
+    const left = compareDecimalStrings(remaining, '0') === 1;
+    const filled = left || !settlesByPayment(row) ? subtractDecimalStrings(row.give_amount, remaining) : null;
     return {
         filled: filled == null ? null : trimAmountTail(filled),
         remaining: trimAmountTail(String(remaining)),

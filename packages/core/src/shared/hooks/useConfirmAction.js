@@ -38,6 +38,7 @@ import {
     isAlreadyOnNetworkRejection,
 } from '../../flows/broadcastPermanence.js';
 import { reserveFromSimulation } from '../../flows/reserveFromSimulation.js';
+import { waitForTrackerReady } from '../../flows/waitForTrackerReady.js';
 import { livenessMessage } from '../../flows/inputLiveness.js';
 import { compareNativeFeeQuote, isNativeFeeRefusal, nativeFeeChangedError } from '../../flows/nativeFeeRequote.js';
 import { nativeFeeSafetyLimitForChain } from '../../sdk/feeSafety/limits.js';
@@ -49,13 +50,15 @@ import {
 } from '../utils/submitFailureMessage.js';
 import { holdAutoLock } from './autoLockGuard.js';
 import { isHwSignBack } from '../../signers/hardwareSession.js';
-import { clearArmedChoices, disarmAdvanced } from '../components/formStandard/advancedOptions.js';
+import { clearArmedChoices, disarmAdvanced, pinArmedChoices } from '../components/formStandard/advancedOptions.js';
 import { randomUUID } from '../../util/uuid.js';
 import { watchRequestFrom } from '../../watch/buildWatchRequest.js';
 import { clearPendingRequest, setPendingRequest } from '../../watch/watchHost.js';
 
 // Module-level singleton: only ONE confirm modal may be live per window.
 let activeInstanceId = null;
+// True until the live request is built and its confirmation opens.
+let activePreparing = false;
 const confirmEndListeners = new Set();
 
 /**
@@ -65,13 +68,14 @@ const confirmEndListeners = new Set();
  */
 function endActiveConfirm(outcome) {
     activeInstanceId = null;
+    activePreparing = false;
     for (const listener of [...confirmEndListeners]) {
         try { listener(outcome); } catch { /* one shell's listener cannot stop the others */ }
     }
 }
 
 export class ConfirmActionBusyError extends Error {
-    constructor() { super(t('screen.useConfirmAction.confirmationAlreadyInProgress', {}, 'A confirmation is already in progress in this window.')); this.name = 'ConfirmActionBusyError'; this.reason = 'busy'; }
+    constructor({ preparing = false } = {}) { super(preparing ? t('screen.useConfirmAction.requestBeingPrepared', {}, 'Another request is still being prepared. Wait for it to finish, then try again.') : t('screen.useConfirmAction.confirmationAlreadyInProgress', {}, 'A confirmation is already in progress in this window.')); this.name = 'ConfirmActionBusyError'; this.reason = 'busy'; }
 }
 export class UserRejectedError extends Error {
     constructor() { super(t('screen.useConfirmAction.userRejectedAction', {}, 'User rejected the action.')); this.name = 'UserRejectedError'; this.reason = 'user-rejected'; }
@@ -89,6 +93,40 @@ export class UserRejectedError extends Error {
  */
 export function refusedBeforeSigning(err) {
     return Object.assign(err, { refusedBeforeSigning: true });
+}
+
+/**
+ * Ends a wait for the balance service when the review ends or when a field was
+ * edited since the build was asked for: the wait would open a review that no
+ * longer matches the form. A build that is never refused is not affected.
+ *
+ * @param {AbortSignal} reviewSignal
+ */
+function trackerWaitControl(reviewSignal) {
+    const controller = new AbortController();
+    const end = () => controller.abort();
+    const page = typeof document === 'undefined' ? null : document;
+    let waiting = false;
+    let edited = false;
+    const onEdit = (event) => {
+        if (event.target?.closest?.('[type="search"], [role="search"]')) return;
+        edited = true;
+        if (waiting) end();
+    };
+    reviewSignal.addEventListener('abort', end, { once: true });
+    page?.addEventListener('input', onEdit, true);
+    if (reviewSignal.aborted) end();
+    return {
+        signal: controller.signal,
+        begin() {
+            waiting = true;
+            if (edited) end();
+        },
+        stop() {
+            reviewSignal.removeEventListener('abort', end);
+            page?.removeEventListener('input', onEdit, true);
+        },
+    };
 }
 
 /** @typedef {'idle'|'composing'|'preflighting'|'ready'|'signing'|'rechecking'|'done'|'error'|'signed-not-broadcast'} ConfirmPhase */
@@ -260,7 +298,7 @@ export function useConfirmAction() {
         const r = resolveRef.current;
         resolveRef.current = null; rejectRef.current = null;
         // Approved: the form's Advanced choices were spent on this transaction.
-        clearArmedChoices();
+        clearArmedChoices(optsRef.current?.advancedFormKey);
         teardown();
         if (r) r(value);
     }, [teardown]);
@@ -342,13 +380,17 @@ export function useConfirmAction() {
      *   PERMANENT broadcast failure rejects (re-compose required).
      */
     const confirm = useCallback((args) => {
-        if (activeInstanceId !== null) return Promise.reject(new ConfirmActionBusyError());
+        if (!mountedRef.current) return Promise.reject(new UserRejectedError());
+        if (activeInstanceId !== null) return Promise.reject(new ConfirmActionBusyError({ preparing: activePreparing }));
         activeInstanceId = instanceId;
+        activePreparing = true;
+        // The tap's Advanced choices: every try below builds with these.
+        const choices = pinArmedChoices();
         clearQueuedResultHandoff();
 
         const controller = new AbortController();
         abortRef.current = controller;
-        optsRef.current = { ...args, reservationId: null };
+        optsRef.current = { ...args, reservationId: null, advancedFormKey: choices.formKey };
         composedRef.current = null;
         watchRequestRef.current = null;
         approvalBeganRef.current = false;
@@ -363,6 +405,8 @@ export function useConfirmAction() {
             rejectRef.current = reject;
 
             (async () => {
+                let earlyErrorReport = null;
+                let earlyReportStamp = 0;
                 // PRE-OPEN compose (may take seconds; the form disables submit
                 // on `composing`). Failures reject unwrapped, modal never opens.
                 setComposing(true);
@@ -377,47 +421,69 @@ export function useConfirmAction() {
                         });
                         if (controller.signal.aborted) return;
                         if ((earlyReport?.findings || []).some((finding) => finding?.severity === 'error')) {
-                            // Offer no Sign anyway: there is no transaction behind this page to sign.
-                            setReport({
-                                ...earlyReport,
-                                findings: earlyReport.findings.map((finding) => (
-                                    finding?.severity === 'error' ? { ...finding, overridable: false } : finding
-                                )),
-                            });
-                            setComposing(false);
-                            setPhase(/* i18n-ignore: workflow state token */ 'ready');
-                            return;
+                            // Keep the finding for the completed transaction. The
+                            // compose path still owns hard refusals such as the
+                            // native batch gas guard; network findings retain the
+                            // same Sign anyway choice as other preflight results.
+                            earlyErrorReport = earlyReport;
+                            earlyReportStamp = Date.now();
                         }
                     } catch {
                         if (controller.signal.aborted) return;
                         // Keep preflight best-effort when the early check is unavailable.
                     }
                 }
+                const endCompose = (err) => {
+                    // A review that already ended has settled, and a newer one may be open.
+                    const settled = controller.signal.aborted;
+                    if (abortRef.current === controller) {
+                        updateMounted(() => {
+                            setComposing(false);
+                            setPhase(/* i18n-ignore: workflow state token */ 'idle');
+                        });
+                    }
+                    if (!settled) settleReject(err);
+                };
+                // A build only opens the review; nothing is signed before Approve,
+                // so this is the one place that waits for the balance service.
+                const trackerWait = trackerWaitControl(controller.signal);
                 let built;
                 try {
-                    built = await args.compose();
-                } catch (err) {
-                    updateMounted(() => {
-                        setComposing(false);
-                        setPhase(/* i18n-ignore: workflow state token */ 'idle');
+                    built = await waitForTrackerReady(() => choices.read(() => args.compose()), {
+                        signal: trackerWait.signal,
+                        onRetry: trackerWait.begin,
                     });
-                    settleReject(err);
+                } catch (err) {
+                    endCompose(trackerWait.signal.aborted ? new UserRejectedError() : err);
                     return;
+                } finally {
+                    trackerWait.stop();
                 }
-                if (controller.signal.aborted) {
-                    releaseUnlessApproving(built);
-                    settleReject(new UserRejectedError());
+                if (trackerWait.signal.aborted) {
+                    // Release with this review's own sender: another confirmation may be running.
+                    releaseEncoderInputs(built, releasedEncoderInputsRef.current, args.releaseEncoderInputs).catch((err) => {
+                        console.error('Encoder input release failed:', err);
+                    });
+                    endCompose(new UserRejectedError());
                     return;
                 }
 
                 // compose() already ran the tamper check HOST-side; reaching
                 // here means the built PSBT is verified. A tamper (or any
                 // compose failure) rejected above, before this point.
+                activePreparing = false;
                 composedRef.current = built;
                 composedStampRef.current = Date.now();
                 setComposed(built);
                 setComposing(false);
                 setPhase(/* i18n-ignore: workflow state token */ 'preflighting'); // MODAL OPENS HERE
+
+                if (earlyErrorReport) {
+                    reportStampRef.current = earlyReportStamp;
+                    setReport(earlyErrorReport);
+                    setPhase(/* i18n-ignore: workflow state token */ 'ready');
+                    return;
+                }
 
                 // Pre-flight streams in HOST-side; Approve stays disabled until
                 // it lands. Best-effort: any failure (or no preflight backend)
@@ -465,7 +531,18 @@ export function useConfirmAction() {
         // preserving the returned promise's rejection for active callers.
         pending.catch(() => {});
         return pending;
-    }, [instanceId, settleReject, releaseUnlessApproving, updateMounted]);
+    }, [instanceId, settleReject, updateMounted]);
+
+    // End a compose whose form has changed. Nothing opens for the old content,
+    // and a late answer only hands its inputs back.
+    const cancelCompose = useCallback(() => {
+        if (activeInstanceId !== instanceId || composedRef.current) return;
+        updateMounted(() => {
+            setComposing(false);
+            setPhase(/* i18n-ignore: workflow state token */ 'idle');
+        });
+        settleReject(new UserRejectedError());
+    }, [instanceId, settleReject, updateMounted]);
 
     // Approve handler the modal wires to the primary button. Disables
     // synchronously (the caller sets a local disabled flag in the same tick).
@@ -800,7 +877,7 @@ export function useConfirmAction() {
     }, []);
 
     return {
-        confirm, approve, reject, acknowledge,
+        confirm, cancelCompose, approve, reject, acknowledge,
         phase, composing, composed, report, error, acknowledged, source,
         // Approve is allowed when every hard error is absent and every
         // overridable error has been acknowledged.

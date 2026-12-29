@@ -22,14 +22,14 @@
 // The per-form part stays in the form: which wire-format actionData to
 // compose, and which messaging method to dispatch on Approve.
 
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { useSettings } from './useSettings.js';
 import { useConfirmAction, isConfirmOpenPhase } from './useConfirmAction.js';
 import {
     resolvePreflightPrivacy,
 } from '../../schemas/settings.js';
 import { prebuiltPsbtFromComposed } from '../../flows/prebuiltPsbtFromComposed.js';
-import { withAdvancedOptions } from '../components/formStandard/advancedOptions.js';
+import { watchArmedOptions, withAdvancedOptions } from '../components/formStandard/advancedOptions.js';
 
 /**
  * True for the calm "user pressed Reject" exit, which every form
@@ -89,10 +89,13 @@ export function useConfirmSubmit({ messaging, isHw, signerId, passwordRef, softw
  * @param {any} args.messaging                 the shell's messaging client (host boundary)
  * @param {string} args.walletId
  * @param {'send'|'actionForms'|'bespokeFlows'|'extensionApproval'} [args.slice]
+ * @param {string} [args.formKey]              the form's content as text; a change while the
+ *   wallet is still composing ends that run as a calm reject
  */
-export function useActionConfirmFlow({ messaging, walletId, slice = 'actionForms' }) {
+export function useActionConfirmFlow({ messaging, walletId, slice = 'actionForms', formKey }) {
     const { settings } = useSettings();
     const confirmAction = useConfirmAction();
+    const { composing, cancelCompose } = confirmAction;
     const open = isConfirmOpenPhase(confirmAction.phase);
 
     /**
@@ -184,21 +187,28 @@ export function useActionConfirmFlow({ messaging, walletId, slice = 'actionForms
     // would be refused as busy and surface as a failure of an action that is
     // proceeding normally.
     const inFlightRef = useRef(null);
+    const runKeyRef = useRef(formKey);
     const run = useCallback((args) => {
         if (inFlightRef.current) return inFlightRef.current;
+        runKeyRef.current = formKey;
+        const unwatch = watchArmedOptions({ chainId: args.chainId, address: args.from?.address }, cancelCompose);
         const pending = Promise.resolve(start(args)).finally(() => {
+            unwatch();
             if (inFlightRef.current === pending) inFlightRef.current = null;
         });
         inFlightRef.current = pending;
         return pending;
-    }, [start]);
+    }, [start, formKey, cancelCompose]);
+    useEffect(() => {
+        if (composing && runKeyRef.current !== formKey) cancelCompose();
+    }, [composing, formKey, cancelCompose]);
 
     return {
         /** slice flag: is the single-encode confirm pipeline on for this surface? */
         /** is the confirm page currently rendered in place of the form? */
         open,
         /** pre-open compose is in flight (drives the action button's spinner) */
-        composing: confirmAction.composing,
+        composing,
         confirmAction,
         run,
     };

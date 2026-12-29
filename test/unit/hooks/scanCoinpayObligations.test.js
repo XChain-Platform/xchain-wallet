@@ -190,4 +190,27 @@ describe('hooks/scanCoinpayObligations', () => {
         expect(out.incomplete).toBe(true);
         expect(out.obligations.map((o) => o.orderMatchActionIndex)).toEqual(['900001', '2']);
     });
+
+    it('says what became of each payment, by match, for every address read whole', async () => {
+        const mine = { payer_address: 'bc1qbuyer', payee_address: A1 };
+        const messaging = messagingWith({
+            byChain: { 'btc-regtest': [{ address: A1 }], 'ltc-regtest': [{ address: A2 }] },
+            obligations: {
+                [`btc-regtest:${A1}`]: [
+                    row({ action_index: '1', coinpay_status: 'expired', ...mine }),
+                    row({ action_index: '2', coinpay_status: 'pending_coinpay', ...mine }),
+                    row({ action_index: '3', coinpay_status: 'fulfilled', ...mine }),
+                    row({ action_index: '4', coinpay_status: 'expired' }),
+                    row({ action_index: '5' }),
+                ],
+                [`ltc-regtest:${A2}`]: {
+                    data: [row({ action_index: '6', coinpay_status: 'expired', payer_address: 'x', payee_address: A2 })],
+                    truncated: true,
+                },
+            },
+        });
+        const out = await scanCoinpayObligations({ messaging, walletId: 'w1' });
+        expect(out.payments).toEqual({ [`btc-regtest:${A1}`]: { payee: { 1: 'missed', 2: 'owed', 3: 'paid' }, payer: { 4: 'missed', 5: 'owed' } } });
+        expect(out.obligations.map((o) => o.orderMatchActionIndex)).toEqual(['5']);
+    });
 });

@@ -56,6 +56,7 @@ import { composeRequestAlert } from './requestAlert.js';
 import { wantsPayDueAlert } from './payDueAlert.js';
 import { watchRequestFrom } from '../watch/buildWatchRequest.js';
 import { invalidateAddressHistory } from '../shared/utils/addressHistoryStore.js';
+import { isWireAmount, outputPays, readSendOutputs, upperTicker } from '../shared/utils/sendWire.js';
 
 const DEDUP_TTL_MS = 30_000;
 const DEDUP_CAP = 200;
@@ -78,20 +79,6 @@ const SYNC_SUPERSEDED = Symbol('sync-superseded');
 /** Fund movement kinds that must not double up per transaction. */
 const TX_DEDUP_KINDS = new Set(['incoming-pending', 'incoming-receipt', 'tx-confirmed']);
 
-// Mirrors the SDK SEND layouts. Exact tuple pairing matters for v1-v3: an
-// amount from one output must never be shown beside another output's asset.
-const SEND_LAYOUTS = {
-    0: { count: 6, outputs: [{ tick: 2, amount: 3, destination: 4 }] },
-    1: { count: 8, outputs: [{ tick: 2, amount: 3, destination: 4 }, { tick: 2, amount: 5, destination: 6 }] },
-    2: { count: 9, outputs: [{ tick: 2, amount: 3, destination: 4 }, { tick: 5, amount: 6, destination: 7 }] },
-    3: { count: 10, outputs: [{ tick: 2, amount: 3, destination: 4 }, { tick: 6, amount: 7, destination: 8 }] },
-};
-
-function isPositiveWireAmount(value) {
-    const text = String(value ?? '');
-    return /^\d+(?:\.\d+)?$/.test(text) && /[1-9]/.test(text);
-}
-
 /**
  * Amount and asset labels carried by a valid SEND frame. When `address` is
  * supplied, only outputs paying that address are returned.
@@ -103,26 +90,20 @@ function isPositiveWireAmount(value) {
 function transferLabels(data, address = null) {
     const raw = data && typeof data.data === 'string' ? data.data : null;
     if (raw) {
-        const parts = raw.normalize('NFC').split('|');
-        if (String(parts[0] || '').trim().toUpperCase() === 'SEND') {
-            const layout = SEND_LAYOUTS[Number(String(parts[1] || '').trim())];
-            if (layout && parts.length === layout.count) {
-                const labels = [];
-                for (const output of layout.outputs) {
-                    const amount = parts[output.amount];
-                    const tick = String(parts[output.tick] || '').trim().toUpperCase();
-                    const destination = String(parts[output.destination] || '');
-                    if (!isPositiveWireAmount(amount) || !tick) return [];
-                    if (address === null || destination === address) labels.push(`${amount} ${tick}`);
-                }
-                return labels;
-            }
+        const segments = raw.split('|');
+        const outputs = readSendOutputs(segments);
+        if (outputs) {
+            return outputs
+                .filter((output) => address === null || outputPays(output, [address]))
+                .map((output) => `${output.amount} ${output.tick}`);
         }
+        // An unreadable SEND names nothing: a loose amount could belong to another output.
+        if (segments[0].trim().toUpperCase() === 'SEND') return [];
     }
 
     const amount = data?.amount ?? data?.AMOUNT ?? data?.quantity ?? data?.QUANTITY;
-    const tick = String(data?.tick ?? data?.TICK ?? data?.asset ?? '').trim().toUpperCase();
-    return isPositiveWireAmount(amount) && tick ? [`${amount} ${tick}`] : [];
+    const tick = upperTicker(data?.tick ?? data?.TICK ?? data?.asset).trim();
+    return isWireAmount(amount) && tick ? [`${amount} ${tick}`] : [];
 }
 
 function transferText(data, address = null) {

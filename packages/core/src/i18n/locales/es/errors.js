@@ -42,6 +42,10 @@ const messages = {
     'vaultUnavailable.incomplete.region': 'Borrar lo que queda de esta cartera',
     'vaultUnavailable.incomplete.note': 'Esto borra lo que queda de la cartera en este dispositivo para que puedas restaurarla desde su frase semilla o una copia de seguridad cifrada. No cambia nada en la cadena de bloques.',
     'vaultUnavailable.incomplete.failed': 'No se pudo restablecer esta cartera. Inténtalo de nuevo o reinicia la aplicación y vuelve a intentarlo.',
+    'encoder.trackerNotReady':
+        'El servicio que registra tu saldo disponible aún se está poniendo al día; este retraso es nuestro, no un problema de tu cartera ni de tu dirección. No se firmó, envió ni gastó nada. Espera un momento e inténtalo de nuevo.',
+    'encoder.trackerCatchingUp':
+        'El servicio que registra tu saldo disponible aún se está poniendo al día. Este retraso es nuestro, no un problema de tu cartera ni de tu dirección. Espera un momento e inténtalo de nuevo.',
 };
 
 export default messages;

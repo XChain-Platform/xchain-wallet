@@ -44,6 +44,19 @@ const noticeLines = (code) => Array.from(screen.getByTestId(`preflight-notice-${
     .map((el) => el.textContent);
 
 describe('PreflightPanel client info notices', () => {
+    it.each([
+        ['DRYRUN_NATIVE_FEE_OWED', 'protocol fee', '2500 to the fee output'],
+        ['DRYRUN_COIN_PAYMENTS_OWED', 'coin payments', '4 to the first recipient'],
+    ])('shows the %s batch disclosure as info with its amounts beneath', (code, words, sdkText) => {
+        mount([info(code, sdkText)]);
+        const [headline, detail] = noticeLines(code);
+        expect(headline).toContain(words);
+        expect(headline).toMatch(/Confirm/);
+        expect(detail).toBe(sdkText);
+        expect(screen.getByTestId('preflight-chip')).toHaveTextContent('Not checked');
+        expect(screen.queryByRole('checkbox', { name: 'Sign anyway' })).toBeNull();
+    });
+
     it('words an order expiration note for the signer and keeps the SDK sentence as the detail', () => {
         const sdkText = 'Expiration is checked against the chain tip at confirmation time.';
         mount([info('EXPIRY_IN_PAST', sdkText, { expiration: '900000' })]);
@@ -109,6 +122,7 @@ describe('PreflightPanel notice copy <-> xchain-sdk registry', () => {
         'TICK_FORMAT', 'AMOUNT_NOT_POSITIVE', 'EMPTY_NO_OP', 'METHOD_NOT_IN_MANIFEST',
         'DISPENSER_LIFECYCLE', 'DISPENSER_NOT_OWNER', 'DISPENSER_MAX_REFILLS',
         'DISPENSER_OWNERSHIP_ESCROW', 'CARET_REF_UNRESOLVABLE', 'DISPENSER_ORACLE_FEE',
+        'ATTESTATION_BITCOIN_ONLY', 'ATTESTATION_UNANSWERED', 'EXECUTE_NATIVE_GAS_UNSAFE',
     ]);
 
     it('accounts for every code the SDK registers, so a new one reaches a human', () => {

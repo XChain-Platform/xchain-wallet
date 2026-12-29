@@ -301,6 +301,26 @@ describe('mergePendingEntries', () => {
     });
 });
 
+describe('the own addresses an entry was read for', () => {
+    const SECOND = 'mtkx2FQsecondOwnAddress';
+
+    it('names the address each row was asked for, in its own spelling', () => {
+        expect(fromMempool().pending.ownAddresses).toEqual([OURS]);
+        expect(fromLocal().pending.ownAddresses).toEqual([OURS]);
+    });
+
+    it('keeps both when one transaction is read for two of them', () => {
+        const second = mempoolRowToEntry({
+            chainId: CHAIN, address: SECOND, row: mempoolRow(), ownAddresses: OWN, observedAtMs: NOW,
+        });
+        const { pending: [entry, ...more] } = mergePendingEntries({
+            confirmed: [], pending: [fromMempool(), second],
+        });
+        expect(more).toEqual([]);
+        expect(entry.pending.ownAddresses).toEqual([OURS, SECOND]);
+    });
+});
+
 describe('a merged pending entry satisfies the contracts History already has', () => {
     it('classifies as pending', () => {
         expect(classifyEntryStatus(fromMempool())).toBe('pending');

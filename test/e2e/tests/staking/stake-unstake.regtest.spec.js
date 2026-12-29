@@ -360,15 +360,14 @@ test.describe('STAKE -> UNSTAKE lifecycle on regtest (partial unstake, re-driven
             // screen and returns the PLAIN FORM with the failure surfaced as a
             // StatusMessage `role="alert"`. The injected node reason
             // (bad-txns-inputs-missingorspent) is a spend conflict, so the wallet
-            // says a coin was already used and nothing was sent. That is the
+            // says to check activity first and never that nothing was sent. That is the
             // permanent verdict this step injects, as opposed to the queued
             // "Signed. Not broadcast yet." a transient failure earns.
             await expect(confirm).toHaveCount(0, { timeout: 120_000 });
             const err = main.getByRole('alert');
             await expect(err).toBeVisible({ timeout: 30_000 });
-            await expect(err, 'the spent-input rejection was not reported as a coin conflict')
-                .toContainText('One of the coins this transaction spends was already used by another '
-                    + 'transaction. Nothing was sent.');
+            await expect(err, 'the spent-input rejection did not say to check activity first')
+                .toContainText('Check your activity first: it may already have gone through.');
             await expect(page.getByText('Signed. Not broadcast yet.'),
                 'a permanent rejection was presented as a queued retry').toHaveCount(0);
             await expect(page.getByText(/Unstake broadcast\./)).toHaveCount(0);

@@ -627,8 +627,11 @@ assert.ok(
         && /facts=\{confirmationFacts\}/.test(sign),
     'SignApproval.jsx maps decoded details into the Confirm Standard facts card',
 );
+const confirmStart = sign.indexOf('<ConfirmStandard');
+const confirmFacts = sign.indexOf('facts={confirmationFacts}', confirmStart);
+const confirmWarning = sign.indexOf('warning={confirmationWarning}', confirmStart);
 assert.ok(
-    /<ConfirmStandard\b[\s\S]{0,2400}?warning=\{confirmationWarning\}/.test(sign),
+    confirmStart >= 0 && confirmFacts > confirmStart && confirmWarning > confirmFacts,
     'warnings render in the shared short warning after the details (G127 revised 2026-11-16)',
 );
 

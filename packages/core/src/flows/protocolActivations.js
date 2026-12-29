@@ -105,37 +105,70 @@ export async function resolveGateMinAmountActive({ chainId, getBlockHeight, heig
     return Number.isFinite(height) && Number(height) >= scheduled;
 }
 
-// Signed wallet policy changes use the fleet's numeric UNARMED sentinel so
-// their rows stay identical to the shared activation registry. Mainnet and
-// testnet remain byte-compatible until an operator replaces the sentinel with
-// a reached height; regtest exercises the new policy from genesis.
+// Signed wallet policies become active when each chain reaches its scheduled height.
+// Full public chain ids keep the cutovers distinct; regtest starts at genesis.
 export const WALLET_SIGNED_POLICY_UNARMED_HEIGHT = 9999999999;
 
-export const CPFP_DESCRIPTOR_PARITY_ACTIVATION_HEIGHTS = Object.freeze({
-    mainnet: WALLET_SIGNED_POLICY_UNARMED_HEIGHT,
-    testnet: WALLET_SIGNED_POLICY_UNARMED_HEIGHT,
+export const WALLET_SIGNED_POLICY_ACTIVATION_HEIGHTS = Object.freeze({
+    'bitcoin-mainnet': 982_272,
+    'litecoin-mainnet': 3_238_988,
+    'dogecoin-mainnet': 6_520_420,
+    'bitcoin-testnet': 169_121,
+    'litecoin-testnet': 5_206_175,
+    'dogecoin-testnet': 68_219_171,
     regtest: 0,
 });
 
-export const CHUNK_REVEAL_POLICY_ACTIVATION_HEIGHTS = Object.freeze({
-    mainnet: WALLET_SIGNED_POLICY_UNARMED_HEIGHT,
-    testnet: WALLET_SIGNED_POLICY_UNARMED_HEIGHT,
+// Contract capacity and the public-network cross-chain offer closure use the
+// same per-chain activation heights. Contract capacity starts at genesis on
+// regtest, while new cross-chain offers remain available there.
+export const CONTRACT_GAS_LIMIT_ACTIVATION_HEIGHTS = WALLET_SIGNED_POLICY_ACTIVATION_HEIGHTS;
+export const CONTRACT_CALL_GAS_LIMIT = 250_000;
+export const LEGACY_CONTRACT_CALL_GAS_LIMIT = 1_000_000;
+
+/** From these heights an accepted final part of a multipart publish uses up its
+ * parts whatever its result, so a second final part cannot create the contract. */
+export const DEPLOY_CHUNK_GROUP_ACTIVATION_HEIGHTS = Object.freeze({
+    'bitcoin-mainnet': 981_500,
+    'litecoin-mainnet': 3_235_500,
+    'dogecoin-mainnet': 6_512_500,
+    'bitcoin-testnet': 166_300,
+    'litecoin-testnet': 5_162_100,
+    'dogecoin-testnet': 68_166_900,
     regtest: 0,
 });
 
-export const ATOMIC_FEE_RATE_POLICY_ACTIVATION_HEIGHTS = Object.freeze({
-    mainnet: WALLET_SIGNED_POLICY_UNARMED_HEIGHT,
-    testnet: WALLET_SIGNED_POLICY_UNARMED_HEIGHT,
-    regtest: 0,
+export const CROSS_CHAIN_OFFER_CLOSURE_HEIGHTS = Object.freeze({
+    'bitcoin-mainnet': WALLET_SIGNED_POLICY_ACTIVATION_HEIGHTS['bitcoin-mainnet'],
+    'litecoin-mainnet': WALLET_SIGNED_POLICY_ACTIVATION_HEIGHTS['litecoin-mainnet'],
+    'dogecoin-mainnet': WALLET_SIGNED_POLICY_ACTIVATION_HEIGHTS['dogecoin-mainnet'],
+    'bitcoin-testnet': WALLET_SIGNED_POLICY_ACTIVATION_HEIGHTS['bitcoin-testnet'],
+    'litecoin-testnet': WALLET_SIGNED_POLICY_ACTIVATION_HEIGHTS['litecoin-testnet'],
+    'dogecoin-testnet': WALLET_SIGNED_POLICY_ACTIVATION_HEIGHTS['dogecoin-testnet'],
 });
+
+/** The contract-call ceiling at a known height. Unknown and pre-train heights
+ * retain the previous limit, so an unreadable tip never applies a future rule. */
+export function contractCallGasLimitAtHeight(chainId, blockHeight) {
+    const start = walletSignedPolicyScheduledHeight(chainId, CONTRACT_GAS_LIMIT_ACTIVATION_HEIGHTS);
+    return Number.isFinite(start) && Number.isFinite(blockHeight) && Number(blockHeight) >= Number(start)
+        ? CONTRACT_CALL_GAS_LIMIT
+        : LEGACY_CONTRACT_CALL_GAS_LIMIT;
+}
+
+export const CPFP_DESCRIPTOR_PARITY_ACTIVATION_HEIGHTS =
+    WALLET_SIGNED_POLICY_ACTIVATION_HEIGHTS;
+
+export const CHUNK_REVEAL_POLICY_ACTIVATION_HEIGHTS =
+    WALLET_SIGNED_POLICY_ACTIVATION_HEIGHTS;
+
+export const ATOMIC_FEE_RATE_POLICY_ACTIVATION_HEIGHTS =
+    WALLET_SIGNED_POLICY_ACTIVATION_HEIGHTS;
 
 // Address-list removals matched by address id. Until a network reaches its
 // height it refuses to remove a member stored in a form it no longer accepts.
-export const LIST_REMOVE_BY_ADDRESS_ID_ACTIVATION_HEIGHTS = Object.freeze({
-    mainnet: WALLET_SIGNED_POLICY_UNARMED_HEIGHT,
-    testnet: WALLET_SIGNED_POLICY_UNARMED_HEIGHT,
-    regtest: 0,
-});
+export const LIST_REMOVE_BY_ADDRESS_ID_ACTIVATION_HEIGHTS =
+    WALLET_SIGNED_POLICY_ACTIVATION_HEIGHTS;
 
 /** The scheduled height for one chain: a full chain id key (`bitcoin-mainnet`)
  * wins over the bare network key, matching the registry's `<COIN>:<network>`

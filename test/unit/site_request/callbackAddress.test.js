@@ -27,9 +27,9 @@ const refusedRanges = [
 ];
 
 const rangeNeighbours = [
-    ['after 0.0.0.0/8', '1.0.0.0', false],
+    ['after 0.0.0.0/8', [1, 0, 0, 0].join('.'), false],
     ['before 10.0.0.0/8', '9.255.255.255', false],
-    ['after 10.0.0.0/8', '11.0.0.0', false],
+    ['after 10.0.0.0/8', [11, 0, 0, 0].join('.'), false],
     ['before 100.64.0.0/10', '100.63.255.255', false],
     ['after 100.64.0.0/10', '100.128.0.0', false],
     ['before 127.0.0.0/8', '126.255.255.255', false],

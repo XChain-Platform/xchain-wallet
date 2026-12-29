@@ -126,6 +126,7 @@ export async function sweepToken(opts) {
             // PC-51: opt-in native-coin protocol fee (quotable action); submitAction's
             // preflight refuses at sign time (NativeFeeForfeitError) if unpriceable.
             ...(opts.payFeeInNativeCoin !== undefined && { payFeeInNativeCoin: opts.payFeeInNativeCoin }),
+            ...(opts.approvedNativeFeeSats !== undefined && { approvedNativeFeeSats: opts.approvedNativeFeeSats }),
         },
         signingPaths: [source.derivationPath
             ? { inputIndex: 0, path: source.derivationPath }

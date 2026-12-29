@@ -70,6 +70,11 @@ export function useFeeFiat({ chainId, chainCoin, nativeTicker, settings, active 
 
     return {
         formatFeeTotal,
+        nativeFiatRateFor: useCallback((currency) => {
+            const wanted = String(currency || '').trim().toUpperCase();
+            const available = String(nativeRate?.fiatCurrency || fiatCurrency).trim().toUpperCase();
+            return wanted && wanted === available ? nativeRate?.rate ?? null : null;
+        }, [fiatCurrency, nativeRate]),
         formatNativeFee: useCallback(
             (amount) => formatAtRate(amount, nativeRate),
             [formatAtRate, nativeRate],

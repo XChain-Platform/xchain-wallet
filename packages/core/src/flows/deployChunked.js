@@ -56,8 +56,31 @@ import { TamperDetectedError } from './confirmChecks.js';
 import { normalizeSource } from './sendToken.js';
 import { createPendingDeploy } from '../schemas/pendingDeploy.js';
 import { preflightContractMeta, metaNameOf } from './contractMetaPreflight.js';
-import { waitForLegIndexed, legMayBeOnChain } from './deployLegWait.js';
+import { LEG_NOT_INDEXED, waitForLegIndexed, legChainStatus, legMayBeOnChain } from './deployLegWait.js';
 import { DEPLOY_ARGUMENT_WORDS, deployActionFit, variadicSizeMessage } from './variadicActionSize.js';
+import { DeployStoppedError, finalPartOutcome, finalPartUsedParts } from './deployOutcome.js';
+import { findUsedParts, unwrapActionDetail } from './deployPartsUsed.js';
+import { deployRunsStartup } from './contractStartup.js';
+import {
+    deployLoadLimitIsActive,
+    deployRefusalKind,
+    readWholeDeployQuote,
+    selectDeployConstructorFee,
+    settledFeeQuote,
+    xchainFeeUnits,
+} from './deployFeeQuote.js';
+import {
+    FEE_QUOTE_DEFAULT_RETRY_MS, feeQuoteIsBusy, feeQuoteIsDefiniteRefusal, feeQuoteIsUnfinished, SDK_QUOTE_CALLS,
+} from './feeQuoteRetry.js';
+import { NativeFeeForfeitError } from '../sdk/nativeFeePreflight.js';
+import { compareNativeFeeQuote, isNativeFeeRefusal } from './nativeFeeRequote.js';
+import { explorerFreshScope } from '../sdk/explorerRateLimit.js';
+
+/** The publish as one transaction, from its source and its final part's params. */
+export function wholeDeployParams(code, assemble) {
+    const { VERSION, CODE_HASH: _hash, ...rest } = assemble;
+    return { VERSION: String(VERSION) === '3' ? '1' : '0', ['CODE']: code, ...rest };
+}
 
 async function submitComposedLeg(composed, submitOpts) {
     let signingStarted = false;
@@ -297,21 +320,6 @@ const RESOLVE_INTERVAL_MS = 1500;
 const sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 /**
- * The action-detail object out of whichever envelope the explorer route wrapped
- * it in: `{ data: {...} }`, `{ data: [ {...} ] }`, `{ data: { action: {...} } }`
- * or the bare row.
- */
-function unwrapActionDetail(row) {
-    let d = row && row.data !== undefined && row.data !== null ? row.data : row;
-    if (Array.isArray(d)) d = d[0];
-    if (d && typeof d === 'object' && d.action && typeof d.action === 'object'
-        && (d.action.action_index !== undefined || d.action.actionIndex !== undefined)) {
-        d = d.action;
-    }
-    return d && typeof d === 'object' ? d : null;
-}
-
-/**
  * Which action_index the contract of an assembling DEPLOY ended up at, asked of
  * the chain rather than assumed.
  *
@@ -332,13 +340,11 @@ function unwrapActionDetail(row) {
  * would poll it until the timeout on every resume.
  *
  * Neither field present means an OLDER explorer, which can only mean today's
- * rule: a `valid` assembler IS the contract, an `invalid` one is a re-send.
- * `fieldPresent` tells the caller which world it is in, because only in the old
- * one may it fall back to the leg's own index.
+ * rule: a `valid` assembler IS the contract, an `invalid` one is not.
  *
  * @param {{ sdk: any, actionIndex: string|number, timeoutMs?: number, intervalMs?: number }} args
  * @returns {Promise<{ contractActionIndex: string|null, status: string|null,
- *   terminal: boolean, fieldPresent: boolean }>}
+ *   terminal: boolean, blockIndex?: number|string|null }>}
  */
 async function resolveDeployedContractIndex({ sdk, actionIndex, timeoutMs, intervalMs }) {
     const budget = Number(timeoutMs) > 0 ? Number(timeoutMs) : RESOLVE_TIMEOUT_MS;
@@ -347,7 +353,7 @@ async function resolveDeployedContractIndex({ sdk, actionIndex, timeoutMs, inter
     // What we answer if the poll runs out: unresolved, and NOT terminal, so the
     // caller keeps the run resumable instead of recording a contract that may
     // yet appear at another index.
-    let unresolved = { contractActionIndex: null, status: null, terminal: false, fieldPresent: false };
+    let unresolved = { contractActionIndex: null, status: null, terminal: false };
     for (;;) {
         let detail = null;
         try {
@@ -357,31 +363,52 @@ async function resolveDeployedContractIndex({ sdk, actionIndex, timeoutMs, inter
             detail = null;
         }
         if (detail) {
+            const blockIndex = detail.block_index ?? detail.blockIndex ?? null;
             const idx = detail.deployed_contract_index;
             const assembly = detail.assembly_status;
             if (idx !== undefined || assembly !== undefined) {
                 const status = assembly === undefined || assembly === null ? null : String(assembly);
                 if (idx !== undefined && idx !== null && String(idx) !== '') {
-                    return { contractActionIndex: String(idx), status, terminal: true, fieldPresent: true };
+                    return { contractActionIndex: String(idx), status, terminal: true, blockIndex };
                 }
-                if (!/^pending/i.test(status || '')) {
-                    return { contractActionIndex: null, status, terminal: true, fieldPresent: true };
+                // No index and no status says nothing yet, so it is asked again.
+                if (status && !/^pending/i.test(status)) {
+                    return { contractActionIndex: null, status, terminal: true, blockIndex };
                 }
-                unresolved = { contractActionIndex: null, status, terminal: false, fieldPresent: true };
+                unresolved = { contractActionIndex: null, status, terminal: false };
             } else {
                 const own = String((detail.status || (detail.state && detail.state.status)) || '');
                 if (/^valid/i.test(own)) {
-                    return { contractActionIndex: String(actionIndex), status: own, terminal: true, fieldPresent: false };
+                    return { contractActionIndex: String(actionIndex), status: own, terminal: true, blockIndex };
                 }
-                if (/^invalid/i.test(own)) {
-                    return { contractActionIndex: null, status: own, terminal: true, fieldPresent: false };
+                if (/^(?:invalid|failed|reverted|out_of_resource)/i.test(own)) {
+                    return { contractActionIndex: null, status: own, terminal: true, blockIndex };
                 }
-                unresolved = { contractActionIndex: null, status: own || null, terminal: false, fieldPresent: false };
+                unresolved = { contractActionIndex: null, status: own || null, terminal: false };
             }
         }
         if (Date.now() + wait > deadline) return unresolved;
         await sleep(wait);
     }
+}
+
+/** What a saved publish's final part came to, asked once; null while it has no result. */
+export async function savedFinalPart({ sdk, record }) {
+    const actionIndex = await actionIndexForTxid({ sdk, txid: record.deployTxid });
+    if (!actionIndex) return null;
+    const resolved = await resolveDeployedContractIndex({ sdk, actionIndex, timeoutMs: 1, intervalMs: 2 });
+    return resolved.terminal ? resolved : null;
+}
+
+/**
+ * Has a saved publish already created its contract? Its final part is asked
+ * once; anything but a contract is no.
+ */
+export async function savedPublishIsDone({ sdkRegistry, chainId, record }) {
+    if (record.stage === 'done') return true;
+    if (record.stage !== 'assembling' || !record.deployTxid) return false;
+    const result = await savedFinalPart({ sdk: sdkRegistry.get(chainId), record });
+    return Boolean(result?.contractActionIndex);
 }
 
 /** The resumable stop when the group has not finished assembling yet. */
@@ -439,6 +466,32 @@ export async function verifyRecordedChunks({ sdkRegistry, chainId, record }) {
 }
 
 /**
+ * The parts a resumed run will not send again: the ones it confirms on chain,
+ * and the ones still on their way to being indexed, which it waits for.
+ *
+ * @returns {Promise<Set<number>>}
+ */
+export async function chunksNotSentAgain({ sdkRegistry, chainId, record }) {
+    const sdk = sdkRegistry.get(chainId);
+    const { confirmed } = await verifyRecordedChunks({ sdkRegistry, chainId, record });
+    for (const chunk of record.chunks || []) {
+        if (!chunk.txid || chunk.actionIndex || confirmed.has(Number(chunk.index))) continue;
+        if (await actionIndexForTxid({ sdk, txid: chunk.txid })) continue;
+        const status = await legChainStatus({ sdk, txid: chunk.txid, address: record.sourceAddress });
+        if (status === 'confirmed' || status === 'mempool') confirmed.add(Number(chunk.index));
+    }
+    return confirmed;
+}
+
+/** Publishes running now, for callers that keep no set of their own. */
+const PUBLISHES_RUNNING = new Set();
+
+/** One address publishes one source once at a time; this names that publish in the `running` set. */
+export function publishRunKey(chainId, address, codeHash) {
+    return JSON.stringify([chainId, address, codeHash]);
+}
+
+/**
  * Run (or resume) a chunked deploy end to end.
  *
  * Legs are sequential by consensus requirement, and each is a separate signed
@@ -465,7 +518,14 @@ export async function verifyRecordedChunks({ sdkRegistry, chainId, record }) {
  * @param {boolean} [opts.payFeeInNativeCoin]: pay each leg's protocol fee in the native
  *   coin. Every leg is its own priced DEPLOY (the carriers per CODE_PART byte, the assembler at
  *   VM_DEPLOY_BASE), so the flag belongs on all of them or the run stalls partway through.
+ * @param {string} [opts.approvedNativeFeeSats] most this run may pay in the native coin, as reviewed
+ * @param {string} [opts.approvedXchainFee] most this run may pay in XCHAIN, as reviewed
+ * @param {number} [opts.feeRetryMs] pause before a busy or failed fee read is asked again
  * @param {string} [opts.resumeId]   existing pendingDeploy id to continue
+ * @param {string} [opts.publishId]  id for this publish's own record; asking again with the
+ *   same id continues the record it created, if it created one
+ * @param {Set<string>} [opts.running]   the publishes running in this host; one address
+ *   publishes one source once at a time
  * @param {(phase: string, data: object) => void} [opts.onProgress]
  * @param {(txid: string, opts?: object) => Promise<unknown>} [opts.waitForTxid]
  * @param {object} [opts.waitOpts]   options for ONE indexer-wait round
@@ -530,12 +590,31 @@ export async function deployChunkedRun(opts) {
         slashDestination: opts.slashDestination,
     });
 
+    // Taken before anything is awaited and held in memory only, so every end of
+    // the run and every restart of the wallet gives it back.
+    const running = opts.running || PUBLISHES_RUNNING;
+    const publishKey = publishRunKey(opts.chainId, source.address, plan.codeHash);
+    if (running.has(publishKey)) throw new DeployStoppedError('already-running');
+    running.add(publishKey);
+    try {
+        return await publishParts({
+            opts, plan, source, progress, waitForTxid, sdkForWait, contractName, assembleFromOpts,
+        });
+    } finally {
+        running.delete(publishKey);
+    }
+}
+
+/** The run itself, once it is planned and no other run of the same publish is active. */
+async function publishParts({
+    opts, plan, source, progress, waitForTxid, sdkForWait, contractName, assembleFromOpts,
+}) {
     // Resume or start. A resumed record is only usable for the SAME group and
     // the SAME deployer (consensus rule 1).
-    let record = null;
-    if (opts.resumeId) {
-        record = await opts.vault.pendingDeploys.get(opts.resumeId);
-        if (!record) throw new Error(`deployChunkedRun: no pending deploy "${opts.resumeId}"`);
+    const savedId = opts.resumeId || opts.publishId;
+    let record = (savedId && await opts.vault.pendingDeploys.get(savedId)) || null;
+    if (opts.resumeId && !record) throw new Error(`deployChunkedRun: no pending deploy "${opts.resumeId}"`);
+    if (record) {
         if (record.codeHash !== plan.codeHash) {
             throw new Error('deployChunkedRun: the source has changed since this deploy started '
                 + '(CODE_HASH mismatch); its chunks cannot be reused, start a new deploy');
@@ -545,18 +624,19 @@ export async function deployChunkedRun(opts) {
                 + record.sourceAddress + '; chunks are gathered per-deployer, so it must be '
                 + 'finished from that same address');
         }
-    } else {
-        record = createPendingDeploy({
-            walletId: opts.walletId,
-            chainId: opts.chainId,
-            sourceAddress: source.address,
-            codeHash: plan.codeHash,
-            code: opts.code,
-            totalChunks: plan.totalChunks,
-            assembleParams: assembleFromOpts,
-            name: contractName,
-        });
-        await opts.vault.pendingDeploys.put(record);
+        if (record.stage === 'failed') {
+            throw new DeployStoppedError(record.failureCode || 'final-part-refused', record.failureReason);
+        }
+        if (record.stage === 'done') {
+            return {
+                txid: record.deployTxid,
+                contractActionIndex: record.contractActionIndex,
+                pendingDeployId: record.id,
+                codeHash: plan.codeHash,
+                totalChunks: plan.totalChunks,
+                nothingSent: true,
+            };
+        }
     }
 
     // On a RESUME the assembling leg comes from the record, not from the
@@ -573,7 +653,7 @@ export async function deployChunkedRun(opts) {
     // The chunks are unaffected either way (CODE_HASH is a function of the source
     // alone, and the record's is checked above), so this is purely about phase 2
     // being the deploy that was planned.
-    const assemble = (opts.resumeId && record.assembleParams
+    const assemble = (record && record.assembleParams
         && String(record.assembleParams.CODE_HASH || '') === String(plan.codeHash))
         ? record.assembleParams
         : assembleFromOpts;
@@ -633,6 +713,21 @@ export async function deployChunkedRun(opts) {
         }
     };
 
+    /** Save why the final part created no contract, then stop with that reason. */
+    const stopAfterFinalPart = async (outcome, resolved) => {
+        const { status } = resolved;
+        record = {
+            ...record,
+            contractActionIndex: null,
+            stage: outcome.final ? 'failed' : 'assembling',
+            failureCode: outcome.code,
+            failureReason: status,
+            partsUsed: finalPartUsedParts({ ...resolved, chainId: opts.chainId }),
+        };
+        await opts.vault.pendingDeploys.put(record);
+        throw new DeployStoppedError(outcome.code, status);
+    };
+
     // A resume that already broadcast the assembling leg must ASK the chain what
     // that leg produced before it sends anything at all.
     //
@@ -642,9 +737,10 @@ export async function deployChunkedRun(opts) {
     // index, and the deployer has paid twice for two contracts, the second one
     // at an address nothing points at. The txid stamped at broadcast (below) is
     // the only handle a run interrupted during the indexer wait keeps.
-    if (opts.resumeId && record.stage === 'assembling' && record.deployTxid) {
+    if (record && record.stage === 'assembling' && record.deployTxid) {
         const sdk = opts.sdkRegistry.get(opts.chainId);
         let assemblerIndex = await actionIndexForTxid({ sdk, txid: record.deployTxid });
+        let dropped = false;
         if (!assemblerIndex) {
             // Broadcast but not indexed YET: wait on it exactly as the
             // interrupted run would have, rather than paying for a second one.
@@ -656,15 +752,22 @@ export async function deployChunkedRun(opts) {
                 // resumably, since a second assembler against a group that
                 // completes can buy a second contract.
                 if (legMayBeOnChain(err)) throw err;
-                // Genuinely gone: fall through to the re-send below.
+                assemblerIndex = await actionIndexForTxid({ sdk, txid: record.deployTxid });
+                // Only a transaction the network says it does not hold is sent again.
+                dropped = err?.code === LEG_NOT_INDEXED;
             }
         }
+        if (!assemblerIndex && !dropped) throw stillAssemblingError(null);
         if (assemblerIndex) {
             const resolved = await resolveDeployedContractIndex({
                 sdk, actionIndex: assemblerIndex, ...resolveBounds,
             });
             if (resolved.contractActionIndex) {
-                record = { ...record, contractActionIndex: resolved.contractActionIndex, stage: 'done' };
+                record = {
+                    ...record, contractActionIndex: resolved.contractActionIndex, stage: 'done',
+                    failureCode: null, failureReason: null,
+                    partsUsed: finalPartUsedParts({ ...resolved, chainId: opts.chainId }),
+                };
                 await opts.vault.pendingDeploys.put(record);
                 progress('assemble-done', { actionIndex: record.contractActionIndex, resumed: true });
                 return {
@@ -673,16 +776,19 @@ export async function deployChunkedRun(opts) {
                     pendingDeployId: record.id,
                     codeHash: plan.codeHash,
                     totalChunks: plan.totalChunks,
+                    nothingSent: true,
                 };
             }
             if (!resolved.terminal) throw stillAssemblingError(resolved.status);
-            // Terminally failed (a hash mismatch at the completing piece, a
-            // source drained of gas, or carriers that never arrived): re-sending
-            // the assembler IS the fix, so fall through to it.
+            const outcome = finalPartOutcome({ ...resolved, chainId: opts.chainId });
+            // Start-up code that failed can fail the same way again, so it is
+            // shown once before Resume pays for another final part.
+            const unseen = outcome.code === 'start-up-failed' && record.failureCode !== outcome.code;
+            if (outcome.final || unseen) await stopAfterFinalPart(outcome, resolved);
         }
     }
 
-    const verified = opts.resumeId
+    const verified = record
         ? await verifyRecordedChunks({ sdkRegistry: opts.sdkRegistry, chainId: opts.chainId, record })
         : { confirmed: new Set(), backfilled: [] };
     const alreadyConfirmed = verified.confirmed;
@@ -696,6 +802,93 @@ export async function deployChunkedRun(opts) {
                 ? { ...c, actionIndex: byIndex.get(Number(c.index)) }
                 : c)),
         };
+        await opts.vault.pendingDeploys.put(record);
+    }
+
+    const fundsStartup = deployRunsStartup({
+        sdk: sdkForWait,
+        params: { CONSTRUCTOR_PARAMS: assemble.CONSTRUCTOR_PARAMS },
+        sourceCode: opts.code,
+    });
+    const canQuote = typeof sdkForWait?.quoteNativeFee === 'function';
+    const paysInCoin = Boolean(opts.payFeeInNativeCoin);
+    const approvedText = String((paysInCoin ? opts.approvedNativeFeeSats : opts.approvedXchainFee) ?? '').trim();
+    const approved = paysInCoin
+        ? (/^\d+$/.test(approvedText) ? BigInt(approvedText) : null)
+        : xchainFeeUnits(approvedText);
+    let committed = 0n;
+
+    /**
+     * Stop over a refusal of the source or of its parts. The network's quotes apply the
+     * load limit some blocks early, so it ends the publish only once in force.
+     */
+    const stopOverRefusal = async (kind, quote) => {
+        const lasting = kind !== 'contract-refused' || await deployLoadLimitIsActive(sdkForWait, {
+            gasLimit: assemble.GAS_LIMIT, source: source.address, retryMs: opts.feeRetryMs, payFeeInNativeCoin: paysInCoin,
+        });
+        const code = lasting ? kind : 'contract-refused-soon';
+        const reason = String(quote.error || quote.status || '');
+        if (record && lasting) {
+            record = { ...record, stage: 'failed', failureCode: code, failureReason: reason };
+            await opts.vault.pendingDeploys.put(record);
+        }
+        throw new DeployStoppedError(code, reason);
+    };
+
+    /** A fee answer with an amount in it, or a stop: no amount, no signature. */
+    const knownFee = async (quote) => {
+        const kind = deployRefusalKind(quote);
+        if (kind) await stopOverRefusal(kind, quote);
+        if (feeQuoteIsDefiniteRefusal(quote, { payFeeInNativeCoin: paysInCoin })) {
+            throw new NativeFeeForfeitError({ reason: quote.supported === false ? 'unsupported' : 'invalid', quote });
+        }
+        if (!quote || quote.supported === false || quote.valid === false
+            || xchainFeeUnits(quote.xchainFee) === null) {
+            throw new DeployStoppedError('fee-not-checked', quote?.error);
+        }
+        return quote;
+    };
+
+    /** What the complete source costs an XCHAIN payer in one transaction. */
+    const wholeSourceXchain = async () => {
+        const whole = await knownFee(await settledFeeQuote(
+            () => explorerFreshScope(sdkForWait, () => readWholeDeployQuote(
+                sdkForWait, wholeDeployParams(opts.code, assemble), source.address,
+            )),
+            { retryMs: opts.feeRetryMs, payFeeInNativeCoin: paysInCoin },
+        ));
+        return xchainFeeUnits(selectDeployConstructorFee(whole, { fundConstructor: fundsStartup }).xchainFee) ?? 0n;
+    };
+
+    // Parts an earlier publish used up can never make another contract. The
+    // chain is asked only for a new publish: a saved one's own parts are there.
+    const used = await findUsedParts({
+        vault: opts.vault, sdk: sdkForWait, walletId: opts.walletId, chainId: opts.chainId,
+        source: source.address, codeHash: plan.codeHash, totalChunks: plan.totalChunks, savedId: record?.id,
+    });
+    // Nothing is wrong with this publish: it waits for the other one's result.
+    if (used.code === 'final-part-open') throw new DeployStoppedError(used.code);
+    if (used.code) await stopOverRefusal(used.code, {});
+
+    // Price the complete source before any part is signed: the parts' own
+    // quotes cannot tell that the assembled contract is one the network refuses.
+    if (canQuote) {
+        if (approved === null) throw new DeployStoppedError('fee-not-checked');
+        await wholeSourceXchain();
+    }
+
+    if (!record) {
+        record = createPendingDeploy({
+            walletId: opts.walletId,
+            chainId: opts.chainId,
+            sourceAddress: source.address,
+            codeHash: plan.codeHash,
+            code: opts.code,
+            totalChunks: plan.totalChunks,
+            assembleParams: assembleFromOpts,
+            name: contractName,
+            id: opts.publishId,
+        });
         await opts.vault.pendingDeploys.put(record);
     }
 
@@ -722,6 +915,15 @@ export async function deployChunkedRun(opts) {
         await opts.vault.pendingDeploys.put(record);
     };
 
+    /** A part that has to be sent again no longer counts as sent. */
+    const clearChunkTxid = async (index) => {
+        record = {
+            ...record,
+            chunks: record.chunks.map((c) => (Number(c.index) === Number(index) ? { ...c, txid: null } : c)),
+        };
+        await opts.vault.pendingDeploys.put(record);
+    };
+
     /**
      * The same stamp for the ASSEMBLING leg, which carries no chunk index and
      * so is invisible to `stampChunkTxid`. Without it a run interrupted during
@@ -731,12 +933,50 @@ export async function deployChunkedRun(opts) {
      */
     const stampDeployTxid = async (txid) => {
         if (!txid || record.stage !== 'assembling') return;
-        record = { ...record, deployTxid: String(txid) };
+        record = { ...record, deployTxid: String(txid), failureCode: null, failureReason: null, partsUsed: null };
         await opts.vault.pendingDeploys.put(record);
+    };
+
+    const legFee = async (actionData, fundConstructor) => {
+        if (!canQuote) return null;
+        const quote = await settledFeeQuote(() => explorerFreshScope(
+            sdkForWait,
+            () => sdkForWait.quoteNativeFee(actionData, { source: source.address }),
+        ), { retryMs: opts.feeRetryMs, maxAttempts: SDK_QUOTE_CALLS, payFeeInNativeCoin: paysInCoin });
+        return selectDeployConstructorFee(await knownFee(quote), { fundConstructor });
+    };
+
+    /** What this part pays, or undefined when it has to be built again at a new price. */
+    const legAmount = async (composed, fresh, chunkIndex, attempt) => {
+        if (!fresh) return 0n;
+        let amount;
+        if (paysInCoin) {
+            const comparison = compareNativeFeeQuote({ composed: composed.quote, fresh });
+            const paid = String(composed.quote?.requiredFeeSatsExact ?? composed.quote?.requiredFeeSats ?? '').trim();
+            if (!/^\d+$/.test(paid) || comparison.verdict === 'unavailable' || comparison.verdict === 'invalid') {
+                throw new DeployStoppedError('fee-not-checked', comparison.reason);
+            }
+            if (isNativeFeeRefusal(comparison)) {
+                if (attempt < 3) return undefined;
+                throw new DeployStoppedError('fee-not-checked', comparison.verdict);
+            }
+            amount = BigInt(paid);
+        } else {
+            amount = xchainFeeUnits(fresh.xchainFee);
+            // The final part owes the whole source's price at the height it is
+            // sent, which its own quote does not say.
+            if (chunkIndex === null) {
+                const whole = await wholeSourceXchain();
+                if (whole > amount) amount = whole;
+            }
+        }
+        if (committed + amount > approved) throw new DeployStoppedError('fee-over-limit');
+        return amount;
     };
 
     const submitLeg = async (params, label, chunkIndex = null) => {
         const actionData = { action: 'DEPLOY', params };
+        const fundConstructor = chunkIndex === null && fundsStartup;
         const encoderOpts = {
             pubkey: source.publicKey,
             // Fund by address and return change to the spender: every leg
@@ -751,8 +991,9 @@ export async function deployChunkedRun(opts) {
             // separate DEPLOY the chain prices and checks on its own, so a flag
             // applied to only some of them buys N paid chunks and no contract.
             ...(opts.payFeeInNativeCoin !== undefined && { payFeeInNativeCoin: opts.payFeeInNativeCoin }),
+            fundDeployConstructor: fundConstructor,
         };
-        const composed = await composeActionForConfirm({
+        const build = () => composeActionForConfirm({
             vault: opts.vault,
             chainRegistry: opts.chainRegistry,
             sdkRegistry: opts.sdkRegistry,
@@ -763,7 +1004,39 @@ export async function deployChunkedRun(opts) {
             ownAddresses: [source.address],
             signer: opts.from,
         });
-        return submitComposedLeg(composed, {
+        const compose = async (lastTry = false) => {
+            try {
+                return await build();
+            } catch (err) {
+                const kind = deployRefusalKind(err?.quote);
+                if (kind) await stopOverRefusal(kind, err.quote);
+                const unread = err?.code !== 'ACTION_TOO_LARGE'
+                    && (err?.duringFeeQuote === true || feeQuoteIsUnfinished(err));
+                if (!unread) throw err;
+                // The build has already waited for a busy service; any other unread price is asked for once more.
+                if (lastTry || feeQuoteIsBusy(err)) {
+                    throw new DeployStoppedError('fee-not-checked', err.quote?.error || err.message);
+                }
+                await sleep(opts.feeRetryMs ?? FEE_QUOTE_DEFAULT_RETRY_MS);
+                return compose(true);
+            }
+        };
+        let composed;
+        let amount;
+        // A price that moved while this part was built is answered by building it again.
+        for (let attempt = 1; amount === undefined; attempt += 1) {
+            composed = await compose();
+            try {
+                amount = await legAmount(composed, await legFee(actionData, fundConstructor), chunkIndex, attempt);
+            } catch (err) {
+                try { await composed?.releaseEncoderInputs?.(); } catch { /* the reservation expires */ }
+                throw err;
+            }
+            if (amount === undefined) {
+                try { await composed?.releaseEncoderInputs?.(); } catch { /* the reservation expires */ }
+            }
+        }
+        const result = await submitComposedLeg(composed, {
             vault: opts.vault,
             walletId: opts.walletId,
             password: opts.password,
@@ -803,6 +1076,8 @@ export async function deployChunkedRun(opts) {
             // with one, the compose above and its tamperVerified gate are the check.
             verifyBuiltTx: true,
         });
+        committed += amount;
+        return result;
     };
 
     // Phase 1: carriers, in order, each indexed before the next.
@@ -854,6 +1129,7 @@ export async function deployChunkedRun(opts) {
                 progress('chunk-done', { index: i, total: plan.totalChunks, actionIndex: recovered });
                 continue;
             }
+            await clearChunkTxid(i);
         }
         progress('chunk-start', { index: i, total: plan.totalChunks });
         const res = await submitLeg(
@@ -887,8 +1163,25 @@ export async function deployChunkedRun(opts) {
 
     // Phase 2: assemble. Every carrier now sits at a lower action_index.
     progress('assemble-start', { totalChunks: plan.totalChunks });
-    const deployRes = await submitLeg(assemble, `Publish contract "${contractName || '(unnamed)'}" (assembling ${plan.totalChunks} chunks)`);
-    const assemblerIndex = indexedActionIndex(deployRes);
+    const sentBefore = record.deployTxid || null;
+    let deployRes;
+    let assemblerIndex = null;
+    try {
+        deployRes = await submitLeg(assemble, `Publish contract "${contractName || '(unnamed)'}" (assembling ${plan.totalChunks} chunks)`);
+        assemblerIndex = indexedActionIndex(deployRes);
+    } catch (err) {
+        // The indexer wait reports a refused action as an error. The action is
+        // on chain, so its own record says why.
+        if (err?.code !== 'ACTION_REJECTED' || !record.deployTxid || record.deployTxid === sentBefore) throw err;
+        assemblerIndex = await actionIndexForTxid({ sdk: sdkForWait, txid: record.deployTxid });
+        if (!assemblerIndex) throw err;
+        deployRes = { txid: record.deployTxid };
+    }
+    record = {
+        ...record,
+        deployTxid: deployRes.txid || (deployRes.broadcast && deployRes.broadcast.txid) || record.deployTxid || null,
+    };
+    await opts.vault.pendingDeploys.put(record);
     // The contract is not necessarily at the assembler's own index - see
     // `resolveDeployedContractIndex`. Recording the leg's index without asking
     // would name the wrong action as the contract for every group whose pieces
@@ -899,21 +1192,19 @@ export async function deployChunkedRun(opts) {
             sdk: opts.sdkRegistry.get(opts.chainId), actionIndex: assemblerIndex, ...resolveBounds,
         })
         : null;
-    if (resolved && resolved.fieldPresent && !resolved.contractActionIndex && !resolved.terminal) {
-        // Still awaiting chunks: the leg is on chain and its txid is stamped, so
-        // the honest move is to stop resumably rather than record a contract
-        // index that does not exist yet.
-        throw stillAssemblingError(resolved.status);
+    // Awaiting chunks, or a result that cannot be read: the leg is on chain and
+    // its txid is saved, so a later resume reads it again.
+    if (!resolved?.terminal) throw stillAssemblingError(resolved?.status);
+    if (!resolved.contractActionIndex) {
+        await stopAfterFinalPart(finalPartOutcome({ ...resolved, chainId: opts.chainId }), resolved);
     }
     record = {
         ...record,
-        deployTxid: deployRes.txid || (deployRes.broadcast && deployRes.broadcast.txid) || record.deployTxid || null,
-        // Fall back to the leg's own index ONLY where the explorer serves no
-        // field to read (an older build), never where it answered.
-        contractActionIndex: resolved && resolved.fieldPresent
-            ? resolved.contractActionIndex
-            : assemblerIndex,
+        contractActionIndex: resolved.contractActionIndex,
         stage: 'done',
+        failureCode: null,
+        failureReason: null,
+        partsUsed: finalPartUsedParts({ ...resolved, chainId: opts.chainId }),
     };
     await opts.vault.pendingDeploys.put(record);
     progress('assemble-done', { actionIndex: record.contractActionIndex });

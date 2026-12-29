@@ -104,7 +104,7 @@ describe('Send after a refusal over coins another send holds', () => {
         const messaging = mount(SPENT_ON_NETWORK);
         await sendAndRefuse(messaging);
 
-        expect(await screen.findByText(/already used by another transaction/)).toBeTruthy();
+        expect(await screen.findByText(/Check your activity first/)).toBeTruthy();
         expect(await screen.findByText(/^0\.4 LTC available/)).toBeTruthy();
     });
 });

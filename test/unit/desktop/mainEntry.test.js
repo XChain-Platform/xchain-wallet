@@ -1349,6 +1349,13 @@ describe('desktop main entry point', { timeout: 90_000 }, () => {
         });
         expect(error).toHaveBeenCalledExactlyOnceWith('[xchain] wallet IPC message failed');
         expect(error.mock.calls.flat().join(' ')).not.toContain(secret);
+
+        // The window reads this same answer; after a send it must ask for a check first.
+        const { sendMessage } = await import('../../../packages/desktop/renderer/bridgeMessaging.js');
+        vi.stubGlobal('xchainWalletBridge', { sendMessage: async () => result });
+        await expect(sendMessage('action.send', {})).rejects
+            .toThrow('Check your activity first: it may already have gone through.');
+        vi.unstubAllGlobals();
         error.mockRestore();
     });
 });

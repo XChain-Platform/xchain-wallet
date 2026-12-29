@@ -14,7 +14,7 @@
 // the commit-landed record into 'failed'.
 
 import { describe, it, expect, vi } from 'vitest';
-import { networks } from 'bitcoinjs-lib';
+import { networks, Transaction } from 'bitcoinjs-lib';
 import { createBackgroundHost } from '../../../packages/extension/src/background/createBackgroundHost.js';
 import { createBroadcastQueueEngine } from '../../../packages/extension/src/background/broadcastQueueEngine.js';
 import { createBroadcastQueueStore } from '../../../packages/extension/src/background/broadcastQueueStore.js';
@@ -87,7 +87,7 @@ function serializedCollection(seed, firstWriteGate) {
     };
 }
 
-function bootHost({ pendingTxs, broadcastTx, entries }) {
+function bootHost({ pendingTxs, broadcastTx, entries, getTxBlock }) {
     const saved = [];
     const vault = {
         pendingTxs,
@@ -98,7 +98,7 @@ function bootHost({ pendingTxs, broadcastTx, entries }) {
     };
     const tracker = trackerFor([...COMMIT.prevouts, ...REVEAL.prevouts], networks.regtest);
     const sdk = {
-        encoder: { broadcastTx: vi.fn(broadcastTx), getUTXOs: tracker.getUTXOs },
+        encoder: { broadcastTx: vi.fn(broadcastTx), getUTXOs: tracker.getUTXOs, ...(getTxBlock ? { getTxBlock } : {}) },
         wallet: { getBitcoinNetwork: () => networks.regtest },
     };
     const host = createBackgroundHost({
@@ -137,6 +137,53 @@ const advancedRecord = (extra = {}) => ({
     txHex: REVEAL.txHex, txid: 'txid-PHASE2', commitLanded: true, commitTxid: 'txid-PHASE1',
     revealTxHex: REVEAL.txHex, revealTxid: 'txid-PHASE2',
     createdAt: '2026-01-01T00:00:00.000Z', ...extra,
+});
+
+const queuedPairRecord = (extra = {}) => ({
+    id: 'p1', chain: 'litecoin', network: 'regtest', fromAddress: ADDR, status: 'queued',
+    txHex: COMMIT.txHex, txid: 'txid-PHASE1', revealTxHex: REVEAL.txHex, revealTxid: 'txid-PHASE2',
+    createdAt: '2026-01-01T00:00:00.000Z', ...extra,
+});
+
+describe('a stored queue entry missing its durable reveal', () => {
+    it('restores and sends both legs before marking the action broadcast', async () => {
+        const pendingTxs = memCollection();
+        await pendingTxs.put(queuedPairRecord());
+        const { revealTxHex: _hex, revealTxid: _txid, ...commitOnly } = staleEntry;
+        const h = bootHost({
+            pendingTxs,
+            entries: [commitOnly],
+            broadcastTx: async (hex) => ({ txid: hex === COMMIT.txHex ? 'txid-PHASE1' : 'txid-PHASE2' }),
+        });
+
+        const res = await h.call('broadcast.queue.broadcast', { walletId: W, id: 'A' });
+
+        expect(res.ok).toBe(true);
+        expect(h.sent()).toEqual([COMMIT.txHex, REVEAL.txHex]);
+        expect(await pendingTxs.get('p1')).toMatchObject({
+            status: 'broadcast', txid: 'txid-PHASE2', commitLanded: true, commitTxid: 'txid-PHASE1',
+        });
+        expect(await h.list()).toEqual([]);
+    });
+
+    it('stays queued with its reveal when the queue opens after the commit landed', async () => {
+        const pendingTxs = memCollection();
+        await pendingTxs.put(queuedPairRecord());
+        const { revealTxHex: _hex, revealTxid: _txid, ...commitOnly } = staleEntry;
+        const commitTxid = Transaction.fromHex(COMMIT.txHex).getId();
+        const getTxBlock = vi.fn(async (txid) => (txid === commitTxid ? { block_height: 9 } : {}));
+        const h = bootHost({ pendingTxs, entries: [commitOnly], broadcastTx: async () => ({}), getTxBlock });
+
+        const listed = await h.list();
+
+        expect(getTxBlock).toHaveBeenCalled();
+        expect(await pendingTxs.get('p1')).toMatchObject({ status: 'queued', revealTxHex: REVEAL.txHex });
+        expect(listed).toEqual([expect.objectContaining({
+            id: 'A', signedTxHex: COMMIT.txHex, revealTxHex: REVEAL.txHex, revealTxid: 'txid-PHASE2',
+        })]);
+        expect(h.saved.at(-1)[W][0]).toMatchObject({ signedTxHex: COMMIT.txHex, revealTxHex: REVEAL.txHex });
+        expect(h.sent()).toEqual([]);
+    });
 });
 
 describe('a queue entry one phase behind its commit-landed record', () => {
@@ -186,10 +233,10 @@ describe('a queue entry one phase behind its commit-landed record', () => {
 
     it('keeps the record broadcast on the commit when the reveal is permanently refused', async () => {
         const pendingTxs = memCollection();
-        await pendingTxs.put(advancedRecord());
+        await pendingTxs.put(advancedRecord({ status: 'queued', broadcastUnanswered: false }));
         const h = bootHost({
             pendingTxs,
-            entries: [staleEntry],
+            entries: [{ ...staleEntry, broadcastUnanswered: false }],
             broadcastTx: async () => { throw new Error('bad-txns-inputs-missingorspent'); },
         });
 

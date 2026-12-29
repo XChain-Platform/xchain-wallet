@@ -2,6 +2,7 @@ import '../../i18n/locales/en/gatedPublish.js';
 import '../../i18n/locales/en/screens/g16.js';
 import '../../i18n/locales/en/screens/pinned23.js';
 import { t } from '../../i18n/index.js';
+import { checkActivityFirst } from '../alertCopy.js';
 // Copyright © 2025–2026 Dankest, LLC
 // Based on XChain Platform by Dankest, LLC – https://dankest.llc
 //
@@ -16,6 +17,7 @@ const RESUMABLE_MESSAGE = t('screen.multipartFailureMessage.resumable', {}, 'You
 
 const FAILURE_MESSAGES = Object.freeze({
     MULTIPART_NOT_ACTIVE: [t('screen.pinned23.multipartUnavailable', undefined, "Multi-part file publishing isn't available on this network yet. Nothing was sent."), false],
+    CHECK_ACTIVITY_FIRST: [`${checkActivityFirst()} ${RESUMABLE_MESSAGE}`, true],
     FILE_FUNDING_NOT_CONFIRMED: [RESUMABLE_MESSAGE, true],
     FILE_PIECE_NOT_INDEXED: [RESUMABLE_MESSAGE, true],
     FILE_MULTIPART_PENDING_TIMEOUT: [RESUMABLE_MESSAGE, true],

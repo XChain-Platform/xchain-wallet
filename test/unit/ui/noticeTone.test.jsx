@@ -45,12 +45,20 @@ function outcome(props) {
 }
 
 describe('notice tone map', () => {
-    it.each(variants)('preserves %s with omitted and explicit roles', (variant) => {
+    it.each(variants)('preserves %s presentation with omitted and explicit roles', (variant) => {
         for (const role of roles) {
             const roleProps = role === undefined ? {} : { role };
-            expect(outcome({ ...noticeToneProps(variant), ...roleProps })).toEqual(
-                outcome({ variant, ...roleProps }),
-            );
+            const { hideCalls: mappedHideCalls, ...mappedPresentation } = outcome({
+                ...noticeToneProps(variant), ...roleProps,
+            });
+            const { hideCalls: directHideCalls, ...directPresentation } = outcome({ variant, ...roleProps });
+            expect(mappedPresentation).toEqual(directPresentation);
+            if (variant === 'warning') {
+                expect(mappedHideCalls).toEqual([[role !== 'note' && role !== null]]);
+                expect(directHideCalls).toEqual([[false]]);
+            } else {
+                expect(mappedHideCalls).toEqual(directHideCalls);
+            }
         }
     });
 

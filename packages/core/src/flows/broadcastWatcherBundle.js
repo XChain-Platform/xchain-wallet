@@ -8,6 +8,8 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
+import { isAlreadyOnNetworkRejection, writeAfterSend } from './broadcastPermanence.js';
+
 function recoveryFields(bundle) {
     return {
         carrier: bundle.carrier,
@@ -23,10 +25,20 @@ async function bookAccepted(onLegAccepted, phase, txid) {
     try { await onLegAccepted?.({ phase, txid }); } catch { /* accounting does not change broadcast outcome */ }
 }
 
+// Count "already known" as delivery: the node holds these exact bytes.
+async function sendOrAlreadySent(broadcastTx, leg) {
+    try {
+        return await broadcastTx(leg.txHex);
+    } catch (error) {
+        if (isAlreadyOnNetworkRejection(error)) return { txid: leg.txid };
+        throw error;
+    }
+}
+
 async function broadcastCommit({ bundle, signed, broadcastTx, patchPending, recovery }) {
     let commitResult;
     try {
-        commitResult = await broadcastTx(signed.commit.txHex);
+        commitResult = await sendOrAlreadySent(broadcastTx, signed.commit);
     } catch (error) {
         await patchPending({ ...recovery, phase: 'commit-failed', status: 'failed', error: error?.message || String(error) });
         throw error;
@@ -34,17 +46,17 @@ async function broadcastCommit({ bundle, signed, broadcastTx, patchPending, reco
     const acceptedCommitTxid = commitResult?.txid || signed.commit.txid;
     if (acceptedCommitTxid !== bundle.commitTxid) {
         const error = new Error('The network accepted a commit id that does not match the watcher bundle.');
-        await patchPending({ ...recovery, phase: 'commit-mismatch', status: 'failed', error: error.message });
+        await writeAfterSend(() => patchPending({ ...recovery, phase: 'commit-mismatch', status: 'failed', error: error.message }));
         throw error;
     }
-    await patchPending({ ...recovery, phase: 'commit-accepted', status: 'broadcast', txid: acceptedCommitTxid, commitLanded: true });
+    await writeAfterSend(() => patchPending({ ...recovery, phase: 'commit-accepted', status: 'broadcast', txid: acceptedCommitTxid, commitLanded: true }));
     return acceptedCommitTxid;
 }
 
 async function broadcastReveal({ signed, broadcastTx, patchPending, recovery, commitTxid }) {
     let revealResult;
     try {
-        revealResult = await broadcastTx(signed.reveal.txHex);
+        revealResult = await sendOrAlreadySent(broadcastTx, signed.reveal);
     } catch (error) {
         await patchPending({
             ...recovery,
@@ -54,7 +66,7 @@ async function broadcastReveal({ signed, broadcastTx, patchPending, recovery, co
             commitLanded: true,
             error: error?.message || String(error),
         });
-        throw error;
+        return writeAfterSend(() => { throw error; });
     }
     const acceptedRevealTxid = revealResult?.txid || signed.reveal.txid;
     if (acceptedRevealTxid !== signed.reveal.txid) {
@@ -97,7 +109,7 @@ export async function broadcastWatcherBundle({
     const commitTxid = await broadcastCommit({ bundle, signed, broadcastTx, patchPending, recovery });
     await bookAccepted(onLegAccepted, 'commit', commitTxid);
     await waitForCommit(commitTxid);
-    const revealTxid = await broadcastReveal({ signed, broadcastTx, patchPending, recovery, commitTxid });
+    const revealTxid = await broadcastReveal({ signed, broadcastTx, patchPending: (patch) => writeAfterSend(() => patchPending(patch)), recovery, commitTxid });
     await bookAccepted(onLegAccepted, 'reveal', revealTxid);
     return { txid: revealTxid, commitTxid };
 }

@@ -65,10 +65,15 @@ describe('watcher bundle broadcast lifecycle', () => {
             waitForCommit: vi.fn(async () => {}),
             persistPending: vi.fn(async (record) => { records.push(record); }),
             patchPending,
-        })).rejects.toThrow('reveal refused');
+        })).rejects.toMatchObject({
+            code: 'CHECK_ACTIVITY_FIRST',
+            message: 'Check your activity first: it may already have gone through.',
+            cause: expect.objectContaining({ message: 'reveal refused' }),
+        });
 
         expect(records.at(-1)).toMatchObject({
             phase: 'reveal-failed',
+            error: 'reveal refused',
             status: 'broadcast',
             carrier: 'P2SH',
             commitPsbtHex: bundle.commitPsbtHex,

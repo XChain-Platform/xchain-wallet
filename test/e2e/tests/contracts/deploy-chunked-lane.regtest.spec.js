@@ -887,8 +887,8 @@ test.describe('§11.3: the chunked deploy lane', () => {
             // its txid. Counting action_indexes alone read "0 of 2" over a run
             // whose first chunk was on chain and paid for, which is the one
             // number a user reads to choose between finishing and starting over.
-            const sent = /(\d+) of 2 chunk transactions have already been sent/i.exec(text);
-            expect(sent, 'the banner does not say how many chunk transactions have been sent')
+            const sent = /(\d+) of 3 transactions have already been sent/i.exec(text);
+            expect(sent, 'the banner does not say how many transactions have been sent')
                 .not.toBeNull();
             expect(Number(sent[1]),
                 'the banner counted zero sent chunks over a run whose chunk 0 is on chain and paid for')

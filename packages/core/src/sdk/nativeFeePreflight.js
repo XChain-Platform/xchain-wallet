@@ -36,9 +36,19 @@
 
 import { satsResponseAmount } from './amountValidation.js';
 import { nativeFeeOutputOf } from '../flows/nativeFeeLane.js';
-import { assertBatchExecuteGasSafe } from '../flows/batchExecuteGas.js';
+import { BatchExecuteGasError, assertBatchExecuteGasSafe } from '../flows/batchExecuteGas.js';
+import {
+    actionRefusalCanChange, contractActionKind, feeQuoteIsBusy, feeQuoteIsDefiniteRefusal, quoteNativeFeeAfterBusy,
+    SDK_QUOTE_CALLS,
+} from '../flows/feeQuoteRetry.js';
 import { t } from '../i18n/index.js';
 import '../i18n/locales/en/preflightCopy.js';
+import {
+    bridgeOutNotOpenMessage,
+    crossChainOffersNotOpenMessage,
+    isBridgeOutRefusal,
+} from '../shared/utils/preflightFindingKey.js';
+import { selectDeployConstructorFee } from '../flows/deployFeeQuote.js';
 import {
     NATIVE_FEE_SAFETY_REFUSAL,
     nativeFeeSafetyError,
@@ -75,11 +85,12 @@ const CHAIN_BY_EXPLORER_COIN = Object.freeze({
 /**
  * Thrown to refuse a native-coin-fee transaction that would forfeit the fee on-chain.
  * `reason` is 'unsupported' (indexer can't price it), 'invalid' (stale price / bad sizing),
- * or 'dust'. Dust remains readable from serialized boundary errors while this helper rounds
- * its own output up to the relay floor.
+ * 'increased' (the signing-time quote exceeded the approved amount), or 'dust'. Dust remains
+ * readable from serialized boundary errors while this helper rounds its own output up to the
+ * relay floor.
  */
 export class NativeFeeForfeitError extends Error {
-    /** @param {{ reason: 'unsupported' | 'invalid' | 'dust', quote: object | null }} fields */
+    /** @param {{ reason: 'unsupported' | 'invalid' | 'increased' | 'dust', quote: object | null }} fields */
     constructor({ reason, quote }) {
         // The amount rides in the MESSAGE, not just in `quote`: a form in the popup receives
         // this error across the messaging boundary, which keeps only { name, message }, and
@@ -125,6 +136,13 @@ export function nativeFeeErrorMessage(
     const mint = mandatory ? '' : xchainMintHint({ chainId, networkKind });
     const untick = `Untick "${nativeFeeToggleLabel(coinTicker)}" on the form to pay it from your `
         + 'XCHAIN balance instead.';
+    if (reason === 'increased') {
+        return t(
+            'preflightCopy.nativeFee.increasedAfterApproval',
+            {},
+            'The protocol fee went up after you approved it. Nothing was sent. Ask the site to try again.',
+        );
+    }
     if (reason === 'dust') {
         const quoted = (err && err.quote && err.quote.requiredFeeNative)
             || dustAmountFromMessage(err);
@@ -148,11 +166,9 @@ export function nativeFeeErrorMessage(
               `and ${coin} is the only way to pay a protocol fee here.`
             : `Paying the protocol fee in ${coin} is not available for this action. ${untick}${mint}`;
     }
-    // `invalid` is two different situations wearing one name (see the class doc:
-    // "stale price / bad sizing"). Only the price half is temporary. The indexer's own
-    // verdict rides in the message, so read it back and let it decide: a rejection that
-    // is not about price must not be reported as one, or the user is told to wait for a
-    // feed that is working while the thing they could actually fix goes unmentioned.
+    // `invalid` covers price failures, changeable chain state, and permanent action
+    // defects. The indexer's own verdict rides in the message, so read it back and
+    // let it decide instead of blaming every rejection on the price feed.
     // Found live: a stake larger than the balance answered `invalid: insufficient funds
     // (AMOUNT)`, and the wallet said the LTC fee price was temporarily unavailable.
     const detail = invalidDetailFromMessage(err);
@@ -175,9 +191,19 @@ export function nativeFeeErrorMessage(
     // a moment" - and a moment is 24 hours short.
     const oracleCopy = oracleVerdictMessage(detail, coin);
     if (oracleCopy) return oracleCopy;
+    if (detail === 'GET_COIN (cross-chain not enabled)') {
+        const notice = crossChainOffersNotOpenMessage({ data: { chainId, networkKind } });
+        return `${notice} Nothing was signed or sent.`;
+    }
+    if (feeQuoteIsBusy(err)) return t('preflightCopy.contractQuote.busy');
+    if (isBridgeOutRefusal(detail)) {
+        return `${bridgeOutNotOpenMessage({ data: { chainId, networkKind } })} Nothing was signed or sent.`;
+    }
     if (detail && !PRICE_REJECTION.test(detail)) {
-        return `The network would refuse this action as it stands: ${detail}. Nothing was signed or ` +
-               'sent. Waiting will not change this, so adjust the action and try again.';
+        const finalAdvice = actionRefusalCanChange(detail)
+            ? ''
+            : ' Waiting will not change this, so adjust the action and try again.';
+        return `The network would refuse this action as it stands: ${detail}. Nothing was signed or sent.${finalAdvice}`;
     }
     const stale = `The ${coin} fee price is temporarily unavailable. Try again in a moment`;
     return mandatory
@@ -234,8 +260,8 @@ function networkKindFromChainId(chainId) {
     return NETWORK_KINDS.has(tail) ? tail : null;
 }
 
-// Whether an indexer verdict is about the price feed, which is the only part of the
-// `invalid` bucket that a user fixes by waiting.
+// Whether an indexer verdict is about the price feed. Other changeable refusal
+// strings are classified separately below.
 const PRICE_REJECTION = /price|oracle|stale/i;
 
 /**
@@ -310,7 +336,7 @@ export function oracleFeeRefusalMessage(err, { coinTicker } = {}) {
 // { name, message }, so `quote` is gone by the time a form renders this. The leading
 // "invalid: " the indexer prefixes its own verdicts with is stripped, since the sentence
 // around it already says the action was refused.
-function invalidDetailFromMessage(err) {
+export function invalidDetailFromMessage(err) {
     const m = /pre-flight failed \(invalid\): (.+)$/s.exec(String((err && err.message) || ''));
     if (!m) return null;
     const detail = m[1].trim().replace(/^invalid:\s*/i, '');
@@ -384,6 +410,39 @@ export const NATIVE_FEE_WARNING =
     'by the network, that fee is forfeited and will NOT be refunded.';
 
 /**
+ * Ask the network about a contract action that pays its protocol fee in XCHAIN.
+ * Only a final refusal of this action throws. A busy service, a missing verdict
+ * or no answer returns, and the review says the action was not checked.
+ *
+ * @param {{ sdk: any, actionData: { action: string, params: object }, source?: string, signal?: AbortSignal }} opts
+ * @returns {Promise<object | null>}
+ */
+export async function quoteContractActionInXchain({ sdk, actionData, source, signal }) {
+    if (typeof sdk?.quoteNativeFee !== 'function') return null;
+    const quote = await quoteNativeFeeAfterBusy(sdk, actionData, { source, signal }).catch(() => null);
+    if (feeQuoteIsDefiniteRefusal(quote)) throw new NativeFeeForfeitError({ reason: 'invalid', quote });
+    return quote;
+}
+
+// The network's answer for a batch that holds a contract call, as its public fee quote gives it.
+const BATCHED_CALL_DENIED = Object.freeze({
+    supported: false, valid: false, action: 'BATCH', deniedSubAction: 'EXECUTE',
+    error: 'native fee quote not supported for BATCH with a EXECUTE sub-command',
+});
+
+/** The wallet's own refusal when the SDK will not quote a batched contract call, or null for any other error. */
+export function batchedCallRefusal(err) {
+    if (err?.name !== 'SDKConfigError') return null;
+    if (err.code === 'BATCH_EXECUTE_GAS_UNSAFE') return new BatchExecuteGasError();
+    if (err.code !== 'BATCH_EXECUTE_GAS_UNKNOWN') return null;
+    const quote = err.details?.quote || BATCHED_CALL_DENIED;
+    if (quote.supported === false) return new NativeFeeForfeitError({ reason: 'unsupported', quote });
+    return quote.valid === false
+        ? new NativeFeeForfeitError({ reason: 'invalid', quote })
+        : new BatchExecuteGasError('unavailable');
+}
+
+/**
  * @param {Object} opts
  * @param {import('./XChainSDK.js').XChainSDK} opts.sdk
  * @param {{ action: string, params: object }} opts.actionData
@@ -397,7 +456,11 @@ export const NATIVE_FEE_WARNING =
  *   the validated quote. Throws NativeFeeForfeitError when the action can't be safely paid natively.
  */
 export async function applyNativeFeePreflight({ sdk, actionData, encoderOpts = {}, source, onProgress, signal } = {}) {
-    if (!encoderOpts.payFeeInNativeCoin) return { encoderOpts, quote: null };
+    if (!encoderOpts.payFeeInNativeCoin) {
+        if (encoderOpts.fundDeployConstructor === undefined) return { encoderOpts, quote: null };
+        const { fundDeployConstructor: _ours, ...forEncoder } = encoderOpts;
+        return { encoderOpts: forEncoder, quote: null };
+    }
     if (!sdk || typeof sdk.quoteNativeFee !== 'function') {
         throw new Error('applyNativeFeePreflight: sdk.quoteNativeFee is unavailable');
     }
@@ -408,9 +471,29 @@ export async function applyNativeFeePreflight({ sdk, actionData, encoderOpts = {
     // `signal` is forwarded when the SDK's quote method accepts it (the
     // compose-time quote can take seconds; Reject/close must be able to
     // abort it). Older SDKs ignore the extra option harmlessly.
-    const quote = await sdk.quoteNativeFee(actionData, { source, signal });
+    const contractAction = contractActionKind(actionData);
+    let calls = 0;
+    let quoted;
+    try {
+        quoted = contractAction
+            ? await quoteNativeFeeAfterBusy(sdk, actionData, { source, signal, onCall: () => { calls += 1; } })
+            : await sdk.quoteNativeFee(actionData, { source, signal });
+    } catch (err) {
+        const refusal = batchedCallRefusal(err);
+        if (refusal) throw refusal;
+        // Says that only the price read failed, so a caller may wait and ask again.
+        if (err && typeof err === 'object') err.duringFeeQuote = true;
+        throw err;
+    }
+    const quote = selectDeployConstructorFee(quoted, {
+        sdk,
+        action: actionData?.action,
+        params: actionData?.params,
+        fundConstructor: encoderOpts.fundDeployConstructor,
+    });
     if (signal && signal.aborted) throw new Error('aborted');
     if (!quote || quote.supported === false) throw new NativeFeeForfeitError({ reason: 'unsupported', quote });
+    if (contractAction && feeQuoteIsBusy(quote)) throw new NativeFeeForfeitError({ reason: 'invalid', quote });
     if (quote.valid === false) throw new NativeFeeForfeitError({ reason: 'invalid', quote });
     if (isBaseOnlyExecuteQuote(quote, actionData && actionData.action)) {
         throw new NativeFeeForfeitError({ reason: 'invalid', quote: { ...quote, error: BASE_ONLY_EXECUTE_ERROR } });
@@ -418,7 +501,9 @@ export async function applyNativeFeePreflight({ sdk, actionData, encoderOpts = {
     // A priced batch can still starve its contract call: the fee output never raises that call's gas.
     if (String(actionData?.action || '').trim().toUpperCase() === 'BATCH') {
         const { actionString } = sdk.actions.createAction(actionData);
-        await assertBatchExecuteGasSafe({ sdk, actionString, source, signal });
+        await assertBatchExecuteGasSafe({
+            sdk, actionString, source, signal, batchQuote: quote, mayQuoteCall: calls < SDK_QUOTE_CALLS,
+        });
     }
 
     const pinned = resolvePinnedFeeDestination(sdk);
@@ -454,6 +539,22 @@ export async function applyNativeFeePreflight({ sdk, actionData, encoderOpts = {
             + 'refusing to size the native fee output');
     }
     const feeSats = quotedFeeSats > 0 ? Math.max(quotedFeeSats, dustThreshold) : quotedFeeSats;
+    const approvedRaw = encoderOpts.approvedNativeFeeSats;
+    if (approvedRaw !== undefined) {
+        const approvedText = String(approvedRaw).trim();
+        if (!/^\d+$/.test(approvedText)) {
+            throw new NativeFeeForfeitError({
+                reason: 'invalid',
+                quote: { ...quote, error: 'the approved protocol fee amount is invalid' },
+            });
+        }
+        if (BigInt(feeSats) > BigInt(approvedText)) {
+            throw new NativeFeeForfeitError({
+                reason: 'increased',
+                quote: { ...quote, error: 'the protocol fee increased after approval' },
+            });
+        }
+    }
     const payableQuote = feeSats > quotedFeeSats
         ? {
             ...quote,
@@ -483,7 +584,7 @@ export async function applyNativeFeePreflight({ sdk, actionData, encoderOpts = {
     if (typeof onProgress === 'function') onProgress('native_fee_quoted', { quote: payableQuote });
 
     // Strip our own flag so it isn't forwarded to the encoder as an unknown param.
-    const { payFeeInNativeCoin, ...rest } = encoderOpts;
+    const { payFeeInNativeCoin, approvedNativeFeeSats, fundDeployConstructor, ...rest } = encoderOpts;
     return { encoderOpts: { ...rest, customOutputs: outs }, quote: payableQuote };
 }
 

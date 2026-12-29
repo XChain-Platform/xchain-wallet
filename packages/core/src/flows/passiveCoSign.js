@@ -44,6 +44,7 @@ import {
     sdkValueUnreadable,
     TOKEN_UNCHECKABLE,
 } from '../cosigner/allowedTicks.js';
+import { policyForSdk } from '../cosigner/sdkPolicy.js';
 
 // ── Exclusive bracket (G4) ──────────────────────────────────────────────
 //
@@ -288,7 +289,7 @@ export async function passiveCoSign(opts = {}) {
             cosigner = new CoSigner({
                 secretKey,
                 publicKeys,
-                policy,
+                policy: policyForSdk(policy),
                 windowStore: windowStore ?? null,
                 // No `tweaks`: a raw taproot tweak is an unverifiable commitment to
                 // an arbitrary script tree, so the SDK refuses one outright (G3). A

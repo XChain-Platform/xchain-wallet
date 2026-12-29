@@ -148,7 +148,8 @@ export function classifyEntryStatus(entry, nowMs = Date.now()) {
     if (!entry) return 'pending';
     const raw = entry.raw || {};
     const statusField = String(raw.status || raw.STATUS || '').trim().toLowerCase();
-    if (statusField === 'invalid' || statusField.startsWith('invalid:') || statusField === 'failed') return 'failed';
+    if (statusField === 'invalid' || statusField.startsWith('invalid:')
+        || ['failed', 'out_of_resource', 'reverted'].includes(statusField)) return 'failed';
     if (raw.valid === 0 || raw.valid === false) return 'failed';
     if (Number(entry.blockIndex) > 0) return 'confirmed';
     if (entry.pending?.chainConfirmed === true) return 'confirmed';

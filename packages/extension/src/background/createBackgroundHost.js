@@ -49,6 +49,10 @@ import {
     QUEUED_BROADCAST_IN_FLIGHT_NAME,
     classifyBroadcastFailure,
     isAlreadyOnNetworkRejection,
+    isBroadcastUnanswered,
+    isSpendConflictRejection,
+    refusalMayMeanSent,
+    REPLACEMENT_LOST_ERROR,
 } from '@xchain-wallet/core/flows/broadcastPermanence.js';
 import {
     BROADCAST_QUEUE_UNAVAILABLE_NAME,
@@ -57,6 +61,7 @@ import {
     inputAddresses,
 } from '@xchain-wallet/core/flows/inputLiveness.js';
 import { unconfirmedPendingDeltas } from '@xchain-wallet/core/flows/pendingDeltas.js';
+import { awaitsRevealOfMinedCommit } from '@xchain-wallet/core/flows/twoPartConfirmation.js';
 import { assertSigningAllowed } from '@xchain-wallet/core/flows/panicMode.js';
 import { defaultAddressTypeForAccount } from '@xchain-wallet/core/flows/_addressIndexSpace.js';
 import { defaultAddressTypeForWallet } from '@xchain-wallet/core/flows/_defaultAddressType.js';
@@ -119,7 +124,7 @@ import {
     pendingSpentOutpoints,
     planCpfpChild,
 } from '@xchain-wallet/core/flows/cpfpPlan.js';
-import { dustThresholdForCoin } from '../../../core/src/sdk/nativeFeePreflight.js';
+import { batchedCallRefusal, dustThresholdForCoin, resolveDustThreshold } from '../../../core/src/sdk/nativeFeePreflight.js';
 import { WALLET_VERSION } from '@xchain-wallet/core/buildInfo.js';
 import { sharedListDirectory } from '@xchain-wallet/core/flows/sharedLists.js';
 import { listTickCoinSupport } from '@xchain-wallet/core/flows/listTickCoinSupport.js';
@@ -148,6 +153,7 @@ import { decodeWatcherBundle } from '@xchain-wallet/core/flows/watcherPsbtBundle
 import { assertRevealSpendsCommitLegs } from '../../../core/src/sdk/p2shRevealInputs.js';
 import { broadcastWatcherBundle } from '@xchain-wallet/core/flows/broadcastWatcherBundle.js';
 import { spentInputsVerdict } from '@xchain-wallet/core/flows/deployLegWait.js';
+import { MAYBE_LANDED_MESSAGE, isOnNetwork } from '@xchain-wallet/core/flows/landedLookup.js';
 import { MessageHost } from './MessageHost.js';
 import { registerBridgeHandlers } from '../bridge/handlers.js';
 import {
@@ -696,6 +702,19 @@ async function addressesByWallet(_req, { vault, chainRegistry }) {
     return out;
 }
 
+// Routes that record a change address before the encoder has answered.
+const CHANGE_ROTATING_ROUTES = [
+    'action.composeForConfirm',
+    'action.quoteMaxSendable',
+    'action.vote.composeForConfirm',
+    'action.bet.composeForConfirm',
+    'action.gatedPublish.composeForConfirm',
+    'action.message.composeForConfirm',
+];
+
+/** The change address each running request recorded, by its request object. */
+const recordedChange = new WeakMap();
+
 /**
  * confirm-path preamble shared by every `*.composeForConfirm` route:
  * settle where the change output pays, then collect the wallet's own
@@ -745,6 +764,7 @@ async function confirmChangeAndOwnAddresses({
                 settings: await vault.settings.get(),
             });
             if (resolved?.address) change = resolved.address;
+            if (resolved?.record) recordedChange.set(req, resolved.record);
         }
     } catch {
         // Fail open to the spending address: a privacy preference must never
@@ -1398,20 +1418,66 @@ export function replacementQueueCommitFields(pending) {
 }
 
 /**
- * The refusal a queued entry settles with when its inputs are spent and the chain,
- * not a node, said why. `conflict` retires the entry as permanent, `unknown` backs
- * it off as transient. The settlement reads the same text classifier it applies to
- * a node's refusal, so each wording is chosen to land on its side of that split
- * (spent-conflict wording is permanent; a network-read failure is transient), and
- * neither reads as "already on the network".
+ * Word the refusal a queued entry settles with when the chain says its inputs are spent.
+ * The failure classifier reads the text: `conflict` is permanent, the others transient.
  *
- * @param {'conflict'|'unknown'} verdict
+ * @param {'conflict'|'unknown'|'unseen'} verdict
  * @returns {Error}
  */
 function spentInputsError(verdict) {
+    if (verdict === 'unseen') {
+        return new Error('The commit this transaction spends is not visible on the network yet. Try again shortly.');
+    }
     return new Error(verdict === 'conflict'
         ? 'The coins this transaction spends were already spent by another transaction, so it can never confirm. Compose a fresh transaction.'
-        : 'The coins this transaction spends appear spent, but the network could not confirm whether this transaction landed. Check your history before discarding it.');
+        : MAYBE_LANDED_MESSAGE);
+}
+
+/** Longest a queue listing waits for its lookups; slower ones settle behind it. */
+const QUEUE_LIST_LOOKUP_WAIT_MS = 2_000;
+
+/** Tell whether every attempt to send a queued entry ended in a clear refusal. */
+function everyAttemptRefused(entry) {
+    return entry?.broadcastUnanswered === false && entry.resumedClaim !== true;
+}
+
+/** Tell whether a send that ended without an answer reached the network anyway. */
+async function landedUnanswered(sdk, err, txid, address) {
+    return isBroadcastUnanswered(err) && isOnNetwork({ sdk, txid, address });
+}
+
+/**
+ * Tell whether every one of these coins is an output of the queued reveal's own
+ * commit, named by the entry or by its vault record.
+ *
+ * @param {object} vault
+ * @param {{ commitTxid?: string, pendingTxId?: string }} entry
+ * @param {Array<{ txid?: string }|undefined>} outpoints
+ * @returns {Promise<boolean>}
+ */
+async function spendsOwnCommit(vault, entry, outpoints) {
+    const spent = String(outpoints[0]?.txid ?? '').toLowerCase();
+    if (!spent || outpoints.some((outpoint) => String(outpoint?.txid ?? '').toLowerCase() !== spent)) return false;
+    if (String(entry.commitTxid ?? '').toLowerCase() === spent) return true;
+    if (!entry.pendingTxId) return false;
+    try {
+        const record = await vault.pendingTxs.get(entry.pendingTxId);
+        return String(record?.commitTxid ?? '').toLowerCase() === spent;
+    } catch {
+        return false;
+    }
+}
+
+/** Tell whether a queued pair's reveal can be sent, which proves its commit landed. */
+async function pairCommitLanded(sdk, reveal) {
+    try {
+        await assertBroadcastSignaturesVerify({
+            sdk, txHex: reveal.txHex, signerId: 'broadcast.queue.broadcast', envelopeReveal: true,
+        });
+        return true;
+    } catch {
+        return false;
+    }
 }
 
 const QUEUED_BROADCAST_RETRY_BASE_MS = 1_000;
@@ -1792,6 +1858,9 @@ export function createBackgroundHost(deps) {
                 kind,
                 at: Date.now(),
                 finished: false,
+                // Keep a used-up coins refusal, so neither the notice nor History says nothing was sent.
+                // Keep '' for any other refusal, since a missing reason reads as maybe sent.
+                ...(kind === 'failed' && !err.commitLanded ? { error: refusalMayMeanSent(err) ? String(err.message) : '' } : {}),
                 ...commitMark,
             });
         } catch (noteErr) {
@@ -4357,13 +4426,36 @@ export function createBackgroundHost(deps) {
         }
         // The Approve-time re-quote must see an oracle round that landed after
         // compose, never compose's own quote reused or served from the cache.
-        return flows.explorerFreshScope(sdk, () => sdk.quoteNativeFee(actionString, { source: req?.source }));
+        const rawQuote = await flows.explorerFreshScope(
+            sdk,
+            () => sdk.quoteNativeFee(actionString, { source: req?.source }),
+        );
+        const quote = await flows.selectDeployConstructorFee(rawQuote, {
+            sdk,
+            action: actionString.split('|')[0],
+            actionString,
+        });
+        const quotedRaw = quote?.requiredFeeSatsExact ?? quote?.requiredFeeSats;
+        const quotedText = String(quotedRaw ?? '').trim();
+        const dustThresholdSats = resolveDustThreshold(sdk);
+        if (!/^\d+$/.test(quotedText) || dustThresholdSats === null) return quote;
+        const payable = BigInt(quotedText) > 0n && BigInt(dustThresholdSats) > BigInt(quotedText)
+            ? dustThresholdSats
+            : Number(quotedText);
+        return {
+            ...quote,
+            requiredFeeSats: payable,
+            ...(quote?.requiredFeeSatsExact != null ? { requiredFeeSatsExact: String(payable) } : {}),
+            dustThresholdSats,
+        };
     });
 
     // Price the draft action for display while the form is being edited. This
     // uses the SDK's normal cached reads because only the Approve-time guard
     // needs a fresh-scoped quote, and this preview never signs or spends.
-    host.register('action.quoteProtocolFee', async (req, { sdkRegistry }) => {
+    // A newer request with the same `previewId` ends the older one's reads.
+    const feePreviews = new Map();
+    host.register('action.quoteProtocolFee', async (req, { sdkRegistry, vault }) => {
         const chainId = req?.chainId;
         if (typeof chainId !== 'string' || !chainId) {
             throw new Error('action.quoteProtocolFee: chainId is required');
@@ -4378,13 +4470,39 @@ export function createBackgroundHost(deps) {
         }
         const sdk = sdkRegistry.get(chainId);
         if (typeof sdk?.quoteNativeFee !== 'function') return null;
+        const previewId = typeof req.previewId === 'string' && req.previewId ? req.previewId : null;
+        const abort = new AbortController();
+        if (previewId) {
+            feePreviews.get(previewId)?.abort();
+            feePreviews.set(previewId, abort);
+        }
         try {
-            return await sdk.quoteNativeFee(
+            if (actionData.action === 'DEPLOY' && typeof actionData.params.CODE === 'string') {
+                const total = await flows.quoteDeployPublish({
+                    vault,
+                    sdkRegistry,
+                    chainId,
+                    source: req.source,
+                    params: actionData.params,
+                    resumeId: req.resumeId,
+                    payFeeInNativeCoin: req.payFeeInNativeCoin !== false,
+                    signal: abort.signal,
+                });
+                if (total !== undefined) return total;
+            }
+            const rawQuote = await sdk.quoteNativeFee(
                 { action: actionData.action, params: actionData.params },
                 { source: req.source },
             );
-        } catch {
-            return null;
+            const selected = await flows.selectDeployConstructorFee(rawQuote, {
+                sdk, action: actionData.action, params: actionData.params,
+            });
+            return await flows.applyNativeDustFloor(selected, resolveDustThreshold(sdk));
+        } catch (error) {
+            // A batch the network will not price is an answer; any other failure is none.
+            return batchedCallRefusal(error)?.quote ?? null;
+        } finally {
+            if (previewId && feePreviews.get(previewId) === abort) feePreviews.delete(previewId);
         }
     });
 
@@ -4459,11 +4577,26 @@ export function createBackgroundHost(deps) {
         // listing as a balance of 0. A copy cached from before an ISSUE once
         // refused a dispenser for a token its seller held. Fresh reads change
         // no URL or header, so they add no CORS preflight.
-        const report = await flows.retryRateLimitedPreflight(sdk, (attempt) => (
-            flows.explorerFreshScope(sdk, () => run(attempt))
-        ));
+        let report = null;
+        try {
+            report = await flows.retryRateLimitedPreflight(sdk, (attempt) => (
+                flows.explorerFreshScope(sdk, () => run(attempt))
+            ));
+        } catch (error) {
+            // A transport timeout must not erase wallet-owned height rules. If
+            // none applies, preserve the existing best-effort rejection path.
+            const local = await flows.applyWalletPreflightPolicy({
+                sdk, chainId, actionString, report: null,
+                allowHeightRequest: req.mode !== 'local',
+            });
+            if (local) return local;
+            throw error;
+        }
         const settled = await settleAmountRule(sdk, actionString, report);
-        return settled;
+        return flows.applyWalletPreflightPolicy({
+            sdk, chainId, actionString, report: settled,
+            allowHeightRequest: req.mode !== 'local',
+        });
     });
 
     // Retain the amount marker when dry-run approval downgrades a client format refusal.
@@ -4672,6 +4805,7 @@ export function createBackgroundHost(deps) {
         restoreQueueFromVault,
         reconcileRestoredEntries,
         syncEntryToDurableRecord,
+        lookupDue,
         enqueueOnBroadcastFailure,
         enqueueSignedBroadcast,
         isWalletRemoved,
@@ -4699,6 +4833,7 @@ export function createBackgroundHost(deps) {
             .map((e) => ({
                 id: e.id,
                 kind: e.kind,
+                mayHaveSent: e.kind === 'failed' && e.error !== '',
                 chainId: e.chainId,
                 txid: e.txid,
                 amount: e.amount,
@@ -4729,6 +4864,8 @@ export function createBackgroundHost(deps) {
             // the two statuses the reconcile keeps anyway.
             await reconcileRestoredEntries(vault, req.walletId, sdkRegistry);
             await restoreQueueFromVault(vault, chainRegistry, req.walletId);
+            await closeSupersededEntries(vault, req.walletId);
+            await closeLandedEntries(req.walletId, { vault, chainRegistry, sdkRegistry });
         }
         return [...getQueue(req?.walletId)];
     });
@@ -4828,7 +4965,8 @@ export function createBackgroundHost(deps) {
         const records = await vault.pendingTxs.list();
         const lowerHash = (value) => String(value || '').toLowerCase();
         const record = records.find((candidate) => (
-            [candidate?.txid, candidate?.commitTxid, candidate?.revealTxid]
+            candidate?.revealKept !== true
+            && [candidate?.txid, candidate?.commitTxid, candidate?.revealTxid]
                 .some((value) => lowerHash(value) === lowerHash(requestedTxid))
             && candidate.chain === descriptor.coin
             && candidate.network === descriptor.networkKind
@@ -4839,7 +4977,8 @@ export function createBackgroundHost(deps) {
             ))
         ));
         if (!record) throw new Error('tx.cpfp: transaction is not a pending transaction in this wallet');
-        if (record.chainConfirmed === true || record.status === 'indexed') {
+        if (record.chainConfirmed === true || record.status === 'indexed'
+            || awaitsRevealOfMinedCommit(record)) {
             throw new Error('This transaction is already confirmed.');
         }
         if (!['broadcast', 'broadcasting'].includes(record.status)) {
@@ -5102,7 +5241,8 @@ export function createBackgroundHost(deps) {
         try {
             broadcast = await sdk.encoder.broadcastTx(signed.txHex);
         } catch (err) {
-            if (flows.isAlreadyOnNetworkRejection(err)) {
+            if (flows.isAlreadyOnNetworkRejection(err)
+                || await landedUnanswered(sdk, err, signed.txid, childSource.address)) {
                 broadcast = signed.txid;
             } else if (flows.classifyBroadcastFailure(err) === 'permanent') {
                 await settleOrJournalPatch(vault, walletId, pending.id, {
@@ -5114,9 +5254,11 @@ export function createBackgroundHost(deps) {
                 throw err;
             } else {
                 const failure = err?.message ? String(err.message) : String(err);
-                await settleOrJournalPatch(vault, walletId, pending.id, { status: 'queued', error: failure });
+                const broadcastUnanswered = isBroadcastUnanswered(err);
+                await settleOrJournalPatch(vault, walletId, pending.id, { status: 'queued', error: failure, broadcastUnanswered });
                 await enqueueSignedBroadcast(walletId, {
                     chainId,
+                    broadcastUnanswered,
                     signedTxHex: signed.txHex,
                     summary: 'Fee-paying child waiting to broadcast',
                     txid: signed.txid,
@@ -5219,7 +5361,8 @@ export function createBackgroundHost(deps) {
         const records = await vault.pendingTxs.list();
         const lowerHash = (value) => String(value || '').toLowerCase();
         const recordFor = (txid) => records.find((record) => (
-            (lowerHash(record?.txid) === lowerHash(txid)
+            record?.revealKept !== true
+            && (lowerHash(record?.txid) === lowerHash(txid)
                 || lowerHash(record?.commitTxid) === lowerHash(txid))
             && record.chain === descriptor.coin
             && record.network === descriptor.networkKind
@@ -5231,7 +5374,8 @@ export function createBackgroundHost(deps) {
         ));
         const conflictRecord = recordFor(originalTxHash);
         if (!conflictRecord) throw new Error('tx.replace: transaction is not a pending transaction in this wallet');
-        if (conflictRecord.chainConfirmed === true || conflictRecord.status === 'indexed') {
+        if (conflictRecord.chainConfirmed === true || conflictRecord.status === 'indexed'
+            || awaitsRevealOfMinedCommit(conflictRecord)) {
             throw new Error('This transaction is already confirmed.');
         }
         if (!['broadcast', 'broadcasting'].includes(conflictRecord.status)) {
@@ -5589,7 +5733,8 @@ export function createBackgroundHost(deps) {
         } catch (err) {
             // An already-on-network answer means these exact bytes reached a node, so the
             // replacement is live and the original evicted: settle it as delivered, as every broadcast lane does.
-            if (!flows.isAlreadyOnNetworkRejection(err)) {
+            if (!flows.isAlreadyOnNetworkRejection(err)
+                && !await landedUnanswered(sdk, err, signed.txid, pending.fromAddress)) {
                 const failure = err?.message ? String(err.message) : String(err);
                 // Retire only bytes that can never confirm; the same split broadcast.signedTx applies.
                 if (flows.classifyBroadcastFailure(err) === 'permanent') {
@@ -5604,7 +5749,9 @@ export function createBackgroundHost(deps) {
                 }
                 // A transient failure may still have reached a node, so keep the record live and queue
                 // the same signed bytes for a re-send.
-                await queueReplacementBytes(vault, walletId, { chainId, signed, pending, conflictRecord, error: failure });
+                await queueReplacementBytes(vault, walletId, {
+                    chainId, signed, pending, conflictRecord, error: failure, broadcastUnanswered: isBroadcastUnanswered(err),
+                });
                 if (err && typeof err === 'object') {
                     try { err.name = flows.BROADCAST_FAILED_TRANSIENT_NAME; } catch { /* keep immutable error */ }
                 }
@@ -5641,7 +5788,8 @@ export function createBackgroundHost(deps) {
             try {
                 revealBroadcast = await sdk.encoder.broadcastTx(revealSigned.txHex);
             } catch (err) {
-                if (!flows.isAlreadyOnNetworkRejection(err)) {
+                if (!flows.isAlreadyOnNetworkRejection(err)
+                    && !await landedUnanswered(sdk, err, revealSigned.txid, pending.fromAddress)) {
                     const failure = err?.message ? String(err.message) : String(err);
                     await settleRevealLegOrJournal(vault, walletId, pending.id, revealPending, {
                         status: 'queued', error: failure,
@@ -5652,6 +5800,7 @@ export function createBackgroundHost(deps) {
                         pending: revealPending,
                         conflictRecord,
                         error: failure,
+                        broadcastUnanswered: isBroadcastUnanswered(err),
                     });
                     if (err && typeof err === 'object') {
                         try { err.name = flows.BROADCAST_FAILED_TRANSIENT_NAME; } catch { /* keep immutable error */ }
@@ -5714,6 +5863,10 @@ export function createBackgroundHost(deps) {
     // nested causes included, because that is all the encoder hands back.
     function saysAlreadyOnNetwork(err) {
         return flows.isAlreadyOnNetworkRejection(err);
+    }
+    // A refusal worth checking against the chain: no answer at all, or one that would retire the bytes.
+    function mayHaveLanded(err) {
+        return isBroadcastUnanswered(err) || flows.classifyBroadcastFailure(err) === 'permanent';
     }
     async function ownsSignedTxAds(vault, pending) {
         if (typeof pending?.txid !== 'string' || typeof vault.pendingTxs.findBy !== 'function') return true;
@@ -5799,16 +5952,21 @@ export function createBackgroundHost(deps) {
     // Keep a fee-bump replacement whose broadcast ended uncertain live as 'queued' and queue its
     // signed bytes. The entry names the original, which stays 'broadcast' until a later delivery
     // retires it; `resumedClaim` marks bytes a node may already hold.
-    async function queueReplacementBytes(vault, walletId, { chainId, signed, pending, conflictRecord, error, resumedClaim = false }) {
-        await settleOrJournalPatch(vault, walletId, pending.id, { status: 'queued', error });
+    async function queueReplacementBytes(vault, walletId, {
+        chainId, signed, pending, conflictRecord, error, resumedClaim = false, broadcastUnanswered = true,
+    }) {
+        await settleOrJournalPatch(vault, walletId, pending.id, { status: 'queued', error, broadcastUnanswered });
         await enqueueSignedBroadcast(walletId, {
             chainId,
+            broadcastUnanswered,
             signedTxHex: signed.txHex,
             summary: pending.actionSummary,
             txid: signed.txid,
             pendingTxId: pending.id,
             rbfReplacesPendingTxId: conflictRecord.id,
             ...replacementQueueCommitFields(pending),
+            // Queue a commit with its new reveal, so a re-send never sends the commit alone.
+            ...(pending.revealTxHex ? { revealTxHex: pending.revealTxHex, revealTxid: pending.revealTxid } : {}),
             ...(resumedClaim ? { resumedClaim: true } : {}),
         });
         await flushOwedSettlements(vault);
@@ -5974,6 +6132,122 @@ export function createBackgroundHost(deps) {
     // torn-down host's broadcast still holds and neither re-sends nor discards it.
     // broadcast.queue.discard takes the same claim, so the two routes refuse each other.
     const inFlightQueueBroadcasts = queueStore.inFlight;
+    // Settle a queued entry the network already holds: retire its record as sent,
+    // hold its coins and drop it from the queue. Nothing is broadcast here.
+    async function settleDeliveredEntry({
+        vault, chainRegistry, walletId, q, entry, deliveredTxid, spend, spendTxid, replacementOriginalId,
+    }) {
+        const deliveredPatch = {
+            status: 'broadcast',
+            broadcastAt: new Date().toISOString(),
+            txid: deliveredTxid,
+            error: null,
+        };
+        const bookFirst = await flows.canBookQueuedDeliveryBeforeTerminal({
+            chainRegistry, adsCommit: entry.adsCommit ?? null,
+        });
+        if (bookFirst) await bookLandedAds(vault, chainRegistry, entry, { accrue: true });
+        if (await settleQueuedPendingTx(vault, entry, deliveredPatch) === 'unreachable') {
+            recordOwedSettlement(walletId, entry, 'patch', deliveredPatch);
+        }
+        await settleReplacedOriginal(vault, entry, deliveredTxid, replacementOriginalId);
+        await ownSpends.hold(entry.chainId, spend, spendTxid, { names: entry.soldNames });
+        const landed = q.findIndex((e) => e.id === entry.id);
+        if (landed >= 0) q.splice(landed, 1);
+        await persistQueue();
+        await flushOwedSettlements(vault);
+        // A durable key makes a resumed booking idempotent. Legacy counted
+        // entries without one retain the terminal-write-first order.
+        if (!bookFirst) await bookLandedAds(vault, chainRegistry, entry, { accrue: true });
+    }
+    async function queuedSourceAddress(vault, entry) {
+        try { return (await vault.pendingTxs.get(entry.pendingTxId))?.fromAddress ?? null; } catch { return null; }
+    }
+    // Close one entry when the network shows it. A pair is judged by its reveal
+    // alone, since a landed commit still owes the reveal.
+    async function closeEntryIfLanded(walletId, live, { vault, chainRegistry, sdkRegistry }) {
+        // Skip an entry whose record cannot be read: that record may hold a second half the entry lost.
+        const synced = await syncEntryToDurableRecord(vault, live);
+        if (synced === null) return;
+        if (synced) await persistQueue();
+        const listed = { ...live };
+        const reveal = schemas.pendingTx.queuedRevealOf(listed);
+        const txid = txidOfRaw(reveal ? reveal.txHex : listed.signedTxHex);
+        const sdk = sdkRegistry.get(listed.chainId);
+        if (!await isOnNetwork({ sdk, txid, address: await queuedSourceAddress(vault, listed) })) return;
+        const claim = `${walletId}:${listed.id}`;
+        if (isWalletRemoved(walletId) || inFlightQueueBroadcasts.has(claim)) return;
+        inFlightQueueBroadcasts.add(claim);
+        try {
+            const q = getQueue(walletId);
+            let entry = q.find((e) => e.id === listed.id);
+            if (!entry || entry.signedTxHex !== listed.signedTxHex) return;
+            const replacementOriginalId = await replacedOriginalPendingTxId(vault, entry);
+            const spend = rawTxOutpoints(entry.signedTxHex);
+            const spendTxid = txidOfRaw(entry.signedTxHex);
+            if (reveal) {
+                entry = await advanceToReveal(vault, walletId, q, await bookCommitLegAds(vault, chainRegistry, entry), reveal);
+                if (!await flows.retiredRevealReleasesDonation(entry.adsCommit)) await settleQueuedAds(vault, entry);
+            }
+            await settleDeliveredEntry({
+                vault, chainRegistry, walletId, q, entry, deliveredTxid: txid, spend, spendTxid, replacementOriginalId,
+            });
+        } finally {
+            inFlightQueueBroadcasts.delete(claim);
+        }
+    }
+    // Retire a queued fee bump whose original has confirmed: both spend the same coins, so it can
+    // never confirm. A landed first half still owes its second one, and an unread original proves nothing.
+    async function closeIfSuperseded(vault, walletId, q, entry) {
+        if (entry.commitLanded === true) return false;
+        const originalId = await replacedOriginalPendingTxId(vault, entry);
+        if (!originalId) return false;
+        let original;
+        try { original = await vault.pendingTxs.get(originalId); } catch { return false; }
+        // Let a confirmed first half close only a bump of that half, never one that spends its output.
+        const commitTxid = String(original?.commitTxid ?? '').toLowerCase();
+        const bumpsReveal = rawTxOutpoints(entry.signedTxHex).some(({ txid }) => txid.toLowerCase() === commitTxid);
+        if (original?.status !== 'indexed' && (original?.commitConfirmed !== true || bumpsReveal)) return false;
+        const lostPatch = { status: 'failed', error: REPLACEMENT_LOST_ERROR };
+        if (await settleQueuedPendingTx(vault, entry, lostPatch) === 'unreachable') {
+            recordOwedSettlement(walletId, entry, 'patch', lostPatch);
+        }
+        const cur = q.findIndex((e) => e.id === entry.id);
+        if (cur >= 0) q.splice(cur, 1);
+        await persistQueue();
+        await finishPermanentQueuedAds(vault, entry);
+        return true;
+    }
+    async function closeSupersededEntries(vault, walletId) {
+        const q = getQueue(walletId);
+        for (const entry of q.filter((e) => e?.rbfReplacesPendingTxId)) {
+            const claim = `${walletId}:${entry.id}`;
+            if (inFlightQueueBroadcasts.has(claim)) continue;
+            inFlightQueueBroadcasts.add(claim);
+            try {
+                // Skip an entry whose record cannot be read: it may hold a first half that landed.
+                const synced = await syncEntryToDurableRecord(vault, entry);
+                if (synced === null) continue;
+                if (synced) await persistQueue();
+                await closeIfSuperseded(vault, walletId, q, entry);
+            } finally {
+                inFlightQueueBroadcasts.delete(claim);
+            }
+        }
+    }
+    // Look up every entry whose last attempt ended without an answer, once per tracker
+    // refresh and again on every opening. "Not found" changes nothing.
+    async function closeLandedEntries(walletId, deps) {
+        const due = getQueue(walletId).filter((entry) => !everyAttemptRefused(entry)
+            && !inFlightQueueBroadcasts.has(`${walletId}:${entry.id}`)
+            && lookupDue(walletId, entry.id));
+        if (due.length === 0) return;
+        const lookups = Promise.all(due.map((entry) => closeEntryIfLanded(walletId, entry, deps).catch(() => {})));
+        let timer;
+        const limit = new Promise((resolve) => { timer = setTimeout(resolve, QUEUE_LIST_LOOKUP_WAIT_MS); });
+        await Promise.race([lookups, limit]);
+        clearTimeout(timer);
+    }
     host.register('broadcast.queue.broadcast', async (req, { sdkRegistry, vault, chainRegistry }) => {
         const walletId = req?.walletId;
         const id = req?.id;
@@ -6002,12 +6276,14 @@ export function createBackgroundHost(deps) {
             }
             await flushOwedSettlements(vault);
             // A queue save a refused write left behind the vault must not resend the commit.
-            if (await syncEntryToDurableRecord(vault, entry)) await persistQueue();
+            const synced = await syncEntryToDurableRecord(vault, entry);
+            if (synced) await persistQueue();
             // The coins this entry spends, held once it goes out (see ownSpends.js).
             const queuedSpend = rawTxOutpoints(entry.signedTxHex);
             const queuedSpendTxid = txidOfRaw(entry.signedTxHex);
+            if (synced !== null && await closeIfSuperseded(vault, walletId, q, entry)) throw new Error(REPLACEMENT_LOST_ERROR);
             const replacementOriginalId = await replacedOriginalPendingTxId(vault, entry);
-            const replacementTxid = replacementOriginalId ? queuedSpendTxid : null;
+            let replacementTxid = replacementOriginalId ? queuedSpendTxid : null;
             // Fee-bump queue metadata may name the original, but it cannot name
             // the replacement: that identity comes from the signed bytes. Refuse
             // divergent persisted metadata before a claim or network call.
@@ -6065,11 +6341,32 @@ export function createBackgroundHost(deps) {
                     sdk,
                     txHex: entry.signedTxHex,
                     signerId: 'broadcast.queue.broadcast',
+                    envelopeReveal: true,
                 });
             } catch (verifyErr) {
                 if (verifyErr?.reason !== PREVOUT_NOT_UNSPENT) throw verifyErr;
                 spentVerdict = await spentInputsVerdict({ sdk, txid: queuedSpendTxid, address: verifyErr.address });
+                // Keep a reveal whose own commit output the tracker has not listed yet.
+                if (spentVerdict === 'conflict' && await spendsOwnCommit(vault, entry, queuedSpend)) {
+                    spentVerdict = 'unseen';
+                }
+                // Send a pair's reveal once the tracker lists its commit's output.
+                const unsentReveal = schemas.pendingTx.queuedRevealOf(entry);
+                if (unsentReveal && spentVerdict !== 'landed' && await pairCommitLanded(sdk, unsentReveal)) {
+                    spentVerdict = 'landed';
+                }
             }
+            // Ask for these bytes' own txid before sending them again: an earlier attempt
+            // may have landed after its answer was lost. Only "found" settles anything.
+            const sourceAddress = await queuedSourceAddress(vault, entry);
+            const isLanded = (txHex) => isOnNetwork({ sdk, txid: txidOfRaw(txHex), address: sourceAddress });
+            if (spentVerdict !== 'landed' && await isLanded(entry.signedTxHex)) spentVerdict = 'landed';
+            // Spent coins may have been spent by this very transaction, so only an entry
+            // whose every attempt was refused may be retired over them.
+            const refusedBefore = everyAttemptRefused(entry);
+            // Carry an earlier lost answer onto the record when a freeze puts it back in the queue.
+            const unansweredMark = refusedBefore ? {} : { broadcastUnanswered: true };
+            if (spentVerdict === 'conflict' && !refusedBefore) spentVerdict = 'unknown';
             // Claim the durable half before the bytes go out, the same write
             // core's drain makes at the same point. A record reading 'queued'
             // is what the reload recovery treats as proof that its transaction
@@ -6106,7 +6403,7 @@ export function createBackgroundHost(deps) {
             try {
                 flows.assertSigningAllowed();
             } catch (freezeErr) {
-                const unclaimPatch = { status: 'queued', error: null };
+                const unclaimPatch = { status: 'queued', error: null, ...unansweredMark };
                 if (await settleQueuedPendingTx(vault, entry, unclaimPatch) === 'unreachable') {
                     recordOwedSettlement(walletId, entry, 'patch', unclaimPatch);
                 }
@@ -6123,11 +6420,12 @@ export function createBackgroundHost(deps) {
             // id rather than trusting the index captured above; the stale index
             // would delete a different, still-valid signed transaction.
             let result;
+            let attempted = false;
             try {
                 // Spent inputs that no transaction of this entry explains settle
                 // through the catch below like any other refused send, with the
                 // chain's answer standing in for the node's.
-                if (spentVerdict === 'conflict' || spentVerdict === 'unknown') {
+                if (['conflict', 'unknown', 'unseen'].includes(spentVerdict)) {
                     throw spentInputsError(spentVerdict);
                 }
                 // A two-phase entry carries its signed reveal: the commit goes
@@ -6136,18 +6434,26 @@ export function createBackgroundHost(deps) {
                 // with the entry unchanged, so it is settled as the pair it is.
                 // A commit the chain already holds is not sent again.
                 const reveal = schemas.pendingTx.queuedRevealOf(entry);
+                let landed = spentVerdict === 'landed';
                 if (reveal) {
                     try {
-                        if (spentVerdict !== 'landed') await sdk.encoder.broadcastTx(entry.signedTxHex);
+                        if (!landed) {
+                            attempted = true;
+                            await sdk.encoder.broadcastTx(entry.signedTxHex);
+                        }
                     } catch (commitErr) {
                         // "Already known" is the commit delivered by an attempt
                         // interrupted before its reveal: the reveal still goes out.
-                        if (!saysAlreadyOnNetwork(commitErr)) throw commitErr;
+                        landed = saysAlreadyOnNetwork(commitErr)
+                            || (mayHaveLanded(commitErr) && await isLanded(entry.signedTxHex));
+                        if (!landed) throw commitErr;
                     }
                     await ownSpends.hold(entry.chainId, queuedSpend, queuedSpendTxid, {
                         names: entry.soldNames,
                     });
                     entry = await advanceToReveal(vault, walletId, q, await bookCommitLegAds(vault, chainRegistry, entry), reveal);
+                    // Name a replacement pair by its reveal, the way a direct send does.
+                    if (replacementTxid) replacementTxid = txidOfRaw(entry.signedTxHex);
                     if (!await flows.retiredRevealReleasesDonation(entry.adsCommit)) {
                         await settleQueuedAds(vault, entry);
                     }
@@ -6155,17 +6461,22 @@ export function createBackgroundHost(deps) {
                         flows.assertSigningAllowed();
                     } catch (freezeErr) {
                         revealFrozen = freezeErr;
-                        const unclaimPatch = { status: 'queued', error: null };
+                        const unclaimPatch = { status: 'queued', error: null, ...unansweredMark };
                         if (await settleQueuedPendingTx(vault, entry, unclaimPatch) === 'unreachable') {
                             recordOwedSettlement(walletId, entry, 'patch', unclaimPatch);
                         }
                         throw freezeErr;
                     }
+                    // A commit that was out before this attempt may have its reveal out too.
+                    landed = landed && await isLanded(entry.signedTxHex);
                 }
                 // Bytes the chain already holds are settled as delivered, never resent.
-                result = spentVerdict === 'landed' && !reveal
-                    ? { txid: entry.txid ?? (queuedSpendTxid || null), alreadyOnNetwork: true }
-                    : await sdk.encoder.broadcastTx(entry.signedTxHex);
+                if (landed) {
+                    result = { txid: entry.txid ?? (txidOfRaw(entry.signedTxHex) || null), alreadyOnNetwork: true };
+                } else {
+                    attempted = true;
+                    result = await sdk.encoder.broadcastTx(entry.signedTxHex);
+                }
             } catch (err) {
                 if (revealFrozen !== null && err === revealFrozen) throw err;
                 // The same permanence split the core queue applies,
@@ -6176,45 +6487,37 @@ export function createBackgroundHost(deps) {
                 // the queue and say why; the recovery is a fresh compose, not
                 // another attempt at these bytes. Transient failures stay queued,
                 // which is what the surface is for.
-                const failure = err && err.message ? String(err.message) : String(err);
+                const refusal = err && err.message ? String(err.message) : String(err);
                 // Settle "already known" as DELIVERY for every entry: each one exists only
                 // because an earlier attempt ended ambiguously, and retiring it as
                 // 'failed' invites a re-compose, the one action here that can double spend.
-                if (saysAlreadyOnNetwork(err)) {
+                // A lost answer or a final refusal is checked against the chain the same way;
+                // a pair still holding its commit was checked where the commit was sent.
+                if (saysAlreadyOnNetwork(err) || (attempted && !schemas.pendingTx.queuedRevealOf(entry)
+                    && mayHaveLanded(err) && await isLanded(entry.signedTxHex))) {
                     const deliveredTxid = replacementTxid ?? entry.txid ?? null;
-                    const deliveredPatch = {
-                        status: 'broadcast',
-                        broadcastAt: new Date().toISOString(),
-                        txid: deliveredTxid,
-                        error: null,
-                    };
-                    const bookFirst = await flows.canBookQueuedDeliveryBeforeTerminal({
-                        chainRegistry, adsCommit: entry.adsCommit ?? null,
+                    await settleDeliveredEntry({
+                        vault, chainRegistry, walletId, q, entry, deliveredTxid,
+                        spend: queuedSpend, spendTxid: queuedSpendTxid, replacementOriginalId,
                     });
-                    if (bookFirst) await bookLandedAds(vault, chainRegistry, entry, { accrue: true });
-                    if (await settleQueuedPendingTx(vault, entry, deliveredPatch) === 'unreachable') {
-                        recordOwedSettlement(walletId, entry, 'patch', deliveredPatch);
-                    }
-                    await settleReplacedOriginal(vault, entry, deliveredTxid, replacementOriginalId);
-                    await ownSpends.hold(entry.chainId, queuedSpend, queuedSpendTxid, {
-                        names: entry.soldNames,
-                    });
-                    const landed = q.findIndex((e) => e.id === id);
-                    if (landed >= 0) q.splice(landed, 1);
-                    await persistQueue();
-                    await flushOwedSettlements(vault);
-                    // A durable key makes a resumed booking idempotent. Legacy counted
-                    // entries without one retain the terminal-write-first order.
-                    if (!bookFirst) await bookLandedAds(vault, chainRegistry, entry, { accrue: true });
                     return { txid: deliveredTxid, alreadyOnNetwork: true };
                 }
+                // Once any attempt ended without an answer the bytes may be on the network,
+                // so no refusal retires the entry and none of its text invites a new payment.
+                const broadcastUnanswered = !refusedBefore || (attempted && isBroadcastUnanswered(err));
+                const failure = broadcastUnanswered && isSpendConflictRejection(err)
+                    ? MAYBE_LANDED_MESSAGE
+                    : refusal;
                 // Apply the two transitions core's drain records: a permanent
                 // rejection retires the record unless its commit landed, and a
                 // transient one returns it to 'queued' for another attempt.
-                const permanent = flows.classifyBroadcastFailure(err) === 'permanent';
+                // Wait when the only coins a node can miss are the reveal's own commit outputs.
+                const permanent = !broadcastUnanswered && flows.classifyBroadcastFailure(err, {
+                    spendsOwnCommit: await spendsOwnCommit(vault, entry, rawTxOutpoints(entry.signedTxHex)),
+                }) === 'permanent';
                 const releasePatch = permanent
                     ? permanentReleasePatch(entry, failure)
-                    : { status: 'queued', error: failure };
+                    : { status: 'queued', error: failure, broadcastUnanswered };
                 if (await settleQueuedPendingTx(vault, entry, releasePatch) === 'unreachable') {
                     recordOwedSettlement(walletId, entry, 'patch', releasePatch);
                 }
@@ -6232,6 +6535,7 @@ export function createBackgroundHost(deps) {
                     if (cur >= 0) {
                         q[cur] = {
                             ...q[cur],
+                            broadcastUnanswered,
                             retryAttempt,
                             nextRetryAt: Date.now() + retryDelayMs,
                         };
@@ -6511,7 +6815,9 @@ export function createBackgroundHost(deps) {
             result = await sdk.encoder.broadcastTx(txHex);
         } catch (err) {
             const msg = err && err.message ? String(err.message) : String(err);
-            if (saysAlreadyOnNetwork(err)) {
+            // Spent coins may have been spent by an earlier send of these same bytes, so look them up first.
+            if (saysAlreadyOnNetwork(err) || ((isBroadcastUnanswered(err) || isSpendConflictRejection(err))
+                && await isOnNetwork({ sdk, txid: txidOfRaw(txHex), address: pending.fromAddress }))) {
                 const deliveredPatch = {
                     status: 'broadcast',
                     broadcastAt: new Date().toISOString(),
@@ -6542,12 +6848,14 @@ export function createBackgroundHost(deps) {
                 }
                 throw err;
             }
-            const queuedPatch = { status: 'queued', error: msg };
+            const broadcastUnanswered = isBroadcastUnanswered(err);
+            const queuedPatch = { status: 'queued', error: msg, broadcastUnanswered };
             if (await settleQueuedPendingTx(vault, { pendingTxId: pending.id }, queuedPatch) === 'unreachable') {
                 recordOwedSettlement(walletId, pending.id, 'patch', queuedPatch);
             }
             const queued = await enqueueSignedBroadcast(walletId, {
                 chainId,
+                broadcastUnanswered,
                 signedTxHex: txHex,
                 summary: 'Signed transaction waiting to broadcast',
                 txid: pending.txid,
@@ -7079,7 +7387,9 @@ export function createBackgroundHost(deps) {
     registerHwHandler('action.oraclePrice.hw', oraclePriceAction);
     registerHwHandler('action.addressPrefs.hw', addressPreferencesAction);
     // PC-38: N+1 device confirmations, one per chunk carrier plus the assembler.
-    registerHwHandler('action.deployChunked.hw', deployChunkedRun);
+    // The multipart publishes this host is running, whichever page asked for them.
+    const publishesRunning = new Set();
+    registerHwHandler('action.deployChunked.hw', (opts) => deployChunkedRun({ ...opts, running: publishesRunning }));
     registerHwHandler('action.dispenser.hw', dispenserAction);
     registerHwHandler('action.dividend.hw', dividendAction);
     registerHwHandler('action.createList.hw', async (opts) => {
@@ -7232,7 +7542,12 @@ export function createBackgroundHost(deps) {
     // PC-30: this address's published oracle feeds, each with its live and
     // still-maturing quote.
     host.register('oracle.feeds', async (req, { sdkRegistry }) => {
-        return myOracleFeeds({ sdkRegistry, chainId: req.chainId, address: req.address });
+        return myOracleFeeds({
+            sdkRegistry,
+            chainId: req.chainId,
+            address: req.address,
+            fresh: req?.fresh === true,
+        });
     });
 
     // PC-30: dispensers currently priced by this oracle address, shown before
@@ -8059,7 +8374,17 @@ export function createBackgroundHost(deps) {
             sdkRegistry,
             onBroadcastFailure: enqueueOnBroadcastFailure(req?.walletId),
             waitForTxid: (txid, o) => sdk.waitForAction(txid, o),
+            running: publishesRunning,
         });
+    });
+
+    // Asked when a multipart publish is reviewed, and again while another run holds it; read-only.
+    host.register('deploy.checkParts', async (req, { vault, sdkRegistry }) => {
+        const { walletId, chainId, source, codeHash, totalChunks, savedId } = req || {};
+        const used = await flows.findUsedParts({
+            vault, sdk: sdkRegistry.get(chainId), walletId, chainId, source, codeHash, totalChunks, savedId,
+        });
+        return { ...used, running: publishesRunning.has(await flows.publishRunKey(chainId, source, codeHash)) };
     });
 
     host.register('pendingDeploys.listForWallet', async (req, { vault }) => {
@@ -8717,6 +9042,27 @@ export function createBackgroundHost(deps) {
         if (!coSignEntry(id) || typeof broker.focus !== 'function') return { focused: false };
         return { focused: await broker.focus(id) };
     });
+
+    // A build that is refused gives its new change address back before the
+    // refusal is answered, so the next try or tap takes the same one. A Max
+    // question never becomes a transaction, so it always gives its own back.
+    for (const type of CHANGE_ROTATING_ROUTES) {
+        // The bet routes are absent from a build that hides betting.
+        if (!host.types().includes(type)) continue;
+        host.wrap(type, (handler) => async (req, routeDeps) => {
+            const request = { ...req };
+            let composed = false;
+            try {
+                const result = await handler(request, routeDeps);
+                composed = type !== 'action.quoteMaxSendable';
+                return result;
+            } finally {
+                const record = composed ? null : recordedChange.get(request);
+                // Whatever happens to the record, the refusal is what the caller gets.
+                if (record) await flows.forgetChangeAddress({ vault: routeDeps.vault, record }).catch(() => {});
+            }
+        });
+    }
 
     // Every software-signed action that spends coins claims them around its
     // whole route (see withSpendClaim); a send claims inside sendWithHold. The

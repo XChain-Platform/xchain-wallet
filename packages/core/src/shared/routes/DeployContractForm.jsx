@@ -21,6 +21,8 @@ import '../../i18n/locales/en/batch.js';
 import '../../i18n/locales/en/composeMessage.js';
 import '../../i18n/locales/en/createWallet.js';
 import '../../i18n/locales/en/execute.js';
+import '../../i18n/locales/en/extension.js';
+import '../../i18n/locales/en/flows.js';
 import '../../i18n/locales/en/issue.js';
 import '../../i18n/locales/en/publishFile.js';
 import '../../i18n/locales/en/settings.js';
@@ -44,8 +46,13 @@ import { protocolCoinTickerFor } from '../../registry/nativeFee.js';
 import {
     NATIVE_FEE_WARNING,
     NATIVE_FEE_UNVERIFIED_NOTICE,
+    NativeFeeForfeitError,
+    invalidDetailFromMessage,
 } from '../../sdk/nativeFeePreflight.js';
-import { submitFailureMessage } from '../utils/submitFailureMessage.js';
+import { isTrackerCatchingUp } from '../../sdk/encoderErrorCode.js';
+import { contractBlockLimitMessage, isNetworkRefusal, submitFailureMessage } from '../utils/submitFailureMessage.js';
+import { contractQuoteFailureMessage, contractRefusalReason, lastingRefusalText, partsSentText } from '../utils/contractQuoteFailure.js';
+import { checkActivityFirst } from '../alertCopy.js';
 import { userFacingMessage } from '../utils/userFacingMessage.js';
 import { humanizeDeployDiagnostic, humanizeGasRationale } from '../utils/deployDiagnostic.js';
 import { SignCredentials } from '../components/SignCredentials.jsx';
@@ -63,15 +70,29 @@ import {
     displayRateToSettingsCustom,
 } from '../../flows/feeEstimate.js';
 import { customFeeReviewStop } from '../../flows/feeEstimate.js';
+import { publishNetworkFee } from '../../flows/publishNetworkFee.js';
 import styles from './IssueTokenForm.module.css';
 import contractStyles from './ContractScreens.module.css';
 import { ConfirmModal } from '../components/ConfirmModal.jsx';
 import { useConfirmModal } from '../hooks/useConfirmModal.js';
 import { isValidAddressForChain } from '../utils/addressValidation.js';
 import { formatBytes } from '../utils/formatBytes.js';
+import { SCREEN_REQUEST_TIMEOUT_MS } from '../utils/requestTimeout.js';
+import { randomUUID } from '../../util/uuid.js';
 import { useProtocolFeeQuote } from '../hooks/useProtocolFeeQuote.js';
 import { normalizeProtocolFee } from '../../flows/protocolFeeRow.js';
-import { sumDecimalStrings, trimAmountTail } from '../utils/amountFormat.js';
+import { formatCoinBaseUnits } from '../../flows/feesCard.js';
+import { deployRefusalKind, startupFeeXchain } from '../../flows/deployFeeQuote.js';
+import { actionRefusalCanChange, feeQuoteIsDefiniteRefusal } from '../../flows/feeQuoteRetry.js';
+import { FINAL_DEPLOY_STOPS } from '../../flows/deployOutcome.js';
+import { savedPartsAreUsed } from '../../flows/deployPartsUsed.js';
+import {
+    CONTRACT_CALL_GAS_LIMIT,
+    contractCallGasLimitAtHeight,
+} from '../../flows/protocolActivations.js';
+import { walletContractGasLimitFinding } from '../../flows/walletPreflightPolicy.js';
+import { trimAmountTail } from '../utils/amountFormat.js';
+import { armedAdvancedOptions } from '../components/formStandard/advancedOptions.js';
 // Publish contract is laid out on the Wallet Form Standard frame.
 import {
     FeeSection,
@@ -83,6 +104,7 @@ import {
     useFormSections,
 } from '../components/formStandard/index.js';
 import '../../i18n/locales/en/screens/g06.js';
+import '../../i18n/locales/en/screens/pinned14b.js';
 
 const chainRegistry = registryLib.defaultRegistry();
 const NO_ACKNOWLEDGMENTS = new Set();
@@ -95,6 +117,47 @@ const INDEXER_WAIT_POLL_MS = 5000;
 
 /** How long typing must pause before the code source is checked. */
 const CODE_CHECK_DELAY_MS = 500;
+// A review can sit several blocks before it is mined. Price it on the safe side
+// of a nearby flag day instead of presenting a quote that expires immediately.
+const REVIEW_HEIGHT_LOOKAHEAD_BLOCKS = 3;
+const REVIEW_CHECK_UNCHECKED = Symbol('review-check-unchecked');
+
+function copyAdvancedOptions(options) {
+    if (!options) return null;
+    return {
+        ...options,
+        ...(Array.isArray(options.utxos) ? { utxos: options.utxos.map((utxo) => ({ ...utxo })) } : {}),
+    };
+}
+
+function reviewInputKey(input) {
+    return JSON.stringify({
+        walletId: input.walletId,
+        chainId: input.chainId,
+        from: input.from,
+        code: input.code,
+        gasLimit: input.gasLimit,
+        constructorParams: input.constructorParams,
+        cooldownBlocks: input.cooldownBlocks,
+        slashDestination: input.slashDestination,
+        feePick: input.feePick,
+        feePerKb: input.feePerKb,
+        nativeFeeFlag: input.nativeFeeFlag,
+        plan: input.plan,
+        resumeId: input.resumeId,
+        advancedOptions: input.advancedOptions,
+    });
+}
+
+function reviewCheck(request, deadline) {
+    const remaining = Math.max(0, deadline - Date.now());
+    if (remaining === 0) return Promise.resolve(REVIEW_CHECK_UNCHECKED);
+    let timer;
+    const limit = new Promise((resolve) => {
+        timer = setTimeout(() => resolve(REVIEW_CHECK_UNCHECKED), remaining);
+    });
+    return Promise.race([Promise.resolve(request), limit]).finally(() => clearTimeout(timer));
+}
 
 /**
  * The protocol's code size limit in bytes (the SDK's MAX_CODE_SIZE), used
@@ -165,6 +228,82 @@ function normalizeValidationDiagnostics(value) {
  */
 function sentChunkCount(record) {
     return (record.chunks || []).filter((c) => c.actionIndex || c.txid).length;
+}
+
+/**
+ * How far a saved publish is, counted the way its review lists it: every chunk
+ * and the final transaction. A refused final one that Resume sends again does not count.
+ */
+function publishProgress(record) {
+    const finalCounts = record.deployTxid && (record.stage === 'failed' || !record.failureCode);
+    return { done: sentChunkCount(record) + (finalCounts ? 1 : 0), total: record.totalChunks + 1 };
+}
+
+/** What a stopped publish has cost so far, its final part included. */
+function sentPartsText(record) {
+    const count = record ? sentChunkCount(record) + (record.deployTxid ? 1 : 0) : 0;
+    return partsSentText(count);
+}
+
+/** Why a full block ended a saved publish, and what stays paid. Empty for any other end. */
+function fullBlockText(record, coinTicker, contractFeePaidInNativeCoin) {
+    return record?.failureCode === 'final-part-refused' ? contractBlockLimitMessage(record.failureReason, {
+        action: 'DEPLOY', multipartPublish: true, coinTicker, contractFeePaidInNativeCoin,
+    }) : '';
+}
+
+/** Why a multipart publish stopped, in the wallet's own words. */
+function publishStopReason(code) {
+    const lasting = lastingRefusalText(code);
+    if (lasting) return lasting;
+    switch (code) {
+    case 'contract-refused-soon':
+        return t('screen.DeployContractForm.contractTooHeavySoon', {}, "A network rule that starts soon makes this contract too heavy to load, so the wallet stopped. Publish a smaller contract.");
+    case 'constructor-failed':
+        return t('screen.DeployContractForm.constructorFailed', {}, "The contract's start-up code failed, so no contract was created. To publish again, change the code or use another address.");
+    case 'start-up-failed':
+        return t('screen.DeployContractForm.startupFailedCanResume', {}, "The contract's start-up code failed, so no contract was created. Resuming pays for the last part again, and the same code can fail again.");
+    case 'already-running':
+        return t('screen.DeployContractForm.publishAlreadyRunning', {}, "A publish of this code from this address is already running.");
+    case 'final-part-open':
+        return t('screen.DeployContractForm.lastPartAwaitsResult', {}, "A publish of this code from this address has sent its last part. Go back and tap Resume Publishing to finish it.");
+    case 'fee-not-checked':
+        return t('extension.sign.protocolFeeUnavailable');
+    case 'fee-over-limit':
+        return t('screen.DeployContractForm.feeOverApproved', {}, "The protocol fee is now higher than you approved, so the wallet stopped before paying more.");
+    case 'xchain-short':
+        return t('screen.DeployContractForm.lastPartNeedsXchain', {}, "This address didn't have enough XCHAIN for the last part, so no contract was created. Add XCHAIN, then resume.");
+    case 'coin-fee-refused':
+        return t('screen.DeployContractForm.lastPartFeeNotAccepted', {}, "The network didn't accept the protocol fee paid with the last part, so no contract was created. Resuming sends that part again.");
+    case 'source-asleep':
+        return t('screen.DeployContractForm.lastPartSourceAsleep', {}, "This address is locked, so the network refused the last part and no contract was created. Resume when the lock ends.");
+    case 'final-part-retry':
+        return t('screen.DeployContractForm.lastPartNotAccepted', {}, "The network refused the last part, so no contract was created. Resuming sends that part again.");
+    default:
+        return t('screen.DeployContractForm.lastPartRefused', {}, "The network refused the last part, so no contract was created. To publish again, change the code or use another address.");
+    }
+}
+
+/**
+ * The review's one fee line for every part of a publish; null ticker means XCHAIN.
+ * With parts already sent, the amounts are for the others and the line says so.
+ */
+function publishFeeRange(quote, coinTicker, someSent) {
+    const total = coinTicker ? formatCoinBaseUnits(quote.requiredFeeSatsExact) : quote.xchainFee;
+    const limit = coinTicker ? formatCoinBaseUnits(quote.limitFeeSatsExact) : quote.limitXchainFee;
+    const ticker = coinTicker || 'XCHAIN';
+    if (someSent) {
+        return !coinTicker && quote.startupGasExtra
+            ? t('screen.DeployContractForm.feeRangeLeftPlusGas', { total, limit, ticker }, "About {total} {ticker} for the transactions still to send, never more than {limit} {ticker}, on top of those already paid, plus the gas its start-up code uses")
+            : t('screen.DeployContractForm.feeRangeLeft', { total, limit, ticker }, "About {total} {ticker} for the transactions still to send, never more than {limit} {ticker}, on top of those already paid");
+    }
+    return !coinTicker && quote.startupGasExtra
+        ? t('screen.DeployContractForm.feeRangePlusGas', { total, limit, ticker }, "About {total} {ticker} in all, never more than {limit} {ticker}, plus the gas its start-up code uses")
+        : t('screen.DeployContractForm.feeRange', { total, limit, ticker }, "About {total} {ticker} in all, never more than {limit} {ticker}");
+}
+
+function isResumableDeploy(record) {
+    return record?.stage === 'chunking' || record?.stage === 'assembling';
 }
 
 /**
@@ -259,12 +398,17 @@ export function DeployContractForm({ walletId, onBack }) {
     const [validation, setValidation] = useState(
         /** @type {{ ok: boolean, msg: string, warnings: object[], errors: object[] } | null} */ (null),
     );
+    const validationRef = useRef(validation);
+    validationRef.current = validation;
     const codeRef = useRef(/** @type {HTMLTextAreaElement | null} */ (null));
     const latestCodeRef = useRef(code);
     latestCodeRef.current = code;
     const validationRequestRef = useRef(0);
+    const reviewValidationRequestRef = useRef(0);
     const sizeRequestRef = useRef(0);
     const gasRequestRef = useRef(0);
+    const reviewGasRequestRef = useRef(0);
+    const codeCheckKeyRef = useRef('');
     // True while Gas limit holds a value the user typed (or a resumed run
     // restored), which the automatic suggestion never overwrites.
     const gasTypedRef = useRef(false);
@@ -284,7 +428,17 @@ export function DeployContractForm({ walletId, onBack }) {
     // field with its spaces trimmed, else the suggestion. Validating one string
     // and sending another let " 250000 " pass review and reach the encoder padded.
     const effectiveGasLimit = String(gasLimit).trim() || (suggestedGas ? String(suggestedGas) : '');
+    // A deploy submitted now is intended for the next block. Read the indexed
+    // tip once per chain and reuse it while code and gas are edited.
+    const [targetHeight, setTargetHeight] = useState(/** @type {number | null} */ (null));
+    // False when that tip is another coin's: such a height refuses no source.
+    const [ownCoinHeight, setOwnCoinHeight] = useState(true);
+    const targetHeightRef = useRef(targetHeight);
+    targetHeightRef.current = targetHeight;
     const [suggestedRationale, setSuggestedRationale] = useState(/** @type {string | null} */ (null));
+    const [reviewSnapshot, setReviewSnapshot] = useState(
+        /** @type {Record<string, any> | null} */ (null),
+    );
     // The contract's own identity, as the SDK reads it out of the pasted
     // source. Null means "no answer" (an SDK or a shell without the check), and
     // renders nothing at all rather than a guess.
@@ -323,6 +477,9 @@ export function DeployContractForm({ walletId, onBack }) {
     // the transaction.
     const [resumeFieldsFrom, setResumeFieldsFrom] = useState(/** @type {string | null} */ (null));
     const assembleLocked = resumeId !== null && resumeId === resumeFieldsFrom;
+    // The id a publish from this form saves itself under. The same publish asked
+    // for again keeps it; another code, address or parameter gets its own.
+    const publishRef = useRef({ key: '', id: '', approved: false });
     // Read by the automatic gas fill, which runs after an await.
     const assembleLockedRef = useRef(assembleLocked);
     assembleLockedRef.current = assembleLocked;
@@ -343,11 +500,30 @@ export function DeployContractForm({ walletId, onBack }) {
         setFormErrorSection(section);
     };
     const [submitError, setSubmitError] = useState(/** @type {string | null} */ (null));
+    const [networkRefused, setNetworkRefused] = useState(false);
+    // A wrong password is marked on its field; every other stop is said once, at the top.
+    const [passwordRefused, setPasswordRefused] = useState(false);
+    useEffect(() => {
+        if (submitError && !passwordRefused) {
+            document.querySelector('[data-testid="confirm-error"]')?.scrollIntoView?.({ block: 'nearest' });
+        }
+    }, [submitError, passwordRefused]);
     const [toolBusy, setToolBusy] = useState(/** @type {string | null} */ (null));
+    const [reviewBusy, setReviewBusy] = useState(false);
+    const reviewBusyRef = useRef(false);
+    const mountedRef = useRef(true);
     const confirmDialog = useConfirmModal();
     const [result, setResult] = useState(/** @type {any | null} */ (null));
     const passwordRef = useRef(/** @type {HTMLInputElement | null} */ (null));
     const submitInFlightRef = useRef(false);
+    const runCheckRef = useRef(false);
+    const shownReviewRef = useRef(null);
+    shownReviewRef.current = reviewSnapshot;
+
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => { mountedRef.current = false; };
+    }, []);
 
     useEffect(() => {
         let cancelled = false;
@@ -387,6 +563,34 @@ export function DeployContractForm({ walletId, onBack }) {
         // matching Send.
         setFromAddressId(preferredSourceId(addressesByChain[chainId] || [], activeByChain[chainId]));
     }, [chainId, addressesByChain, activeByChain]);
+
+    useEffect(() => {
+        let cancelled = false;
+        setTargetHeight(null);
+        if (!chainId || typeof messaging.getIndexerWatermark !== 'function') return undefined;
+        messaging.getIndexerWatermark({ chainId })
+            .then((res) => {
+                if (cancelled) return;
+                const rawTip = res?.watermark;
+                const tip = rawTip === null || rawTip === undefined || rawTip === ''
+                    ? NaN
+                    : Number(rawTip);
+                setTargetHeight(Number.isSafeInteger(tip) && tip >= 0
+                    && tip <= Number.MAX_SAFE_INTEGER - REVIEW_HEIGHT_LOOKAHEAD_BLOCKS
+                    ? tip + REVIEW_HEIGHT_LOOKAHEAD_BLOCKS
+                    : null);
+                setOwnCoinHeight(res?.ownCoinHeight !== false);
+            })
+            .catch(() => { if (!cancelled) setTargetHeight(null); });
+        return () => { cancelled = true; };
+    }, [chainId, messaging]);
+
+    /** Stop resuming; the saved publish keeps its own Resume button. */
+    function letGoOfRun() {
+        setResumeId(null);
+        setResumeFieldsFrom(null);
+    }
+    useEffect(() => { letGoOfRun(); }, [walletId, chainId]);
 
     useEffect(() => {
         if (stage === 'review') setTimeout(() => passwordRef.current?.focus(), 0);
@@ -470,6 +674,28 @@ export function DeployContractForm({ walletId, onBack }) {
         }
         return p;
     }, [code, effectiveGasLimit, constructorParams, cooldownBlocks, slashDestination]);
+    const confirmedActionParams = reviewSnapshot?.actionParams || actionParams;
+    const multipartReviewReport = useMemo(() => {
+        const reviewedPlan = reviewSnapshot ? reviewSnapshot.plan : plan;
+        const reviewedChainId = reviewSnapshot?.chainId || chainId;
+        const reviewedHeight = reviewSnapshot ? reviewSnapshot.targetHeight : targetHeight;
+        if (reviewedPlan?.single !== false) return null;
+        const finding = walletContractGasLimitFinding({
+            chainId: reviewedChainId,
+            requestedGas: confirmedActionParams.GAS_LIMIT,
+            stateHeight: reviewedHeight,
+        });
+        if (!finding) return null;
+        return {
+            schemaVersion: 1,
+            verdict: 'warn',
+            findings: [finding],
+            checksRun: [],
+            unverified: [],
+            elapsedMs: 0,
+            stateHeight: reviewedHeight,
+        };
+    }, [chainId, confirmedActionParams.GAS_LIMIT, plan, reviewSnapshot, targetHeight]);
 
     const deployQuoteActionData = useMemo(() => {
         if (!fromAddress?.address || !chainId || !code.trim()) return null;
@@ -498,36 +724,69 @@ export function DeployContractForm({ walletId, onBack }) {
         return { action: 'DEPLOY', params: actionParams };
     }, [fromAddress?.address, chainId, code, effectiveGasLimit, validation?.ok, metaAbsent,
         cooldownBlocks, slashDestination, descriptor, constructorParams, actionParams]);
+    const [feeRetryKey, setFeeRetryKey] = useState(0);
+    // An open multipart review shows and approves the live total of the publish
+    // it was opened with, whatever wallet or chain is active behind it.
+    const reviewedRun = reviewSnapshot?.plan?.single === false ? reviewSnapshot : null;
+    const reviewedFeeFlag = reviewedRun ? reviewedRun.nativeFeeFlag : nativeFee.flag;
+    const reviewedCoinTicker = reviewedRun
+        ? protocolCoinTickerFor(chainRegistry.get(reviewedRun.chainId) || reviewedRun.chainId) : coinTicker;
     const { quote: protocolFeeQuote, pending: protocolFeePending } = useProtocolFeeQuote({
         messaging,
-        chainId,
-        source: fromAddress?.address,
-        actionData: deployQuoteActionData,
+        chainId: reviewedRun ? reviewedRun.chainId : chainId,
+        source: reviewedRun ? reviewedRun.from?.address : fromAddress?.address,
+        actionData: reviewedRun ? { action: 'DEPLOY', params: reviewedRun.actionParams } : deployQuoteActionData,
+        resumeId: reviewedRun ? reviewedRun.resumeId || reviewedRun.pricedRunId || null : resumeId,
+        payFeeInNativeCoin: Boolean(reviewedFeeFlag),
+        retryKey: feeRetryKey,
     });
-    const quotedProtocolFee = normalizeProtocolFee(protocolFeeQuote);
+    const multipartReview = (reviewSnapshot ? reviewSnapshot.plan : plan)?.single === false;
+    const multipartTotal = multipartReview && protocolFeeQuote?.multipartFee === true ? protocolFeeQuote : null;
+    // A publish that is already on chain has nothing left to send or pay.
+    const nothingLeft = multipartTotal?.transactionCount === 0;
+    const someSent = multipartTotal?.transactionCount <= reviewedRun?.plan.totalChunks;
+    const reviewProtocolFeeQuote = multipartReview
+        ? multipartTotal : reviewSnapshot?.protocolFeeQuote || protocolFeeQuote;
+    const quotedProtocolFee = normalizeProtocolFee(reviewProtocolFeeQuote);
+    const startupFee = protocolFeeQuote?.constructorFeeSelected === true
+        ? startupFeeXchain(protocolFeeQuote) : null;
+    const gasLimitHelp = startupFee !== null
+        ? nativeFee.payFeeInNativeCoin
+            ? t(
+                'screen.DeployContractForm.constructorGasPaidInCoin',
+                {},
+                "The whole start-up gas limit is paid, and what isn't used isn't returned.",
+            )
+            : t(
+                'screen.DeployContractForm.constructorGasPaidInXchain',
+                { amount: startupFee },
+                'Start-up code costs up to {amount} XCHAIN at this gas limit.',
+            )
+        : t('components.deployContractForm.gasLimitHelp');
     const legacyDecoded = useMemo(() => ({
         summary: t('components.confirmSummary.verbDeployContract'),
         details: [],
         warnings: [
-            ...(nativeFee.payFeeInNativeCoin ? [NATIVE_FEE_WARNING, NATIVE_FEE_UNVERIFIED_NOTICE] : []),
+            ...(nativeFee.payFeeInNativeCoin && !nothingLeft ? [NATIVE_FEE_WARNING, multipartReview
+                ? t('flows.protocolFee.unverifiedNoticeInParts') : NATIVE_FEE_UNVERIFIED_NOTICE] : []),
+            ...(reviewSnapshot?.partsUnchecked
+                ? [t('screen.DeployContractForm.publishedBeforeNotChecked', {}, "The wallet couldn't check whether this code was already published from this address.")] : []),
             ...((validation?.warnings || []).map((warning) => humanizeDeployDiagnostic(warning).message)),
         ],
-    }), [nativeFee.payFeeInNativeCoin, validation?.warnings]);
+    }), [nativeFee.payFeeInNativeCoin, multipartReview, nothingLeft, reviewSnapshot?.partsUnchecked, validation?.warnings]);
     const legacyComposed = useMemo(() => ({
         action: 'DEPLOY',
-        chainId,
+        chainId: reviewedRun ? reviewedRun.chainId : chainId,
         decoded: legacyDecoded,
-        quote: protocolFeeQuote,
+        nothingToSend: nothingLeft,
+        quote: reviewedFeeFlag ? reviewProtocolFeeQuote : null,
+        xchainFee: !reviewedFeeFlag && quotedProtocolFee.amount
+            ? String(quotedProtocolFee.amount) : null,
         protocolFeeKnownFree: quotedProtocolFee.known && quotedProtocolFee.free,
-    }), [chainId, legacyDecoded, protocolFeeQuote, quotedProtocolFee.free, quotedProtocolFee.known]);
-    const deployNetworkFeeAmount = useMemo(() => {
-        if (!feeEstimate?.coinAmount) return null;
-        const transactionCount = plan && plan.single === false ? plan.totalChunks + 1 : 1;
-        return trimAmountTail(sumDecimalStrings(
-            new Array(transactionCount).fill(String(feeEstimate.coinAmount)),
-        ));
-    }, [feeEstimate?.coinAmount, plan]);
-
+        protocolFeeDisplay: multipartTotal
+            ? publishFeeRange(multipartTotal, reviewedFeeFlag ? reviewedCoinTicker : null, someSent) : undefined,
+    }), [chainId, legacyDecoded, multipartTotal, nothingLeft, quotedProtocolFee.amount, quotedProtocolFee.free,
+        quotedProtocolFee.known, reviewProtocolFeeQuote, reviewedCoinTicker, reviewedFeeFlag, reviewedRun, someSent]);
     // PC-38: load the template list + any resumable run once the chain is known.
     useEffect(() => {
         let cancelled = false;
@@ -616,21 +875,30 @@ export function DeployContractForm({ walletId, onBack }) {
         return () => { cancelled = true; };
     }, [messaging, chainId, code]);
 
-    // Validate, size and suggest gas by themselves once typing pauses. A new
-    // edit (or a chain switch) clears the pending run and bumps the request
-    // counters, so an answer about older code is dropped when it lands.
+    // Validate, size and suggest gas by themselves once typing pauses. Gas-only
+    // edits rerun validation with the current DEPLOY limit, but reuse the one
+    // height read above and do not rerun size or suggestion work.
     useEffect(() => {
         if (!chainId || !code.trim()) return undefined;
-        const timer = setTimeout(() => { runCodeChecks(); }, CODE_CHECK_DELAY_MS);
+        const codeCheckKey = `${chainId}\u0000${targetHeight ?? ''}\u0000${code}`;
+        const sourceChanged = codeCheckKeyRef.current !== codeCheckKey;
+        const timer = setTimeout(() => {
+            if (sourceChanged) {
+                codeCheckKeyRef.current = codeCheckKey;
+                runCodeChecks();
+            } else {
+                handleValidate();
+            }
+        }, CODE_CHECK_DELAY_MS);
         return () => {
             clearTimeout(timer);
             validationRequestRef.current += 1;
             sizeRequestRef.current += 1;
             gasRequestRef.current += 1;
         };
-        // runCodeChecks reads this render's code and chain, the two deps.
+        // The handlers read this render's source, limit and intended height.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [chainId, code]);
+    }, [chainId, code, effectiveGasLimit, targetHeight]);
 
     // What the chain will record, hardened for display: these are strings out
     // of a source the user may have pasted from anywhere, rendered on a
@@ -652,6 +920,9 @@ export function DeployContractForm({ walletId, onBack }) {
         try {
             const { code: src } = await messaging.scaffoldContract({ chainId, name: templateName });
             setCode(src);
+            letGoOfRun();
+            setSuggestedGas(null);
+            setSuggestedRationale(null);
             setValidation(null);
             setSizeInfo(null);
         } catch (e) {
@@ -668,19 +939,39 @@ export function DeployContractForm({ walletId, onBack }) {
         if (await handleValidate()) await handleSuggestGas();
     }
 
-    /** Validates this render's source; resolves true only when it is valid and still current. */
-    async function handleValidate() {
-        if (!chainId) return false;
+    /** Validate this source. Null means the check did not answer or became stale. */
+    async function handleValidate(
+        height = targetHeight,
+        gasToCheck = effectiveGasLimit,
+        reviewRequest = false,
+        reviewDeadline = null,
+    ) {
+        if (!chainId || typeof messaging.validateContractCode !== 'function') return null;
         const source = code;
-        const request = ++validationRequestRef.current;
+        const requestRef = reviewRequest ? reviewValidationRequestRef : validationRequestRef;
+        const requestNumber = ++requestRef.current;
         try {
-            const res = await messaging.validateContractCode({ chainId, code: source });
-            if (validationRequestRef.current !== request || latestCodeRef.current !== source) return false;
+            const request = messaging.validateContractCode({
+                chainId,
+                code: source,
+                ...(gasToCheck ? { gasLimit: gasToCheck } : {}),
+                ...(height !== null ? { targetHeight: height } : {}),
+                ...(height !== null && !ownCoinHeight ? { ownCoinHeight } : {}),
+            });
+            const res = reviewRequest ? await reviewCheck(request, reviewDeadline) : await request;
+            if (res === REVIEW_CHECK_UNCHECKED) {
+                if (requestRef.current === requestNumber && latestCodeRef.current === source
+                    && validationRef.current?.ok !== false) {
+                    setValidation(null);
+                }
+                return null;
+            }
+            if (requestRef.current !== requestNumber || latestCodeRef.current !== source) return null;
             // No yes-or-no answer (a shell relaying a mock answers every
             // method with {}) is no verdict, so it neither passes nor blocks.
             if (typeof res?.valid !== 'boolean') {
-                setValidation(null);
-                return false;
+                if (validationRef.current?.ok !== false) setValidation(null);
+                return null;
             }
             const warnings = normalizeValidationDiagnostics(res?.warnings);
             if (res.valid) {
@@ -699,7 +990,8 @@ export function DeployContractForm({ walletId, onBack }) {
                 return false;
             }
         } catch (e) {
-            if (validationRequestRef.current !== request || latestCodeRef.current !== source) return false;
+            if (requestRef.current !== requestNumber || latestCodeRef.current !== source) return null;
+            if (validationRef.current?.ok === false) return false;
             setValidation({
                 ok: false,
                 msg: t('screen.DeployContractForm.validationFailed', {}, "Validation failed."),
@@ -845,25 +1137,169 @@ export function DeployContractForm({ walletId, onBack }) {
         }
     }
 
-    async function handleSuggestGas() {
-        if (!chainId) return;
+    async function handleSuggestGas(
+        height = targetHeight,
+        reviewRequest = false,
+        reviewDeadline = null,
+    ) {
+        if (!chainId) return null;
         const source = code;
-        const request = ++gasRequestRef.current;
+        const requestRef = reviewRequest ? reviewGasRequestRef : gasRequestRef;
+        const request = ++requestRef.current;
         try {
             // sdk.contracts.suggestGasLimit returns { suggested, rationale };
             // pull the scalar out (rendering the object crashed the form).
-            const res = await messaging.suggestContractGasLimit({ chainId, code: source });
-            if (gasRequestRef.current !== request || latestCodeRef.current !== source) return;
-            const suggested = Number(res?.suggested);
-            if (!Number.isSafeInteger(suggested) || suggested <= 0) return;
+            const requestResult = messaging.suggestContractGasLimit({
+                chainId,
+                code: source,
+                ...(height !== null ? { targetHeight: height } : {}),
+            });
+            const res = reviewRequest
+                ? await reviewCheck(requestResult, reviewDeadline)
+                : await requestResult;
+            if (res === REVIEW_CHECK_UNCHECKED) return null;
+            if (requestRef.current !== request || latestCodeRef.current !== source
+                || targetHeightRef.current !== height) return null;
+            const rawSuggested = Number(res?.suggested);
+            if (!Number.isSafeInteger(rawSuggested) || rawSuggested <= 0) return null;
+            const ceiling = contractCallGasLimitAtHeight(chainId, height);
+            const suggested = ceiling === CONTRACT_CALL_GAS_LIMIT
+                ? Math.min(rawSuggested, ceiling) : rawSuggested;
             setSuggestedGas(suggested);
             setSuggestedRationale(res.rationale || null);
             // Fill the field unless it holds the user's own value or a
             // resumed run's fixed one.
             if (!gasTypedRef.current && !assembleLockedRef.current) setGasLimit(String(suggested));
+            return suggested;
         } catch (e) {
-            if (gasRequestRef.current !== request || latestCodeRef.current !== source) return;
+            if (requestRef.current !== request || latestCodeRef.current !== source) return null;
             setFormError(userFacingMessage(e, t('screen.DeployContractForm.gasSuggestionFailed', {}, "Gas suggestion failed.")));
+            return null;
+        }
+    }
+
+    function currentReviewInput() {
+        const from = fromAddress ? {
+            address: fromAddress.address,
+            publicKey: fromAddress.publicKey,
+            derivationPath: fromAddress.derivationPath,
+            addressId: fromAddress.id,
+            source: fromAddress.source,
+            signerId: fromAddress.signerId,
+        } : null;
+        return {
+            walletId,
+            chainId,
+            from,
+            code,
+            gasLimit,
+            constructorParams,
+            cooldownBlocks,
+            slashDestination,
+            feePick: { ...feePick },
+            feePerKb,
+            nativeFeeFlag: nativeFee.flag,
+            plan: plan ? { ...plan } : null,
+            resumeId,
+        };
+    }
+    const liveReviewInputRef = useRef(null);
+    liveReviewInputRef.current = currentReviewInput();
+
+    function reviewInputStillCurrent(snapshot, allowedSuggestedGas = null) {
+        if (!mountedRef.current) return false;
+        let current;
+        try {
+            current = {
+                ...liveReviewInputRef.current,
+                // The planner is derived from the snapshotted fields and may finish
+                // after the tap. Keep the tap's answer; edits to every planner input
+                // are compared separately above.
+                plan: snapshot.plan,
+                advancedOptions: copyAdvancedOptions(armedAdvancedOptions({
+                    chainId: liveReviewInputRef.current?.chainId,
+                    address: liveReviewInputRef.current?.from?.address,
+                })),
+            };
+        } catch {
+            return false;
+        }
+        if (allowedSuggestedGas !== null && !snapshot.gasTyped
+            && current.gasLimit === String(allowedSuggestedGas)) {
+            current.gasLimit = snapshot.gasLimit;
+        }
+        return reviewInputKey(current) === snapshot.inputKey;
+    }
+
+    async function reviewHeight(snapshot, deadline) {
+        const unknown = { height: null, ownCoin: true };
+        if (typeof messaging.getIndexerWatermark !== 'function') return unknown;
+        try {
+            const res = await reviewCheck(
+                messaging.getIndexerWatermark({ chainId: snapshot.chainId }),
+                deadline,
+            );
+            if (res === REVIEW_CHECK_UNCHECKED) return unknown;
+            const rawTip = res?.watermark;
+            const tip = rawTip === null || rawTip === undefined || rawTip === '' ? NaN : Number(rawTip);
+            return Number.isSafeInteger(tip) && tip >= 0
+                && tip <= Number.MAX_SAFE_INTEGER - REVIEW_HEIGHT_LOOKAHEAD_BLOCKS
+                ? { height: tip + REVIEW_HEIGHT_LOOKAHEAD_BLOCKS, ownCoin: res.ownCoinHeight !== false }
+                : unknown;
+        } catch {
+            return unknown;
+        }
+    }
+
+    async function reviewGasSuggestion(snapshot, height, deadline) {
+        try {
+            const res = await reviewCheck(messaging.suggestContractGasLimit({
+                chainId: snapshot.chainId,
+                code: snapshot.code,
+                ...(height !== null ? { targetHeight: height } : {}),
+            }), deadline);
+            if (res === REVIEW_CHECK_UNCHECKED) return null;
+            const rawSuggested = Number(res?.suggested);
+            if (!Number.isSafeInteger(rawSuggested) || rawSuggested <= 0) return null;
+            const ceiling = contractCallGasLimitAtHeight(snapshot.chainId, height);
+            return ceiling === CONTRACT_CALL_GAS_LIMIT
+                ? Math.min(rawSuggested, ceiling) : rawSuggested;
+        } catch {
+            return null;
+        }
+    }
+
+    async function reviewValidation(snapshot, gas, { height, ownCoin }, deadline) {
+        try {
+            const res = await reviewCheck(messaging.validateContractCode({
+                chainId: snapshot.chainId,
+                code: snapshot.code,
+                ...(gas ? { gasLimit: gas } : {}),
+                ...(height !== null ? { targetHeight: height } : {}),
+                ...(ownCoin ? {} : { ownCoinHeight: false }),
+            }), deadline);
+            if (res === REVIEW_CHECK_UNCHECKED || typeof res?.valid !== 'boolean') return null;
+            return res;
+        } catch {
+            return null;
+        }
+    }
+
+    /** Ask once whether this address already used up the parts of this source. */
+    async function reviewParts(snapshot, savedId) {
+        if (typeof messaging.checkDeployParts !== 'function') return null;
+        try {
+            const answer = await reviewCheck(messaging.checkDeployParts({
+                walletId: snapshot.walletId,
+                chainId: snapshot.chainId,
+                source: snapshot.from.address,
+                codeHash: snapshot.plan.codeHash,
+                totalChunks: snapshot.plan.totalChunks,
+                ...(savedId ? { savedId } : {}),
+            }), Date.now() + SCREEN_REQUEST_TIMEOUT_MS);
+            return answer === REVIEW_CHECK_UNCHECKED ? { unchecked: true } : answer;
+        } catch {
+            return { unchecked: true };
         }
     }
 
@@ -880,13 +1316,15 @@ export function DeployContractForm({ walletId, onBack }) {
         // The record is the only way back to the chunks already paid for, so
         // forgetting it is asked about first.
         const record = resumable.find((r) => r.id === id);
-        const sent = record ? sentChunkCount(record) : 0;
-        if (sent > 0) {
+        if (record && sentChunkCount(record) > 0) {
+            const { done: sent, total } = publishProgress(record);
             const confirmed = await confirmDialog.confirm({
                 title: t('screen.DeployContractForm.discardThisUnfinishedPublish', {}, "Discard this unfinished publish?"),
-                message: t('screen.DeployContractForm.ofChunkTransactionsAreAlreadySentAndPaid', { sent: sent, totalChunks: record.totalChunks }, "{sent} of {totalChunks} chunk transactions are already sent and paid for. Discarding forgets them, and publishing this contract again pays for every chunk again."),
+                message: t('screen.DeployContractForm.transactionsAlreadySentAndPaid', { sent, total }, "{sent} of {total} transactions are already sent and paid for. Discarding forgets them, and publishing this contract again pays for all of them again."),
                 confirmLabel: t('screen.DeployContractForm.discard', {}, "Discard"),
                 danger: true,
+                // The network takes no second publish made of used parts.
+                ...(savedPartsAreUsed(record) ? { message: `${publishStopReason('parts-used')} ${sentPartsText(record)}` } : {}),
             });
             if (!confirmed) return;
         }
@@ -902,8 +1340,9 @@ export function DeployContractForm({ walletId, onBack }) {
         }
     }
 
-    function handleReview(event) {
+    async function handleReview(event) {
         event.preventDefault();
+        if (reviewBusyRef.current) return;
         // Each attempt may reopen the section holding the refusal;
         // failIn names it (From, Contract, Constructor, Staking or the fee).
         setReviewAttempt((n) => n + 1);
@@ -921,15 +1360,81 @@ export function DeployContractForm({ walletId, onBack }) {
             failIn('contract', t('screen.DeployContractForm.contractSourceIsOverTheLimitShortenIt', { formatBytes: formatBytes(codeBytes), formatBytes2: formatBytes(codeSizeLimit, { limit: true }) }, "Contract source is {formatBytes}, over the {formatBytes2} limit. Shorten it before publishing."));
             return;
         }
-        const gas = effectiveGasLimit;
-        if (!/^\d+$/.test(gas) || !/[1-9]/.test(gas)) {
-            failIn('contract', t('screen.DeployContractForm.gasLimitMustBeAPositiveWholeNumber', {}, "Gas limit must be a positive whole number. Tap \"Use Suggested Gas\" in the field for an estimate."));
-            return;
-        }
         if (validation?.ok === false) {
             failIn('contract', t('screen.DeployContractForm.fixTheCodeErrorShownUnderCodeSource', {}, "Fix the code error shown under Code source before publishing."));
             return;
         }
+        if (!/^\d+$/.test(effectiveGasLimit) || !/[1-9]/.test(effectiveGasLimit)) {
+            failIn('contract', t('screen.DeployContractForm.gasLimitMustBeAPositiveWholeNumber', {}, "Gas limit must be a positive whole number. Tap \"Use Suggested Gas\" in the field for an estimate."));
+            return;
+        }
+        const initialInput = currentReviewInput();
+        try {
+            initialInput.advancedOptions = copyAdvancedOptions(armedAdvancedOptions({
+                chainId: initialInput.chainId,
+                address: initialInput.from?.address,
+            }));
+        } catch (err) {
+            failIn('fee', userFacingMessage(err, t('publishFile.failed', {}, "Publish failed.")));
+            return;
+        }
+        reviewBusyRef.current = true;
+        setReviewBusy(true);
+        const snapshot = {
+            ...initialInput,
+            gasTyped: gasTypedRef.current,
+            inputKey: reviewInputKey(initialInput),
+        };
+        let gas = effectiveGasLimit;
+        let reviewHeightValue = targetHeight;
+        let freshSuggestion = null;
+        try {
+            const reviewDeadline = Date.now() + SCREEN_REQUEST_TIMEOUT_MS;
+            const reviewTip = await reviewHeight(snapshot, reviewDeadline);
+            reviewHeightValue = reviewTip.height;
+            if (!reviewInputStillCurrent(snapshot)) return;
+            if (validationRef.current?.ok === false) {
+                failIn('contract', t('screen.DeployContractForm.fixTheCodeErrorShownUnderCodeSource', {}, "Fix the code error shown under Code source before publishing."));
+                return;
+            }
+            freshSuggestion = !snapshot.gasTyped && !assembleLocked
+                ? await reviewGasSuggestion(snapshot, reviewHeightValue, reviewDeadline) : null;
+            if (!reviewInputStillCurrent(snapshot)) return;
+            if (freshSuggestion !== null) {
+                gas = String(freshSuggestion);
+                setSuggestedGas(freshSuggestion);
+                setGasLimit(gas);
+            }
+            if (!/^\d+$/.test(gas) || !/[1-9]/.test(gas)) {
+                failIn('contract', t('screen.DeployContractForm.gasLimitMustBeAPositiveWholeNumber', {}, "Gas limit must be a positive whole number. Tap \"Use Suggested Gas\" in the field for an estimate."));
+                return;
+            }
+            const reviewAnswer = await reviewValidation(
+                snapshot, gas, reviewTip, reviewDeadline,
+            );
+            if (!reviewInputStillCurrent(snapshot, freshSuggestion)) return;
+            if (reviewAnswer?.valid === false) {
+                const nextValidation = {
+                    ok: false,
+                    msg: t('screen.DeployContractForm.validationFailed', {}, "Validation failed."),
+                    warnings: normalizeValidationDiagnostics(reviewAnswer?.warnings),
+                    errors: normalizeValidationDiagnostics(
+                        Array.isArray(reviewAnswer?.errors) && reviewAnswer.errors.length > 0
+                            ? reviewAnswer.errors : reviewAnswer?.error,
+                    ),
+                };
+                validationRef.current = nextValidation;
+                setValidation(nextValidation);
+            }
+            if (reviewAnswer?.valid === false || validationRef.current?.ok === false) {
+                failIn('contract', t('screen.DeployContractForm.fixTheCodeErrorShownUnderCodeSource', {}, "Fix the code error shown under Code source before publishing."));
+                return;
+            }
+        } finally {
+            reviewBusyRef.current = false;
+            if (mountedRef.current) setReviewBusy(false);
+        }
+        if (!reviewInputStillCurrent(snapshot, freshSuggestion)) return;
         if (metaAbsent) {
             failIn('contract', t('screen.DeployContractForm.thisContractExportsNoMetaNameAndMeta', { CONTRACT_META_REQUIRED: CONTRACT_META_REQUIRED }, "This contract exports no meta.name and meta.description, so the network would reject the publication ({CONTRACT_META_REQUIRED}) after you paid for it. Add a meta block to the source and try again."));
             return;
@@ -975,7 +1480,7 @@ export function DeployContractForm({ walletId, onBack }) {
         if (cooldownBlocks.trim() === '') {
             const tooLarge = variadicSizeMessage(deployActionFit({
                 code,
-                gasLimit: String(gasLimit || suggestedGas || ''),
+                gasLimit: gas,
                 constructorParams: normalizeConstructorParams(constructorParams),
             }), DEPLOY_ARGUMENT_WORDS);
             if (tooLarge) { failIn(constructorParams.trim() ? 'constructor' : 'contract', tooLarge); return; }
@@ -993,7 +1498,46 @@ export function DeployContractForm({ walletId, onBack }) {
         // because the legs must be signed one after another.
         // The review stage is the chunked lane's entry point and already renders
         // SignCredentials in full mode, so a chunked plan goes there instead.
-        if (singleEncode && plan?.single !== false) { openConfirmScreen(); return; }
+        const reviewedParams = { ...actionParams, GAS_LIMIT: gas };
+        const completedSnapshot = {
+            ...snapshot,
+            actionParams: reviewedParams,
+            gasLimit: gas,
+            targetHeight: reviewHeightValue,
+            feeEstimate: feeEstimate ? { ...feeEstimate } : null,
+            protocolFeeQuote: protocolFeeQuote ? { ...protocolFeeQuote } : null,
+        };
+        if (snapshot.plan?.single === false && !isWatcherMode) {
+            const key = JSON.stringify([snapshot.walletId, snapshot.chainId, snapshot.from.address, reviewedParams]);
+            if (publishRef.current.key !== key) publishRef.current = { key, id: randomUUID(), approved: false };
+            const { id, approved } = publishRef.current;
+            completedSnapshot.publishId = id;
+            if (approved) completedSnapshot.pricedRunId = id;
+            reviewBusyRef.current = true;
+            setReviewBusy(true);
+            let parts;
+            try {
+                parts = await reviewParts(snapshot, snapshot.resumeId || (approved ? id : null));
+            } finally {
+                reviewBusyRef.current = false;
+                if (mountedRef.current) setReviewBusy(false);
+            }
+            if (!reviewInputStillCurrent(snapshot, freshSuggestion)) return;
+            if (parts?.code) completedSnapshot.refusal = publishStopReason(parts.code);
+            completedSnapshot.partsUnchecked = parts?.unchecked === true;
+            if (parts?.code === 'final-part-open') {
+                // It can be newer than this page, and the form has to offer its Resume.
+                Promise.resolve(messaging.listPendingDeploys?.({ walletId: snapshot.walletId }))
+                    .then((rows) => { if (mountedRef.current) setResumable(rows.filter((r) => r.stage !== 'done' && r.chainId === snapshot.chainId)); })
+                    .catch(() => {});
+            }
+        }
+        setReviewSnapshot(completedSnapshot);
+        // Reviewing again asks again for a price that could not be read.
+        if (!protocolFeePending && protocolFeeQuote?.valid !== true && protocolFeeQuote?.valid !== null) {
+            setFeeRetryKey((key) => key + 1);
+        }
+        if (singleEncode && snapshot.plan?.single !== false) { openConfirmScreen(completedSnapshot); return; }
         setStage('review'); // i18n-ignore: internal state identifier
     }
 
@@ -1003,7 +1547,15 @@ export function DeployContractForm({ walletId, onBack }) {
     // host-side and confirms it on the shared confirm page, hardware
     // included. Watcher mode still branches: it encodes, it
     // never signs.
-    const actionConfirm = useActionConfirmFlow({ messaging, walletId });
+    const actionConfirm = useActionConfirmFlow({
+        messaging,
+        walletId,
+        // A suggested gas limit fills in by itself, so only a typed one is part of the form's content.
+        formKey: JSON.stringify([
+            chainId, fromAddress?.id, code, gasTypedRef.current ? gasLimit : '', constructorParams,
+            cooldownBlocks, slashDestination, feePick, nativeFee.flag, resumeId,
+        ]),
+    });
     const singleEncode = !isWatcherMode;
     // The confirm page's password field writes `password` state; the approve
     // callback reads the ref so it sees the latest keystrokes.
@@ -1022,35 +1574,46 @@ export function DeployContractForm({ walletId, onBack }) {
 
     // Compose + tamper-check + pre-flight all run HOST-side; Approve signs the
     // byte-identical prebuilt PSBT. Reject is a calm no-op back to the form.
-    async function openConfirmScreen() {
-        const from = {
-            address: fromAddress.address,
-            publicKey: fromAddress.publicKey,
-            derivationPath: fromAddress.derivationPath,
-            addressId: fromAddress.id,
-            source: fromAddress.source,
-            signerId: fromAddress.signerId,
+    async function openConfirmScreen(snapshot) {
+        const {
+            walletId: reviewedWalletId,
+            chainId: reviewedChainId,
+            from,
+            actionParams: reviewedParams,
+        } = snapshot;
+        const advanced = snapshot.advancedOptions || {};
+        const { change, ...advancedSpend } = advanced;
+        const encoderOpts = {
+            payFeeInNativeCoin: snapshot.nativeFeeFlag,
+            ...(snapshot.feePerKb != null ? { feePerKb: snapshot.feePerKb } : {}),
+            ...advancedSpend,
+        };
+        const composeRequest = {
+            walletId: reviewedWalletId,
+            chainId: reviewedChainId,
+            from,
+            actionData: { action: 'DEPLOY', params: reviewedParams },
+            encoderOpts,
+            ...(change ? { change } : {}),
         };
         setSubmitError(null);
         try {
             const res = await actionConfirm.run({
-                chainId,
+                chainId: reviewedChainId,
                 from,
-                actionData: { action: 'DEPLOY', params: actionParams },
+                actionData: { action: 'DEPLOY', params: reviewedParams },
                 // The fee mode must reach COMPOSE, not just submit: the
                 // FEE_DESTINATION output has to be inside the PSBT the user
                 // approves and the tamper check verifies.
-                encoderOpts: {
-                    payFeeInNativeCoin: nativeFee.flag,
-                    ...(feePerKb != null ? { feePerKb } : {}),
-                },
+                encoderOpts,
+                compose: () => messaging.composeForConfirm(composeRequest),
                 onApprove: (prebuiltPsbt) => submitConfirmed({
-                    walletId,
-                    chainId,
+                    walletId: reviewedWalletId,
+                    chainId: reviewedChainId,
                     from,
-                    params: actionParams,
-                    payFeeInNativeCoin: nativeFee.flag,
-                    ...(feePerKb != null ? { feePerKb } : {}),
+                    params: reviewedParams,
+                    payFeeInNativeCoin: snapshot.nativeFeeFlag,
+                    ...(snapshot.feePerKb != null ? { feePerKb: snapshot.feePerKb } : {}),
                     prebuiltPsbt,
                 }),
             });
@@ -1058,11 +1621,14 @@ export function DeployContractForm({ walletId, onBack }) {
             setPassword('');
             setStage('done'); // i18n-ignore: internal state identifier
         } catch (err) {
-            if (isUserRejection(err)) return;
+            if (isUserRejection(err)) { setReviewSnapshot(null); return; }
             setFormError(submitFailureMessage(err, {
-                chainId,
+                chainId: reviewedChainId,
                 coinTicker,
                 mandatory: nativeFee.mandatory,
+                contractFeePaidInNativeCoin: snapshot.nativeFeeFlag === true,
+                action: 'DEPLOY',
+                multipartPublish: snapshot.plan?.single === false,
                 fallback: userFacingMessage(err, t('publishFile.failed', {}, "Publish failed.")),
             }));
         }
@@ -1077,20 +1643,19 @@ export function DeployContractForm({ walletId, onBack }) {
         setStage('submitting'); // i18n-ignore: internal state identifier
         setSubmitError(null);
         try {
+            const snapshot = reviewSnapshot;
+            if (!snapshot) throw new Error(t(
+                'screen.DeployContractForm.publishReviewIsNoLongerAvailable',
+                {},
+                'Publish review is no longer available. Go back and tap Publish Contract again.',
+            ));
             const base = {
-                walletId,
-                chainId,
-                from: {
-                    address: fromAddress.address,
-                    publicKey: fromAddress.publicKey,
-                    derivationPath: fromAddress.derivationPath,
-                    addressId: fromAddress.id,
-                    source: fromAddress.source,
-                    signerId: fromAddress.signerId,
-                },
-                params: actionParams,
-                payFeeInNativeCoin: nativeFee.flag,
-                ...(feePerKb != null ? { feePerKb } : {}),
+                walletId: snapshot.walletId,
+                chainId: snapshot.chainId,
+                from: snapshot.from,
+                params: snapshot.actionParams,
+                payFeeInNativeCoin: snapshot.nativeFeeFlag,
+                ...(snapshot.feePerKb != null ? { feePerKb: snapshot.feePerKb } : {}),
             };
             let res;
             // PC-38: a source past one action's capacity deploys as N chunk
@@ -1098,49 +1663,57 @@ export function DeployContractForm({ walletId, onBack }) {
             // consensus (each carrier must be indexed, at a lower action_index,
             // before the assembler runs), so this lane cannot be an encode-only
             // build: watcher mode is refused rather than half-served.
-            if (plan && plan.single === false) {
+            if (snapshot.plan && snapshot.plan.single === false) {
                 if (isWatcherMode) {
                     throw new Error(
-                        t('screen.DeployContractForm.thisContractNeedsChunkTransactionsPlusAnAssembling', { totalChunks: plan.totalChunks }, "This contract needs {totalChunks} chunk transactions plus an assembling one, each signed only after the previous is confirmed. A wallet that signs on another phone can't complete that sequence; publish it from the wallet holding the key."),
+                        t('screen.DeployContractForm.thisContractNeedsChunkTransactionsPlusAnAssembling', { totalChunks: snapshot.plan.totalChunks }, "This contract needs {totalChunks} chunk transactions plus an assembling one, each signed only after the previous is confirmed. A wallet that signs on another phone can't complete that sequence; publish it from the wallet holding the key."),
                     );
                 }
+                // No total, no signature: the run gets the limit the review shows.
+                if (!multipartTotal) throw new Error(t('extension.sign.protocolFeeUnavailable'));
                 const chunkedBase = {
-                    walletId,
-                    chainId,
+                    walletId: snapshot.walletId,
+                    chainId: snapshot.chainId,
                     from: base.from,
-                    code,
-                    gasLimit: effectiveGasLimit,
+                    code: snapshot.code,
+                    gasLimit: snapshot.actionParams.GAS_LIMIT,
                     // No name is passed: the flow labels the run with the
                     // contract's own `meta.name`, read off the same source.
-                    constructorParams: constructorParams.trim() || undefined,
-                    cooldownBlocks: cooldownBlocks.trim() || undefined,
-                    slashDestination: slashDestination.trim() || undefined,
+                    constructorParams: snapshot.constructorParams.trim() || undefined,
+                    cooldownBlocks: snapshot.cooldownBlocks.trim() || undefined,
+                    slashDestination: snapshot.slashDestination.trim() || undefined,
                     // Every leg of a chunked run is its own priced DEPLOY, so the
                     // flag rides the whole run rather than the assembler alone.
-                    payFeeInNativeCoin: nativeFee.flag,
-                    ...(feePerKb != null ? { feePerKb } : {}),
-                    ...(resumeId ? { resumeId } : {}),
+                    payFeeInNativeCoin: snapshot.nativeFeeFlag,
+                    approvedNativeFeeSats: multipartTotal.limitFeeSatsExact,
+                    approvedXchainFee: multipartTotal.limitXchainFee,
+                    ...(snapshot.feePerKb != null ? { feePerKb: snapshot.feePerKb } : {}),
+                    ...(snapshot.advancedOptions || {}),
+                    ...(snapshot.resumeId ? { resumeId: snapshot.resumeId } : { publishId: snapshot.publishId }),
                 };
-                setChunkProgress({ done: 0, total: plan.totalChunks, phase: 'chunking' });
+                if (!snapshot.resumeId) publishRef.current.approved = true;
+                setChunkProgress({ done: 0, total: snapshot.plan.totalChunks, phase: 'chunking' });
                 res = isHwSource
-                    ? await messaging.deployChunkedHw({ ...chunkedBase, signerId: fromAddress.signerId })
+                    ? await messaging.deployChunkedHw({ ...chunkedBase, signerId: snapshot.from.signerId })
                     : await messaging.deployChunked({ ...chunkedBase, password });
                 setChunkProgress(null);
-                setResumeId(null);
+                letGoOfRun();
+                publishRef.current = { key: '', id: '', approved: false };
             } else if (isWatcherMode) {
                 res = await messaging.buildActionPsbtRequest({
-                    chainId,
+                    walletId: snapshot.walletId,
+                    chainId: snapshot.chainId,
                     from: base.from,
-                    actionData: { action: 'DEPLOY', params: actionParams },
+                    actionData: { action: 'DEPLOY', params: snapshot.actionParams },
                     // The watcher lane builds the PSBT the signer wallet will
                     // sign blind, so the fee output has to be in it here.
                     encoderOpts: {
-                        payFeeInNativeCoin: nativeFee.flag,
-                        ...(feePerKb != null ? { feePerKb } : {}),
+                        payFeeInNativeCoin: snapshot.nativeFeeFlag,
+                        ...(snapshot.feePerKb != null ? { feePerKb: snapshot.feePerKb } : {}),
                     },
                 });
             } else if (isHwSource) {
-                res = await messaging.deployActionHw({ ...base, signerId: fromAddress.signerId });
+                res = await messaging.deployActionHw({ ...base, signerId: snapshot.from.signerId });
             } else {
                 res = await messaging.deployAction({ ...base, password });
             }
@@ -1153,31 +1726,144 @@ export function DeployContractForm({ walletId, onBack }) {
             // list below is still refreshed.
             const signBack = isHwSignBack(err);
             const isBadPassword = err?.name === 'InvalidPasswordError';
-            const failure = isBadPassword
+            setNetworkRefused(isNetworkRefusal(err));
+            setPasswordRefused(isBadPassword);
+            const stopped = err?.name === 'DeployStoppedError';
+            const final = stopped && FINAL_DEPLOY_STOPS.includes(err.code);
+            const alreadyRunning = stopped && err.code === 'already-running';
+            const lastPartOpen = stopped && err.code === 'final-part-open';
+            // Another run of this code decides what comes next, so this review ends too.
+            let reviewOver = final || alreadyRunning || lastPartOpen;
+            // The network's own verdict on the publish, given before the next part was signed.
+            const refusedReason = !stopped && isNetworkRefusal(err) ? contractRefusalReason(err) : '';
+            const refusedForGood = refusedReason !== '' && !actionRefusalCanChange(invalidDetailFromMessage(err));
+            // The one saved publish Approve may finish: its own.
+            const runId = reviewedRun && (reviewedRun.resumeId || reviewedRun.publishId);
+            let failure = isBadPassword
                 ? t('composeMessage.incorrectPassword', {}, "Incorrect password.")
+                : stopped
+                    ? publishStopReason(err.code)
                 : submitFailureMessage(err, {
                     chainId,
                     coinTicker,
                     mandatory: nativeFee.mandatory,
+                    contractFeePaidInNativeCoin: nativeFee.payFeeInNativeCoin,
+                    action: 'DEPLOY',
+                    multipartPublish: plan?.single === false,
                     fallback: userFacingMessage(err, t('publishFile.failed', {}, "Publish failed.")),
                 });
-            setSubmitError(signBack ? null : failure);
             setChunkProgress(null);
             // PC-38: a failed chunked run leaves its record behind on purpose -
             // the chunks already on chain are paid for, so re-list so the resume
             // banner can offer to finish rather than restart.
-            if (typeof messaging.listPendingDeploys === 'function') {
-                messaging.listPendingDeploys({ walletId })
-                    .then((rows) => setResumable((rows || []).filter((r) => r.stage !== 'done' && r.chainId === chainId)))
-                    .catch(() => {});
+            if (typeof messaging.listPendingDeploys === 'function' && !alreadyRunning) {
+                const formShowsRun = !reviewedRun || (reviewedRun.walletId === walletId && reviewedRun.chainId === chainId);
+                await messaging.listPendingDeploys({ walletId: reviewedRun ? reviewedRun.walletId : walletId })
+                    .then((rows) => {
+                        if (formShowsRun) setResumable((rows || []).filter((r) => r.stage !== 'done' && r.chainId === chainId));
+                        const run = runId && rows.find((r) => r.stage !== 'done' && r.id === runId);
+                        const chunksSent = run ? sentChunkCount(run) : 0;
+                        const progress = () => {
+                            const { done, total } = publishProgress(run);
+                            return t('screen.DeployContractForm.unfinishedPublishProgress', { done, total });
+                        };
+                        if (lastPartOpen) return;
+                        // Skip a lone chunk the network refused: it is counted before it is sent.
+                        if (stopped) {
+                            // A source the network will refuse is not worth finishing.
+                            failure = chunksSent > 0 && isResumableDeploy(run) && err.code !== 'contract-refused-soon'
+                                ? `${failure} ${progress()}`
+                                : fullBlockText(run, reviewedCoinTicker, reviewedFeeFlag) || `${failure} ${sentPartsText(run)}`;
+                        } else if (!contractBlockLimitMessage(err)
+                            && chunksSent > (/^BroadcastFailed/.test(err?.name) ? 1 : 0)
+                            && !isBadPassword && err?.name !== 'PanicModeActiveError') {
+                            if (refusedForGood) {
+                                reviewOver = true;
+                                failure = `${refusedReason} ${sentPartsText(run)}`;
+                            } else if (isResumableDeploy(run)) {
+                                failure = `${refusedReason || checkActivityFirst()} ${progress()}`;
+                            }
+                        }
+                        // Approve finishes this saved publish; it never starts a second one.
+                        if (run && isResumableDeploy(run)) {
+                            if (formShowsRun) {
+                                setResumeId(run.id);
+                                setResumeFieldsFrom(run.id);
+                            }
+                            setReviewSnapshot((shown) => (shown ? { ...shown, resumeId: run.id } : shown));
+                            setFeeRetryKey((key) => key + 1);
+                        }
+                    })
+                    .catch(() => {
+                        // Not listed, so the page cannot say which parts were sent, and the
+                        // publish is priced and approved as what it may be: a saved one.
+                        if (!runId || reviewOver) return;
+                        if (err?.name === 'NativeFeeForfeitError' || isTrackerCatchingUp(err)) {
+                            failure = refusedReason || checkActivityFirst();
+                        }
+                        reviewOver = refusedForGood;
+                        setReviewSnapshot((shown) => (shown ? { ...shown, pricedRunId: runId } : shown));
+                        setFeeRetryKey((key) => key + 1);
+                    });
             }
+            if (reviewOver) setReviewSnapshot((shown) => (shown ? { ...shown, refusal: failure, refusedWhileRunning: alreadyRunning } : shown));
+            setSubmitError(signBack || reviewOver ? null : failure);
             setStage('review'); // i18n-ignore: internal state identifier
-            if (!isWatcherMode && !isHwSource) {
+            if (isBadPassword && !isWatcherMode && !isHwSource) {
                 passwordRef.current?.focus();
                 passwordRef.current?.select();
             }
         } finally {
             submitInFlightRef.current = false;
+        }
+    }
+
+    /**
+     * Ask again whether the other run of this code still goes on. Only this review's
+     * own saved publish is continued here; another one is resumed from the form.
+     * A saved publish the other run finished is shown as published, with nothing sent.
+     */
+    async function checkRunAgain() {
+        const shown = reviewSnapshot;
+        if (runCheckRef.current) return;
+        runCheckRef.current = true;
+        const parts = await reviewParts(shown, shown.resumeId || null);
+        let finished = null;
+        let unread = typeof parts?.running !== 'boolean';
+        if (parts?.running === false && !parts.code && shown.resumeId) {
+            try {
+                const rows = await reviewCheck(
+                    messaging.listPendingDeploys({ walletId: shown.walletId }), Date.now() + SCREEN_REQUEST_TIMEOUT_MS,
+                );
+                finished = rows.find((r) => r.id === shown.resumeId && r.stage === 'done');
+            } catch {
+                unread = true;
+            }
+        }
+        runCheckRef.current = false;
+        if (!mountedRef.current || shownReviewRef.current !== shown) return;
+        if (unread || parts.running) {
+            const refusal = unread
+                ? t('screen.ConfirmModal.couldNotCompleteRequest', undefined, "Couldn't complete this request. Try again.")
+                : publishStopReason('already-running');
+            setReviewSnapshot({ ...shown, refusal });
+        } else if (finished) {
+            letGoOfRun();
+            publishRef.current = { key: '', id: '', approved: false };
+            setResult({ txid: finished.deployTxid, nothingSent: true });
+            setPassword('');
+            setStage('done'); // i18n-ignore: internal state identifier
+        } else if (parts.code) {
+            setReviewSnapshot({ ...shown, refusal: publishStopReason(parts.code), refusedWhileRunning: false });
+        } else if (shown.resumeId) {
+            setReviewSnapshot({ ...shown, refusal: null, refusedWhileRunning: false });
+            setFeeRetryKey((key) => key + 1);
+        } else {
+            Promise.resolve(messaging.listPendingDeploys?.({ walletId: shown.walletId }))
+                .then((rows) => { if (mountedRef.current) setResumable(rows.filter((r) => r.stage !== 'done' && r.chainId === shown.chainId)); })
+                .catch(() => {});
+            setReviewSnapshot(null);
+            setStage('form'); // i18n-ignore: internal state identifier
         }
     }
 
@@ -1191,6 +1877,8 @@ export function DeployContractForm({ walletId, onBack }) {
      */
     function restoreAssembleFields(assembleParams) {
         if (!assembleParams || typeof assembleParams !== 'object') return;
+        setSuggestedGas(null);
+        setSuggestedRationale(null);
         // Every field is set, a blank for one the record does not carry, so the
         // form shows exactly the plan the run will assemble and nothing typed
         // before Resume survives beside it.
@@ -1212,6 +1900,7 @@ export function DeployContractForm({ walletId, onBack }) {
     function handleBuildAnother() {
         setResult(null);
         setSubmitError(null);
+        setReviewSnapshot(null);
         setStage('form'); // i18n-ignore: internal state identifier
     }
 
@@ -1219,7 +1908,7 @@ export function DeployContractForm({ walletId, onBack }) {
         <PageHeader
             nested={stage === 'review' || stage === 'submitting'}
             onBack={stage === 'review'
-                ? () => { setSubmitError(null); setStage('form'); } // i18n-ignore: internal state identifier
+                ? () => { setSubmitError(null); setReviewSnapshot(null); setStage('form'); } // i18n-ignore: internal state identifier
                 : onBack}
             backDisabled={stage === 'submitting'}
             title={stage === 'review' || stage === 'submitting'
@@ -1266,7 +1955,9 @@ export function DeployContractForm({ walletId, onBack }) {
         }
         return wrap(
             <ListPage>
-                <p className={styles.summary}>{t('screen.DeployContractForm.contractPublishedTheTransactionWasBroadcastTheNetwork', {}, "Contract published. The transaction was broadcast; the network will record it shortly.")}</p>
+                <p className={styles.summary}>{result?.nothingSent
+                    ? t('screen.DeployContractForm.contractPublished', {}, "Contract published.")
+                    : t('screen.DeployContractForm.contractPublishedTheTransactionWasBroadcastTheNetwork', {}, "Contract published. The transaction was broadcast; the network will record it shortly.")}</p>
                 <dl className={styles.detailsList}>
                     <dt className={styles.detailsLabel}>{t('send.txid', {}, "Transaction ID")}</dt>
                     <dd className={styles.detailsValue}>{String(txid || t('screen.DeployContractForm.nA', {}, "N/A"))}</dd>
@@ -1287,28 +1978,58 @@ export function DeployContractForm({ walletId, onBack }) {
     }
 
     if (stage === 'review' || stage === 'submitting') {
-        const constructorValue = actionParams.CONSTRUCTOR_PARAMS
-            ? (Array.isArray(actionParams.CONSTRUCTOR_PARAMS)
-                ? actionParams.CONSTRUCTOR_PARAMS.map((value) => revealHiddenText(value)).join(', ')
-                : revealHiddenText(actionParams.CONSTRUCTOR_PARAMS))
+        const reviewedPlan = reviewSnapshot ? reviewSnapshot.plan : plan;
+        const reviewedChainId = reviewSnapshot?.chainId || chainId;
+        const reviewedFrom = reviewSnapshot?.from || fromAddress;
+        const reviewedCode = reviewSnapshot?.code ?? code;
+        const reviewedFeeEstimate = reviewSnapshot ? reviewSnapshot.feeEstimate : feeEstimate;
+        // Parts differ in size, so only their own bytes can price them.
+        const networkEstimate = reviewedPlan?.single === false ? publishNetworkFee({
+            payloadBytes: multipartTotal?.payloadBytes,
+            paidInCoin: Boolean(reviewedFeeFlag),
+            from: reviewedFrom,
+            descriptor: chainRegistry.get(reviewedChainId),
+            feeEstimate: reviewedFeeEstimate,
+        }) : reviewedFeeEstimate;
+        // No amount, no Approve: say why the total is missing instead.
+        const refusedSource = multipartReview ? deployRefusalKind(protocolFeeQuote) : null;
+        const refusedPublish = multipartReview && !reviewSnapshot?.resumeId && !reviewSnapshot?.pricedRunId
+            && feeQuoteIsDefiniteRefusal(protocolFeeQuote, { payFeeInNativeCoin: reviewedFeeFlag })
+            ? contractQuoteFailureMessage(new NativeFeeForfeitError({ reason: 'invalid', quote: protocolFeeQuote })) : '';
+        const feeStop = reviewSnapshot?.refusal
+            || (multipartReview && !isWatcherMode && stage === 'review' && !protocolFeePending && !multipartTotal
+                ? (refusedSource ? publishStopReason(refusedSource) : refusedPublish || t('extension.sign.protocolFeeUnavailable'))
+                : null);
+        const constructorValue = confirmedActionParams.CONSTRUCTOR_PARAMS
+            ? (Array.isArray(confirmedActionParams.CONSTRUCTOR_PARAMS)
+                ? confirmedActionParams.CONSTRUCTOR_PARAMS.map((value) => revealHiddenText(value)).join(', ')
+                : revealHiddenText(confirmedActionParams.CONSTRUCTOR_PARAMS))
             : '';
         return (
             <ConfirmActionModal
                 phase={stage === 'submitting' ? 'signing' : 'ready'}
                 composed={legacyComposed}
-                report={null}
-                reportLoading={false}
+                report={multipartReviewReport}
+                reportLoading={multipartReview && stage === 'review' && protocolFeePending}
+                refusal={feeStop}
+                refusalFirst
                 acknowledged={NO_ACKNOWLEDGMENTS}
                 onAcknowledge={() => {}}
                 canApprove={stage === 'review'}
                 onApprove={() => handleSubmit({ preventDefault() {} })}
-                onReject={() => { setStage('form'); setSubmitError(null); }} // i18n-ignore: internal state identifier
+                // Another try can clear a price that was not read, and a run that has ended since.
+                onApproveBlocked={(reason) => {
+                    if (reason === 'refusal' && reviewSnapshot?.refusedWhileRunning) { checkRunAgain(); return; }
+                    if (reason === 'refusal' && !reviewSnapshot?.refusal && !refusedSource && !refusedPublish) setFeeRetryKey((key) => key + 1);
+                }}
+                onReject={() => { setReviewSnapshot(null); setStage('form'); setSubmitError(null); }} // i18n-ignore: internal state identifier
                 decoded={legacyDecoded}
-                chainLabel={descriptor?.displayName || chainId}
+                chainLabel={chainRegistry.get(reviewedChainId)?.displayName || reviewedChainId}
                 screenVariant={variant}
                 error={submitError}
-                sourceAddress={fromAddress?.address}
-                nativeTicker={coinTicker}
+                networkRefused={networkRefused}
+                sourceAddress={reviewedFrom?.address}
+                nativeTicker={reviewedCoinTicker}
                 credentialsReady={isWatcherMode || (isHwSource
                     ? hwStatus === 'available'
                     : (signerReady || password.length > 0))}
@@ -1325,7 +2046,7 @@ export function DeployContractForm({ walletId, onBack }) {
                                 onPasswordChange={(value) => { setPassword(value); if (submitError) setSubmitError(null); }}
                                 onStatusChange={onHwStatusChange}
                                 passwordRef={passwordRef}
-                                submitError={submitError}
+                                submitError={passwordRefused ? submitError : null}
                                 disabled={stage === 'submitting'}
                                 getSignerStatus={messaging.getSignerStatus}
                             />
@@ -1343,32 +2064,33 @@ export function DeployContractForm({ walletId, onBack }) {
                 summary={{
                     verb: t('components.confirmSummary.verbDeployContract'),
                     direction: 'none',
-                    chainId,
-                    address: fromAddress?.address,
+                    chainId: reviewedChainId,
+                    address: reviewedFrom?.address,
                     facts: [
                         { label: t('walletDetails.name', {}, "Name"), value: metaName || t('screen.DeployContractForm.unnamedContract', {}, "Unnamed contract") },
                         ...(metaVersion ? [{ label: t('settings.about.version', {}, "Version"), value: metaVersion }] : []),
-                        { label: t('screen.DeployContractForm.code', {}, "Code"), value: formatBytes(sizeInfo ? sizeInfo.bytes : new Blob([code]).size) },
-                        { label: t('screen.DeployContractForm.gasLimit', {}, "Gas limit"), value: actionParams.GAS_LIMIT },
+                        { label: t('screen.DeployContractForm.code', {}, "Code"), value: formatBytes(new Blob([reviewedCode]).size) },
+                        { label: t('screen.DeployContractForm.gasLimit', {}, "Gas limit"), value: confirmedActionParams.GAS_LIMIT },
                         ...(constructorValue ? [{ label: t('screen.DeployContractForm.constructor', {}, "Constructor"), value: constructorValue }] : []),
-                        ...(actionParams.COOLDOWN_BLOCKS ? [
-                            { label: t('screen.DeployContractForm.cooldown', {}, "Cooldown"), value: t('screen.DeployContractForm.blockCount', { count: actionParams.COOLDOWN_BLOCKS }, "{count} blocks") },
-                            { label: t('screen.DeployContractForm.slashToLabel', {}, "Slash to"), value: actionParams.SLASH_DESTINATION },
+                        ...(confirmedActionParams.COOLDOWN_BLOCKS ? [
+                            { label: t('screen.DeployContractForm.cooldown', {}, "Cooldown"), value: t('screen.DeployContractForm.blockCount', { count: confirmedActionParams.COOLDOWN_BLOCKS }, "{count} blocks") },
+                            { label: t('screen.DeployContractForm.slashToLabel', {}, "Slash to"), value: confirmedActionParams.SLASH_DESTINATION },
                         ] : []),
-                        ...(plan && plan.single === false ? [{
+                        ...(reviewedPlan && reviewedPlan.single === false && !nothingLeft ? [{
                             label: t('batch.transactionsLabel', {}, "Transactions"),
-                            value: t('screen.DeployContractForm.chunkTransactionCount', { totalChunks: plan.totalChunks }, "{totalChunks} chunks and 1 assembling transaction"),
+                            value: t('screen.DeployContractForm.chunkTransactionCount', { totalChunks: reviewedPlan.totalChunks }, "{totalChunks} chunks and 1 assembling transaction"),
+                            wrap: true,
                         }] : []),
                     ],
-                    ...(!nativeFee.flag && quotedProtocolFee.known ? {
+                    ...(!reviewedFeeFlag && quotedProtocolFee.known ? {
                         protocolFee: {
                             amount: quotedProtocolFee.free ? '0' : String(quotedProtocolFee.amount ?? ''),
                             ticker: 'XCHAIN',
                         },
                     } : {}),
                 }}
-                networkFee={deployNetworkFeeAmount ? {
-                    amount: deployNetworkFeeAmount, ticker: coinTicker, estimate: true,
+                networkFee={nothingLeft ? { amount: '0', ticker: reviewedCoinTicker } : networkEstimate?.coinAmount ? {
+                    amount: trimAmountTail(String(networkEstimate.coinAmount)), ticker: reviewedCoinTicker, estimate: true, wrap: true,
                 } : null}
             />
         );
@@ -1377,20 +2099,24 @@ export function DeployContractForm({ walletId, onBack }) {
     // confirm page, rendered in place of the form (the overlay modal
     // didn't fit small/mobile viewports); form state stays intact behind it.
     if (actionConfirm.open) {
+        const reviewedChainId = reviewSnapshot?.chainId || chainId;
+        const reviewedFrom = reviewSnapshot?.from || fromAddress;
+        const reviewedDescriptor = chainRegistry.get(reviewedChainId);
+        const reviewedFeeEstimate = reviewSnapshot ? reviewSnapshot.feeEstimate : feeEstimate;
         return (
             <ActionConfirmScreen
                 confirmAction={actionConfirm.confirmAction}
                 summary={{
                     verb: t('components.confirmSummary.verbDeployContract'),
                     direction: 'none',
-                    chainId,
-                    address: fromAddress?.address,
+                    chainId: reviewedChainId,
+                    address: reviewedFrom?.address,
                 }}
                 screenVariant={variant}
-                chainLabel={descriptor ? <ChainBadge descriptor={descriptor} size="sm" /> : null}
-                feeEstimate={feeEstimate}
-                feeText={feeEstimate?.coinAmount
-                    ? t('screen.DelegateVoteForm.networkFee', { coinAmount: feeEstimate.coinAmount, coinTicker: coinTicker }, "Network fee: {coinAmount} {coinTicker}").trim()
+                chainLabel={reviewedDescriptor ? <ChainBadge descriptor={reviewedDescriptor} size="sm" /> : null}
+                feeEstimate={reviewedFeeEstimate}
+                feeText={reviewedFeeEstimate?.coinAmount
+                    ? t('screen.DelegateVoteForm.networkFee', { coinAmount: reviewedFeeEstimate.coinAmount, coinTicker: coinTicker }, "Network fee: {coinAmount} {coinTicker}").trim()
                     : undefined}
                 signerReady={signerReady}
                 password={password}
@@ -1398,10 +2124,10 @@ export function DeployContractForm({ walletId, onBack }) {
                 hintClassName={styles.hint}
                 // Hardware swaps the password field for the device block
                 // and gates Approve on the device being available (§5.1).
-                hwSource={isHwSource ? fromAddress : null}
+                hwSource={isHwSource ? reviewedFrom : null}
                 hwStatus={hwStatus}
                 onHwStatusChange={onHwStatusChange}
-                chainId={chainId}
+                chainId={reviewedChainId}
                 getSignerStatus={messaging.getSignerStatus}
             />
         );
@@ -1415,7 +2141,12 @@ export function DeployContractForm({ walletId, onBack }) {
                 walletId={walletId}
                 chainId={chainId}
                 onChainChange={setChainId}
-                onPick={(a) => { setFromAddressId(a.id); setSourcePickerOpen(false); }}
+                onPick={(a) => {
+                    const run = resumable.find((r) => r.id === resumeId);
+                    if (a.address !== (run?.sourceAddress || fromAddress?.address)) letGoOfRun();
+                    setFromAddressId(a.id);
+                    setSourcePickerOpen(false);
+                }}
                 onBack={() => setSourcePickerOpen(false)}
             />
         );
@@ -1456,20 +2187,27 @@ export function DeployContractForm({ walletId, onBack }) {
                             // never confirmed is still only sent; the resumed run
                             // re-checks each one against the chain and re-sends
                             // whatever is genuinely missing.
-                            const done = sentChunkCount(r);
+                            const { done, total } = publishProgress(r);
+                            const failed = r.stage === 'failed';
+                            const reason = r.failureCode || failed ? publishStopReason(r.failureCode) : null;
                             return (
                                 <div key={r.id}>
-                                    <p>{r.name
-                                        ? t('screen.DeployContractForm.unfinishedNamedPublishProgress', { name: r.name, done, totalChunks: r.totalChunks }, "Unfinished publish of \"{name}\": {done} of {totalChunks} chunk transactions have already been sent. Finishing costs only the remaining ones; starting over pays for all of them again.")
-                                        : t('screen.DeployContractForm.unfinishedPublishProgress', { done, totalChunks: r.totalChunks }, "Unfinished publish: {done} of {totalChunks} chunk transactions have already been sent. Finishing costs only the remaining ones; starting over pays for all of them again.")}
+                                    {!failed && reason ? <p>{reason}</p> : null}
+                                    <p>{failed ? fullBlockText(r, coinTicker, nativeFee.mandatory) || `${reason} ${sentPartsText(r)}` : r.name
+                                        ? t('screen.DeployContractForm.unfinishedNamedPublishProgress', { name: r.name, done, total }, "Unfinished publish of \"{name}\": {done} of {total} transactions have already been sent. Finishing costs only the remaining ones; starting over pays for all of them again.")
+                                        : t('screen.DeployContractForm.unfinishedPublishProgress', { done, total }, "Unfinished publish: {done} of {total} transactions have already been sent. Finishing costs only the remaining ones; starting over pays for all of them again.")}
                                     </p>
                                     <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                                        <Button
+                                        {!failed ? <Button
                                             type="button"
                                             variant="secondary"
                                             onClick={() => {
                                                 setCode(r.code);
                                                 setResumeId(r.id);
+                                                // Only the address that started it can finish it.
+                                                const starter = (addressesByChain[chainId] || [])
+                                                    .find((a) => a.address === r.sourceAddress);
+                                                if (starter) setFromAddressId(starter.id);
                                                 setValidation(null);
                                                 setSizeInfo(null);
                                                 // Restore the rest of the plan, not just the
@@ -1482,7 +2220,7 @@ export function DeployContractForm({ walletId, onBack }) {
                                                 restoreAssembleFields(r.assembleParams);
                                                 setResumeFieldsFrom(r.assembleParams && typeof r.assembleParams === 'object' ? r.id : null);
                                             }}
-                                        >{t('screen.DeployContractForm.resumePublishing', {}, 'Resume Publishing')}</Button>
+                                        >{t('screen.DeployContractForm.resumePublishing', {}, 'Resume Publishing')}</Button> : null}
                                         <Button
                                             type="button"
                                             variant="danger"
@@ -1500,8 +2238,8 @@ export function DeployContractForm({ walletId, onBack }) {
             action={(
                 <FormAction
                     icon={<Icon.UploadIcon />}
-                    loading={actionConfirm.composing}
-                    disabled={actionConfirm.composing}
+                    loading={reviewBusy || actionConfirm.composing}
+                    disabled={reviewBusy || actionConfirm.composing}
                 >{t('screen.DeployContractForm.publishContract', {}, 'Publish Contract')}</FormAction>
             )}
             from={(
@@ -1627,6 +2365,9 @@ export function DeployContractForm({ walletId, onBack }) {
                 value={code}
                 onChange={(e) => {
                     setCode(e.target.value);
+                    letGoOfRun();
+                    setSuggestedGas(null);
+                    setSuggestedRationale(null);
                     setValidation(null);
                     setSizeInfo(null);
                     validationRequestRef.current += 1;
@@ -1683,7 +2424,7 @@ export function DeployContractForm({ walletId, onBack }) {
 
             <Input
                 label={t('screen.DeployContractForm.gasLimit', {}, "Gas limit")}
-                help={t('components.deployContractForm.gasLimitHelp')}
+                help={gasLimitHelp}
                 hint={assembleLocked ? RESUME_FIELD_HINT : undefined}
                 disabled={assembleLocked}
                 inputMode="numeric"

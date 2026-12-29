@@ -53,6 +53,11 @@
 //      installed mksquashfs wrapper is checked to apply the same rule to
 //      its stage tree. Trees here are built under umask 002 on purpose:
 //      that is the host the defect came from.
+//   8. THE RUNTIMES ARE THE PINNED STATIC ONES. Each target arch replaces its
+//      own `runtime-<arch>` in the shim, checked by SHA-256 on every build; a
+//      wrong file, or an arch with no pin, stops the build. A two-arch build
+//      fetches them once, and electron-builder's cached toolset is left as
+//      it was.
 
 import { strict as assert } from 'node:assert';
 import { createRequire } from 'node:module';
@@ -75,7 +80,9 @@ const WRAPPER = join(desktop, 'scripts', 'mksquashfs-deterministic.cjs');
 const TOOLSET = join(desktop, 'scripts', 'appimage-toolset.cjs');
 const MODES = join(desktop, 'scripts', 'deterministic-modes.cjs');
 
+const ARCH_IA32 = 0; // builder-util Arch.ia32
 const ARCH_X64 = 1; // builder-util Arch.x64
+const ARCH_ARM64 = 3; // builder-util Arch.arm64
 const EPOCH = 1785601315;
 const BLOCK_LOG = 17;
 const BLOCK_SIZE = 2 ** BLOCK_LOG;
@@ -180,6 +187,8 @@ fs.writeFileSync(output, Buffer.concat([Buffer.alloc(offset, 0), sb, payload]));
         chmodSync(path, 0o755);
     }
 
+    const sha256Of = (text) => createHash('sha256').update(text).digest('hex');
+
     // Each materialization is a fresh module instance: the real one caches
     // its work for the process, which is right in a build and wrong here.
     function freshToolsetModule() {
@@ -187,11 +196,22 @@ fs.writeFileSync(output, Buffer.concat([Buffer.alloc(offset, 0), sb, payload]));
         return requireCjs(TOOLSET);
     }
 
+    // Stand-ins for the static runtimes. They pass the same SHA-256 check as
+    // the real ones, against their own pins, and nothing is downloaded.
+    const staticDir = join(work, 'static-runtimes');
+    mkdirSync(staticDir);
+    const fakeRuntimes = { fetched: 0, pins: {} };
+    fakeRuntimes.fetchRuntimes = async () => { fakeRuntimes.fetched += 1; return staticDir; };
+    for (const arch of ['x64', 'arm64']) {
+        writeFileSync(join(staticDir, `runtime-${arch}`), `static-${arch}`);
+        fakeRuntimes.pins[arch] = sha256Of(`static-${arch}`);
+    }
+
     async function shimFor(fixture) {
         const saved = process.env.APPIMAGE_TOOLS_PATH;
         process.env.APPIMAGE_TOOLS_PATH = fixture;
         const { prepareDeterministicAppImageToolset } = freshToolsetModule();
-        const shim = await prepareDeterministicAppImageToolset(ARCH_X64, () => {});
+        const shim = await prepareDeterministicAppImageToolset(ARCH_X64, () => {}, fakeRuntimes);
         cleanup.push(shim);
         if (saved === undefined) delete process.env.APPIMAGE_TOOLS_PATH;
         else process.env.APPIMAGE_TOOLS_PATH = saved;
@@ -233,6 +253,58 @@ fs.writeFileSync(output, Buffer.concat([Buffer.alloc(offset, 0), sb, payload]));
         goodFixture,
         'the shim records the toolset it was built from, so the source survives a re-entry',
     );
+
+    // --- 8. The static runtimes ---------------------------------------
+
+    {
+        const { STATIC_RUNTIMES } = freshToolsetModule();
+        const fixture = makeFixtureToolset('toolset-static', 'good');
+        const staticShim = `${fixture}-xchain-deterministic`;
+        cleanup.push(staticShim);
+        const runtime = (root, arch) => readFileSync(join(root, `runtime-${arch}`), 'utf8');
+        const saved = process.env.APPIMAGE_TOOLS_PATH;
+        const freshPrepare = () => {
+            process.env.APPIMAGE_TOOLS_PATH = fixture;
+            return freshToolsetModule().prepareDeterministicAppImageToolset;
+        };
+        try {
+            // One process packs both arches, as the release build does.
+            const prepare = freshPrepare();
+            fakeRuntimes.fetched = 0;
+            await prepare(ARCH_X64, () => {}, fakeRuntimes);
+            assert.equal(runtime(staticShim, 'x64'), 'static-x64', 'the x64 runtime is replaced');
+            assert.equal(runtime(staticShim, 'arm64'), 'fake-runtime', 'an arch that is not being packed is left alone');
+            await prepare(ARCH_ARM64, () => {}, fakeRuntimes);
+            assert.equal(runtime(staticShim, 'arm64'), 'static-arm64', 'the arm64 runtime is replaced');
+            assert.equal(runtime(staticShim, 'x64'), 'static-x64', 'and the x64 one is kept');
+            assert.equal(fakeRuntimes.fetched, 1, 'two arches fetch the runtimes once');
+            for (const arch of ['x64', 'arm64']) {
+                assert.equal(runtime(fixture, arch), 'fake-runtime', 'the source toolset is not written through its symlink');
+            }
+
+            // The real pins, against files that are not the pinned runtimes.
+            for (const [arch, name] of [[ARCH_X64, 'x64'], [ARCH_ARM64, 'arm64']]) {
+                await assert.rejects(
+                    freshPrepare()(arch, () => {}, { fetchRuntimes: fakeRuntimes.fetchRuntimes }),
+                    new RegExp(`expected ${STATIC_RUNTIMES.runtimes[name]}; refusing to build the ${name} AppImage`),
+                    `an ${name} runtime with another SHA-256 stops the build`,
+                );
+                assert.equal(runtime(staticShim, name), 'fake-runtime', 'a refused runtime is not installed');
+            }
+            await assert.rejects(freshPrepare()(ARCH_IA32, () => {}, fakeRuntimes), /no static runtime is pinned for ia32/,
+                'an arch with no pinned runtime stops the build');
+        } finally {
+            if (saved === undefined) delete process.env.APPIMAGE_TOOLS_PATH;
+            else process.env.APPIMAGE_TOOLS_PATH = saved;
+        }
+
+        // The archive pin is the one the installed electron-builder also carries.
+        const builder = createRequire(join(desktop, 'package.json')).resolve('electron-builder/package.json');
+        const { appimageChecksums } = createRequire(builder)('app-builder-lib/out/toolsets/linux');
+        assert.equal(appimageChecksums[STATIC_RUNTIMES.releaseName.split('@')[1]][STATIC_RUNTIMES.archive],
+            STATIC_RUNTIMES.archiveSha256, 'the runtime archive matches electron-builder\'s own checksum for it');
+        assert.deepEqual(Object.keys(STATIC_RUNTIMES.runtimes).sort(), ['arm64', 'x64'], 'both shipped arches are pinned');
+    }
 
     // --- 4/5/6. The installed wrapper ---------------------------------
 
@@ -451,7 +523,10 @@ fs.writeFileSync(output, Buffer.concat([Buffer.alloc(offset, 0), sb, payload]));
 
     // The config's linux beforePack over stand-in build resources. It also
     // materializes the AppImage shim, so it is pointed at the fixture
-    // toolset: nothing here may reach the network.
+    // toolset and the stand-in runtimes: nothing here may reach the network.
+    const toolsetModule = freshToolsetModule();
+    const { prepareDeterministicAppImageToolset: prepareForReal } = toolsetModule;
+    toolsetModule.prepareDeterministicAppImageToolset = (arch) => prepareForReal(arch, () => {}, fakeRuntimes);
     const resources = join(work, 'build-resources');
     const resourcesSandboxMode = makeUmask002Tree(resources);
     const savedTools = process.env.APPIMAGE_TOOLS_PATH;
@@ -481,7 +556,8 @@ fs.writeFileSync(output, Buffer.concat([Buffer.alloc(offset, 0), sb, payload]));
             + 'the AppImage and the .deb alike - group/other take the owner\'s read+execute and never '
             + 'write, special bits kept - by the config\'s linux beforePack over the build resources, '
             + 'its linux afterPack over the packed app, and the wrapper over the AppImage stage, so a '
-            + 'checkout made under umask 002 packages the same bytes as one made under 022)',
+            + 'checkout made under umask 002 packages the same bytes as one made under 022; each '
+            + 'target arch gets its pinned static runtime or no build)',
     );
 } finally {
     rmSync(work, { recursive: true, force: true });

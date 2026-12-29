@@ -8,7 +8,7 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { siblingCheckout, skipOrFail } from '../../helpers/siblingCheckout.js';
@@ -18,6 +18,7 @@ import {
     ATOMIC_FEE_RATE_POLICY_ACTIVATION_HEIGHTS,
     CHUNK_REVEAL_POLICY_ACTIVATION_HEIGHTS,
     CPFP_DESCRIPTOR_PARITY_ACTIVATION_HEIGHTS,
+    CROSS_CHAIN_OFFER_CLOSURE_HEIGHTS,
     LIST_EDIT_REMOVE_ACTIVATION_TIMES,
     LIST_REMOVE_BY_ADDRESS_ID_ACTIVATION_HEIGHTS,
     VOTE_BINDING_MINIMUMS_TIMES,
@@ -28,6 +29,17 @@ import {
 import { KEY_PROOF_ACTIVATION_HEIGHTS } from '../../../packages/core/src/flows/signingKeyCheck.js';
 
 const COINS = { bitcoin: 'BTC', litecoin: 'LTC', dogecoin: 'DOGE' };
+
+function indexerProtocolChangesRoot() {
+    return process.env.XCHAIN_INDEXER_ROOT
+        ? resolve(process.env.XCHAIN_INDEXER_ROOT, 'src', 'protocol_changes')
+        : resolve('..', 'xchain-indexer', 'src', 'protocol_changes');
+}
+
+function readAllGateFiles(root) {
+    return readdirSync(root).filter((name) => /^(?:gates|shared_rows)\w*\.js$/.test(name)).sort()
+        .map((name) => readFileSync(join(root, name), 'utf8')).join('\n');
+}
 
 function gateValues(source, gateName) {
     const escaped = gateName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -52,6 +64,8 @@ function expandedGate(source, gateName) {
 }
 
 const REMOVE_BY_ID_GATE = 'list_remove_by_address_id_activation.LIST_REMOVE_BY_ADDRESS_ID_ACTIVATION';
+const CROSS_CHAIN_CLOSURE_GATE = 'cross_chain_offers_closed_activation.CROSS_CHAIN_OFFERS_CLOSED_ACTIVATION';
+const CONTRACT_WORK_LIMIT_GATE = 'contract_work_limit_activation.CONTRACT_WORK_LIMIT_ACTIVATION';
 const SIGNED_POLICY_GATES = [
     ['wallet_cpfp_descriptor_parity.CPFP_DESCRIPTOR_PARITY_ACTIVATION', CPFP_DESCRIPTOR_PARITY_ACTIVATION_HEIGHTS],
     ['wallet_chunk_reveal_policy.CHUNK_REVEAL_POLICY_ACTIVATION', CHUNK_REVEAL_POLICY_ACTIVATION_HEIGHTS],
@@ -97,10 +111,10 @@ describe('wallet protocol gates conform to the indexer registry', () => {
     });
 
     it('keeps the pinned address id removal heights aligned with a sibling that has them', (ctx) => {
-        const root = resolve('..', 'xchain-indexer', 'src', 'protocol_changes');
+        const root = indexerProtocolChangesRoot();
         const sibling = siblingCheckout(process.cwd(), root);
         if (!skipOrFail(ctx, sibling, 'the pinned address id removal gate guard')) return;
-        const source = readFileSync(join(sibling.path, 'gates_8.js'), 'utf8');
+        const source = readAllGateFiles(sibling.path);
         ctx.skip(!source.includes(REMOVE_BY_ID_GATE), 'the indexer sibling predates this gate');
         expect(registry[REMOVE_BY_ID_GATE]).toEqual(expandedGate(source, REMOVE_BY_ID_GATE));
     });
@@ -120,28 +134,39 @@ describe('wallet protocol gates conform to the indexer registry', () => {
         expect(walletSignedPolicyByChain(heights)).toEqual(registry[key]);
     });
 
+    it('matches the pinned cross-chain closure heights on every network', () => {
+        expect(walletSignedPolicyByChain(CROSS_CHAIN_OFFER_CLOSURE_HEIGHTS))
+            .toEqual(registry[CROSS_CHAIN_CLOSURE_GATE]);
+    });
+
     // it.for passes the test context, which the skip below needs; it.each does not.
     it.for(SIGNED_POLICY_GATES)(
         'keeps the pinned %s copy aligned with an available indexer sibling',
         ([key], ctx) => {
-        const root = resolve('..', 'xchain-indexer', 'src', 'protocol_changes');
+        const root = indexerProtocolChangesRoot();
         const sibling = siblingCheckout(process.cwd(), root);
         if (!skipOrFail(ctx, sibling, 'the pinned wallet signed-policy gate guard')) return;
-        const source = readFileSync(join(sibling.path, 'shared_rows_5.js'), 'utf8');
-        expect(registry[key]).toEqual(expandedGate(source, key));
+        expect(registry[key]).toEqual(expandedGate(readAllGateFiles(sibling.path), key));
         },
     );
 
     it('keeps the pinned copy aligned with an available indexer sibling', (ctx) => {
-        const root = resolve('..', 'xchain-indexer', 'src', 'protocol_changes');
+        const root = indexerProtocolChangesRoot();
         const sibling = siblingCheckout(process.cwd(), root);
         if (!skipOrFail(ctx, sibling, 'the pinned protocol gate registry guard')) return;
         const source = (name) => readFileSync(join(sibling.path, name), 'utf8');
+        const gateSource = readAllGateFiles(sibling.path);
         expect(registry['stake_key_proof_activation.STAKE_KEY_PROOF_ACTIVATION']).toEqual(expandedGate(
-            source('gates_7.js'), 'stake_key_proof_activation.STAKE_KEY_PROOF_ACTIVATION',
+            gateSource, 'stake_key_proof_activation.STAKE_KEY_PROOF_ACTIVATION',
         ));
         expect(registry['list_edit_remove_activation.LIST_EDIT_REMOVE_ACTIVATION']).toEqual(expandedGate(
-            source('gates_4.js'), 'list_edit_remove_activation.LIST_EDIT_REMOVE_ACTIVATION',
+            gateSource, 'list_edit_remove_activation.LIST_EDIT_REMOVE_ACTIVATION',
+        ));
+        expect(registry[CROSS_CHAIN_CLOSURE_GATE]).toEqual(expandedGate(
+            gateSource, CROSS_CHAIN_CLOSURE_GATE,
+        ));
+        expect(registry[CONTRACT_WORK_LIMIT_GATE]).toEqual(expandedGate(
+            gateSource, CONTRACT_WORK_LIMIT_GATE,
         ));
         expect(registry.VOTE_BINDING_MINIMUMS).toEqual(legacyTimes(source('changes_1.js'), 'VOTE_BINDING_MINIMUMS'));
         expect(registry.VOTE_CALLBACK_TIMELOCK).toEqual(legacyTimes(source('changes_1.js'), 'VOTE_CALLBACK_TIMELOCK'));

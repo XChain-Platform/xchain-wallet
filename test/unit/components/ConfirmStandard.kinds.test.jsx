@@ -402,6 +402,18 @@ describe('Confirm Standard, every mapped kind', () => {
         expect(getByTestId('confirm-status').getAttribute('data-tone')).toBe('danger');
     });
 
+    it.each([
+        ['DRYRUN_NATIVE_FEE_OWED', 'protocol fee', 'Owes 2500 in protocol fees.'],
+        ['DRYRUN_COIN_PAYMENTS_OWED', 'coin payments', 'Owes 4 to the recipient.'],
+    ])('shows the %s disclosure on a batch review without gating approval', (code, words, detail) => {
+        const report = { ...PASS, findings: [...PASS.findings, { code, severity: 'info', source: 'dryrun', message: detail }] };
+        const { getByTestId } = render(<ConfirmActionModal {...props('batch', { report })} />);
+        expect(getByTestId('confirm-status')).toHaveTextContent(words);
+        expect(getByTestId('confirm-status')).toHaveTextContent(detail);
+        expect(getByTestId('confirm-status')).toHaveAttribute('data-state', 'owedOutputs');
+        expect(getByTestId('confirm-approve')).toBeEnabled();
+    });
+
     it('lists a Taproot envelope commit and reveal, each with its own fee', () => {
         const composed = {
             chainId: CHAIN, action: 'FILE', networkFeeSats: 3000, xchainFee: '0.5',

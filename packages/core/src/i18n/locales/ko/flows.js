@@ -53,6 +53,7 @@ const messages = {
         "이 네트워크에서는 {ticker}로만 프로토콜 수수료를 지불할 수 있습니다.",
     'flows.protocolFee.unverifiedNotice':
         "금액은 정확하지만 네트워크가 컨트랙트 작업을 미리 확인하지 않으므로 이 작업의 승인 여부는 사전에 알 수 없습니다. 거부되어도 수수료는 지출됩니다.",
+    'flows.protocolFee.unverifiedNoticeInParts': '네트워크가 컨트랙트 작업을 미리 확인하지 않으므로 이 작업의 승인 여부는 사전에 알 수 없습니다. 거부되어도 수수료는 지출됩니다.',
     'flows.protocolFee.toggleLabel': "{ticker}로 프로토콜 수수료 지불",
     'flows.protocolFee.toggleHelp': "이 작업에 대한 프로토콜 수수료를 지불하는 잔액을 선택합니다. 이 거래에서 전송된 {ticker} 또는 XCHAIN 잔액입니다.",
     'flows.feesCard.calculating': "계산 중",
@@ -86,8 +87,6 @@ const messages = {
     'flows.pasteIntegrity.changed': "붙여넣기와 다시 읽기 사이에 클립보드 내용이 변경되었습니다.",
 
     'flows.submit.nothingSigned': "아무것도 서명되지 않았습니다.",
-    'flows.submit.spendConflict':
-        "이 거래에 사용된 코인 중 하나가 이미 다른 거래에서 사용되었습니다. 아무것도 전송되지 않았습니다.",
     'flows.coinpay.paymentInFlight':
         "이 체결 건의 결제가 이미 진행 중입니다. 아무것도 보내지 않았습니다. 다시 결제하면 코인이 중복으로 전송됩니다. 기록에서 이전 결제를 확인하세요.",
 };

@@ -70,6 +70,7 @@ const ENCODER_ORIGIN = [
     ['NO_UTXOS', 'no utxos were provided and no utxos found on the blockchain'],
     ['UTXO_TRACKER_STALE', 'utxo-tracker view is stale (lag 12 blocks, exceeds 6-block threshold); refusing to select utxos from it'],
     ['UTXO_TRACKER_STALE', 'utxo-tracker view is stale (lag -2 blocks, tracker is ahead of the node so its view is orphaned); refusing to select utxos from it'],
+    ['UTXO_TRACKER_NOT_READY', 'utxo-tracker has not reconverged its mempool yet, so an already-spent confirmed output cannot be filtered; refusing to select utxos from it'],
 ];
 
 function encoderRpcError(reason, message, { viaContext = true } = {}) {
@@ -100,7 +101,6 @@ describe('encoderErrorCode: encoder-origin NO_UTXOS / UTXO_TRACKER_STALE', () =>
         expect(encoderErrorCode(funds)).toBe('ENCODER_RPC_ERROR');
         for (const [reason, message] of [
             ['UTXO_TRACKER_HALTED', 'utxo-tracker is halted (unrecoverable reorg); refusing to select utxos from it'],
-            ['UTXO_TRACKER_NOT_READY', 'utxo-tracker has not reconverged its mempool yet, so an already-spent confirmed output cannot be filtered; refusing to select utxos from it'],
         ]) {
             expect(encoderErrorCode(encoderRpcError(reason, message)), reason).toBe('ENCODER_RPC_ERROR');
             expect(encoderErrorCode(acrossBoundary(encoderRpcError(reason, message))), reason).toBe('ENCODER_RPC_ERROR');
@@ -434,13 +434,13 @@ describe('submitFailureMessage adopts the encoder mapper', () => {
     });
 
     it('does not relabel a permanent broadcast failure that quotes an encoder message', () => {
-        // The signed transaction is dead because its coins are spent: the sentence
-        // says so and that nothing was sent, never that nothing was signed, and the
-        // encoder mapper does not reword it as a build failure.
+        // The coins are spent, perhaps by an earlier copy of this payment: the sentence
+        // says to check activity first, and the encoder mapper does not reword it as a
+        // build failure.
         const dead = new Error('broadcast failed: Encoder RPC error: bad-txns-inputs-missingorspent');
         dead.name = BROADCAST_FAILED_PERMANENT_NAME;
         const copy = submitFailureMessage(dead, { coinTicker: 'BTC', fallback: 'Send failed.' });
-        expect(copy).toBe('One of the coins this transaction spends was already used by another transaction. Nothing was sent.');
+        expect(copy).toBe('The network refused this transaction for good, so it was removed from the queue. Check your activity first: it may already have gone through.');
         expect(copy).not.toMatch(/signed/i);
 
         const dust = new Error('broadcast failed: Encoder RPC error: dust');

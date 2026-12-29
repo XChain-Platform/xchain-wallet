@@ -12,6 +12,16 @@ const flowMocks = vi.hoisted(() => ({
     advancedAction: vi.fn(async () => ({ txid: 'site-tx' })),
     sendToken: vi.fn(async () => ({ txid: 'send-tx' })),
     sweepToken: vi.fn(async () => ({ txid: 'sweep-tx' })),
+    addressBalances: vi.fn(async ({ chainId }) => ({
+        native: {
+            tick: chainId.startsWith('bitcoin-') ? 'BTC'
+                : chainId.startsWith('litecoin-') ? 'LTC' : 'DOGE',
+            divisibility: 8,
+            quantity: '100000000',
+        },
+        tokens: [],
+    })),
+    prepareGatedSend: vi.fn(async () => null),
 }));
 
 vi.mock('@xchain-wallet/core', async (importOriginal) => {
@@ -27,6 +37,7 @@ const { registerBridgeHandlers } = await import('../../../packages/extension/src
 
 const ORIGIN = 'https://native-fee.example';
 const FROM = 'site-source-address';
+const approvalRequests = [];
 
 function descriptorFor(chainId) {
     const [coin, networkKind] = chainId.split('-');
@@ -76,17 +87,33 @@ function harness(chainId) {
     const sdk = {
         validateAction: vi.fn(async () => ({ valid: true, errors: [] })),
         actions: {
-            composeActionString: vi.fn(({ action }) => ({
+            createAction: vi.fn((actionData) => ({
+                ...actionData,
+                actionString: actionData.action === 'BATCH'
+                    ? `BATCH|0|${actionData.params.COMMAND}`
+                    : `${actionData.action}|0`,
+            })),
+            composeActionString: vi.fn(({ action, params }) => ({
                 action,
                 version: 0,
-                actionString: `${action}|0|JDOG|1|destination`,
+                actionString: action === 'SEND'
+                    ? `${action}|0|${params.TICK}|${params.AMOUNT}|${params.DESTINATION}`
+                    : `${action}|0`,
             })),
         },
     };
     const host = new MessageHost({ vault, chainRegistry, sdkRegistry: { get: () => sdk } });
     registerBridgeHandlers(host, {
         approvals: {
-            signAction: async () => ({ approved: true, password: 'pw', walletId: 'wallet-1' }),
+            signAction: async (approval) => {
+                approvalRequests.push(approval);
+                return {
+                    approved: true,
+                    password: 'pw',
+                    walletId: 'wallet-1',
+                    approvedNativeFeeSats: '5460',
+                };
+            },
             parallel: async () => ({ approved: true, password: 'pw', walletId: 'wallet-1' }),
         },
     });
@@ -108,6 +135,8 @@ async function request(chainId) {
 
 beforeEach(() => {
     for (const mock of Object.values(flowMocks)) mock.mockClear();
+    flowMocks.prepareGatedSend.mockResolvedValue(null);
+    approvalRequests.length = 0;
 });
 
 describe('bridge.signAction native protocol fee', () => {
@@ -156,7 +185,11 @@ describe('bridge.signAction native protocol fee', () => {
             },
         });
         expect(send.result).toMatchObject({ ok: true, txid: 'send-tx' });
-        expect(flowMocks.sendToken.mock.calls[0][0]).toMatchObject({ payFeeInNativeCoin: true });
+        expect(flowMocks.sendToken.mock.calls[0][0]).toMatchObject({
+            payFeeInNativeCoin: true,
+            approvedNativeFeeSats: '5460',
+        });
+        expect(approvalRequests[0].payload.actionString).toBe('SEND|0|JDOG|1|destination');
 
         const sweepHost = harness('dogecoin-testnet');
         const sweep = await sweepHost.handle({
@@ -170,6 +203,90 @@ describe('bridge.signAction native protocol fee', () => {
         });
         expect(sweep.result).toMatchObject({ ok: true, txid: 'sweep-tx' });
         expect(flowMocks.sweepToken.mock.calls[0][0]).toMatchObject({ payFeeInNativeCoin: true });
+        expect(approvalRequests[1].payload.actionString).toMatch(/^SWEEP\|/);
+    });
+
+    it('quotes the generic website request form with its composed action string', async () => {
+        await request('dogecoin-mainnet');
+        expect(approvalRequests[0].payload.actionString).toBe('SEND|0|JDOG|1|destination');
+    });
+
+    it.each([
+        ['bitcoin-mainnet', 'BTC'],
+        ['litecoin-mainnet', 'LTC'],
+        ['dogecoin-mainnet', 'DOGE'],
+    ])('hands both website %s coin forms to approval as plain payments', async (chainId, tick) => {
+        const generic = harness(chainId);
+        await generic.handle({
+            type: 'bridge.signAction',
+            request: {
+                origin: ORIGIN,
+                chainId,
+                from: FROM,
+                action: 'SEND',
+                params: { TICK: tick, AMOUNT: '1', DESTINATION: 'destination' },
+            },
+        });
+        expect(approvalRequests.at(-1).payload).toMatchObject({
+            TICK: tick,
+            AMOUNT: '1',
+            actionString: `SEND|0|${tick}|1|destination`,
+        });
+
+        const published = harness(chainId);
+        await published.handle({
+            type: 'bridge.signAction',
+            request: {
+                origin: ORIGIN,
+                chainId,
+                action: 'SEND',
+                params: {
+                    fromAddress: FROM,
+                    toAddress: 'destination',
+                    asset: tick,
+                    amountRaw: '100000000',
+                },
+            },
+        });
+        expect(approvalRequests.at(-1).payload).toMatchObject({
+            TICK: tick,
+            AMOUNT: '1',
+            actionString: `SEND|0|${tick}|1|destination`,
+        });
+    });
+
+    it('quotes and signs the same gated BATCH for an older-form token send', async () => {
+        const gatedPlan = {
+            actionData: {
+                action: 'BATCH',
+                params: { VERSION: '0', COMMAND: 'SEND|0|LOCKED|1|destination;MESSAGE|2|LTC|destination|ciphertext' },
+            },
+            attachedKeyHashes: ['aa'],
+            missingKeyHashes: [],
+            warnings: [],
+        };
+        flowMocks.prepareGatedSend.mockResolvedValueOnce(gatedPlan);
+
+        const host = harness('litecoin-mainnet');
+        await host.handle({
+            type: 'bridge.signAction',
+            request: {
+                origin: ORIGIN,
+                chainId: 'litecoin-mainnet',
+                action: 'SEND',
+                params: {
+                    fromAddress: FROM,
+                    toAddress: 'destination',
+                    asset: 'LOCKED',
+                    amount: '1',
+                },
+            },
+        });
+
+        expect(approvalRequests[0].payload.actionString).toMatch(/^BATCH\|0\|SEND\|/);
+        expect(flowMocks.sendToken).toHaveBeenCalledWith(expect.objectContaining({
+            preparedGatedPlan: gatedPlan,
+        }));
     });
 
     it('uses the same mandatory fee lane for every parallel slot', async () => {

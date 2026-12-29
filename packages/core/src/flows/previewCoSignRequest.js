@@ -25,6 +25,7 @@
 import { buildAccountWindowStore } from '../cosigner/vaultWindowPersistence.js';
 import { WINDOW_HISTORY_PENDING, historyReadyAt } from '../cosigner/windowCoverage.js';
 import { evaluateAllowedTicks, nativeTickForChain, sdkValueUnreadable } from '../cosigner/allowedTicks.js';
+import { policyForSdk } from '../cosigner/sdkPolicy.js';
 import { CoSignerAccountNotFoundError } from './passiveCoSignForAccount.js';
 
 /**
@@ -131,7 +132,7 @@ export async function previewCoSignRequest({ vault, sdkRegistry, accountId, requ
     // whether an amount cap can bind this exact format (G2), and the preview
     // would show "allowed" for an action the daemon then refuses.
     const verdict = sdk.coSigner.evaluatePolicy(
-        account.policy,
+        policyForSdk(account.policy),
         { action: decoded.action, version: decoded.version, params: decoded.params },
         windowUsage,
     );

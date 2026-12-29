@@ -230,6 +230,20 @@ describe('myOracleFeeds', () => {
         const feeds = await myOracleFeeds({ sdkRegistry: registryWith({}), chainId: 'bitcoin-regtest', address: 'oracle-addr', nowSec: NOW });
         expect(feeds).toEqual([]);
     });
+
+    it('asks the SDK for a fresh oracle read only when requested', async () => {
+        const sdk = { getOraclePrices: vi.fn().mockResolvedValue({ data: [] }) };
+        await myOracleFeeds({
+            sdkRegistry: registryWith(sdk),
+            chainId: 'bitcoin-regtest',
+            address: 'oracle-addr',
+            nowSec: NOW,
+            fresh: true,
+        });
+        expect(sdk.getOraclePrices).toHaveBeenCalledWith(
+            'oracle-addr', 'address', { fresh: true },
+        );
+    });
 });
 
 describe('oracleConsumers', () => {

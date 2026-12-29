@@ -336,10 +336,10 @@ async function chooseXchain(page) {
     await pickOption(trigger, 'XCHAIN');
 }
 
-// Read the count on its own card, since a small count also matches line numbers and totals.
-async function expectValidRows(main, count, options) {
-    const card = main.getByText('Valid rows', { exact: true }).locator('..');
-    await expect(card).toHaveText(`Valid rows${count.toLocaleString('en-US')}`, options);
+// The review counts distinct people, so merging a planted repeat never changes it.
+async function expectReviewPeople(main, count, options) {
+    await expect(main.getByTestId('confirm-sentence'))
+        .toContainText(`to ${count.toLocaleString('en-US')} people`, options);
 }
 
 async function reportText(report, result) {
@@ -422,15 +422,15 @@ test.describe('large multi-send on regtest', () => {
             });
 
             const main = page.getByRole('main');
-            await expectValidRows(main, ROW_COUNT + 1, { timeout: 30_000 });
+            await expectReviewPeople(main, ROW_COUNT, { timeout: 30_000 });
             const merge = main.getByRole('button', { name: /^Merge duplicates$/i });
             await expect(merge).toBeEnabled();
             await merge.click();
-            await expectValidRows(main, ROW_COUNT);
+            await expectReviewPeople(main, ROW_COUNT);
             await expect(async () => {
                 expect(await merge.count() === 0 || await merge.isDisabled()).toBe(true);
             }).toPass({ timeout: 15_000 });
-            await main.getByRole('button', { name: 'Continue', exact: true }).click();
+            await page.locator('footer').getByRole('button', { name: 'Continue', exact: true }).click();
         });
 
         trace = traceLargeSend(page);
@@ -439,7 +439,7 @@ test.describe('large multi-send on regtest', () => {
         await test.step('approve once and reload while the job is running', async () => {
             const sendDialog = page.getByRole('dialog', { name: /^Confirm Large Send$/i });
             await expect(sendDialog).toBeVisible({ timeout: 60_000 });
-            await expect(sendDialog).toContainText(`Send ${ROWS_TEXT} rows to ${ROWS_TEXT} recipients`);
+            await expect(sendDialog).toContainText(`to ${ROWS_TEXT} people?`);
             let release;
             const held = new Promise((resolve) => { release = resolve; });
             let broadcastSeen = false;
@@ -482,7 +482,7 @@ test.describe('large multi-send on regtest', () => {
             await expect(resume, 'the interrupted job panel has no Resume button').toBeEnabled({ timeout: 60_000 });
             await resume.click();
             await expect(page.getByRole('dialog', { name: /^Confirm Large Send$/i })).toHaveCount(0);
-            const done = main.getByText(/^Every batch is done\.$/);
+            const done = main.getByText(/^All (?:[\d,]+ )?payments are recorded\.$/);
             const stopped = main.getByRole('alert').filter({ hasText: 'Large Send Stopped' });
             // Someone watching the job moves the pointer. Without that the wallet locks itself
             // after 15 idle minutes, which one slow block plus the 5-minute coin hold can outlast.

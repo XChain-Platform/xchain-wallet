@@ -302,7 +302,7 @@ describe('tx.replace background route', () => {
         expect(h.signPsbt).not.toHaveBeenCalled();
     });
 
-    it('replaces a P2WSH commit, re-signs the stored reveal, checkpoints both, and pays for the evicted reveal', async () => {
+    it('queues both legs when a P2WSH commit replacement fails transiently', async () => {
         const COMMIT_TXID = 'cc'.repeat(32);
         const REVEAL_TXID = 'dd'.repeat(32);
         const OWN_SCRIPT = `0014${'44'.repeat(20)}`;
@@ -353,10 +353,11 @@ describe('tx.replace background route', () => {
                 }),
             };
         });
+        h.broadcastTx.mockRejectedValueOnce(new Error('ETIMEDOUT'));
 
         const response = await call(h.host, { originalTxHash: COMMIT_TXID });
 
-        expect(response.ok, JSON.stringify(response.error)).toBe(true);
+        expect(response).toMatchObject({ ok: false, error: { name: 'BroadcastFailedTransientError' } });
         expect(h.signPsbt).toHaveBeenCalledTimes(2);
         const commitFee = (psbtHex) => {
             const parsed = Psbt.fromHex(psbtHex, { network: networks.regtest });
@@ -371,7 +372,24 @@ describe('tx.replace background route', () => {
         const checkpoint = h.put.mock.calls.findIndex(([row]) => row.status === 'broadcasting' && row.revealTxHex === SIGNED_TX);
         expect(checkpoint).toBeGreaterThanOrEqual(0);
         expect(h.put.mock.invocationCallOrder[checkpoint]).toBeLessThan(h.broadcastTx.mock.invocationCallOrder[0]);
-        expect(h.broadcastTx).toHaveBeenCalledTimes(2);
+        const [entry] = await queueOf(h.host);
+        expect(entry).toMatchObject({
+            signedTxHex: SIGNED_TX,
+            txid: REPLACEMENT,
+            revealTxHex: SIGNED_TX,
+            revealTxid: REPLACEMENT,
+        });
+
+        const sent = await h.host.handle({
+            type: 'broadcast.queue.broadcast', request: { walletId: WALLET, id: entry.id },
+        });
+
+        expect(sent.ok, JSON.stringify(sent.error)).toBe(true);
+        expect(h.broadcastTx).toHaveBeenCalledTimes(3);
+        expect([...h.rows.values()]).toEqual(expect.arrayContaining([
+            expect.objectContaining({ txid: REPLACEMENT, status: 'broadcast', commitLanded: true }),
+        ]));
+        expect(await queueOf(h.host)).toEqual([]);
     });
 
     it('speeds up a pending issuance without a SEND allowlist', async () => {
@@ -595,10 +613,13 @@ describe('tx.replace background route', () => {
         expect(h.broadcastTx).not.toHaveBeenCalled();
     });
 
-    it('queues a signed replacement whose broadcast failed transiently, leaving the original live', async () => {
+    it.each([
+        ['speedup', {}],
+        ['cancel', { strategy: 'cancel', acknowledgeActionLoss: true }],
+    ])('queues a signed %s replacement whose broadcast failed transiently, leaving the original live', async (_strategy, request) => {
         const h = harness();
         h.broadcastTx.mockRejectedValueOnce(new Error('mempool conflict'));
-        const response = await call(h.host, {});
+        const response = await call(h.host, request);
 
         expect(response.ok).toBe(false);
         expect(response.error.name).toBe('BroadcastFailedTransientError');
@@ -626,6 +647,35 @@ describe('tx.replace background route', () => {
             expect.objectContaining({ txid: ORIGINAL, status: 'rbf-replaced', rbfReplacement: REPLACEMENT }),
         ]));
         expect(await queueOf(h.host)).toEqual([]);
+    });
+
+    it('settles a replacement that timed out as sent when the network has it', async () => {
+        const h = harness();
+        h.broadcastTx.mockRejectedValueOnce(new Error('ETIMEDOUT'));
+        h.rpc.mockImplementation(async (method, params) => (
+            method === 'get_tx_status' && params.txid === REPLACEMENT ? { status: 'mempool' } : { released: true }
+        ));
+
+        const res = await call(h.host, {});
+
+        expect(res.ok, JSON.stringify(res.error)).toBe(true);
+        expect([...h.rows.values()]).toEqual(expect.arrayContaining([
+            expect.objectContaining({ txid: REPLACEMENT, status: 'broadcast' }),
+            expect.objectContaining({ txid: ORIGINAL, status: 'rbf-replaced', rbfReplacement: REPLACEMENT }),
+        ]));
+        expect(await queueOf(h.host)).toEqual([]);
+    });
+
+    it.each([
+        ['a timeout', 'ETIMEDOUT', true],
+        ['a clear refusal', 'mempool min fee not met', false],
+    ])('stores on the queued replacement how %s ended', async (_name, message, expected) => {
+        const h = harness();
+        h.broadcastTx.mockRejectedValueOnce(new Error(message));
+        await call(h.host, {});
+
+        expect(await queueOf(h.host)).toEqual([expect.objectContaining({ broadcastUnanswered: expected })]);
+        expect([...h.rows.values()].find((row) => row.txid === REPLACEMENT)).toMatchObject({ broadcastUnanswered: expected });
     });
 
     it('refuses to sign a second replacement while one is queued', async () => {
@@ -726,6 +776,15 @@ describe('tx.replace background route', () => {
             expect.objectContaining({ txid: REPLACEMENT, status: 'failed' }),
             expect.objectContaining({ txid: ORIGINAL, status: 'broadcast', rbfReplacement: null }),
         ]));
+    });
+});
+
+describe('tx.replace beside a record kept only for its reveal', () => {
+    it('reads the live record of the same transaction', async () => {
+        const kept = pending(ORIGINAL, 'cancel-psbt', { id: 'kept', status: 'failed', revealKept: true });
+        const h = harness([kept, pending(ORIGINAL, 'original-psbt')]);
+        const response = await call(h.host, {});
+        expect(response.ok, JSON.stringify(response.error)).toBe(true);
     });
 });
 

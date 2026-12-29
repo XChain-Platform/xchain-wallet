@@ -28,9 +28,9 @@ function installedSource() {
 
 describe('desktop release feed source', () => {
     it('asks main for the feed with no request and returns its text', async () => {
-        sendMessage.mockResolvedValue({ ok: true, text: '{"latest":"1.0.0"}' });
+        sendMessage.mockResolvedValue({ ok: true, text: '{"latest":"900.0.0"}' });
 
-        await expect(installedSource()()).resolves.toBe('{"latest":"1.0.0"}');
+        await expect(installedSource()()).resolves.toBe('{"latest":"900.0.0"}');
         expect(sendMessage.mock.calls).toEqual([['updates.releaseFeed']]);
     });
 

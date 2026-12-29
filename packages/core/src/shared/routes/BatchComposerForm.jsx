@@ -45,8 +45,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AddressText, Button, ChainBadge, FieldNote, FormPage, Icon, ListPage, ListRow, PageHeader, Screen, Select, StatusMessage, Textarea, useFormErrors } from '@xchain-wallet/core/ui';
 import { useSettings } from '../hooks/useSettings.js';
 import { useFeeFiat } from '../hooks/useFeeFiat.js';
-import { protocolCoinTickerFor } from '../../registry/nativeFee.js';
+import { useNativeFee } from '../hooks/useNativeFee.js';
+import { isNativeFeeMandatory, protocolCoinTickerFor } from '../../registry/nativeFee.js';
+import { contractActionKind } from '../../flows/feeQuoteRetry.js';
 import { FeesCard } from '../components/FeesCard.jsx';
+import { NativeFeeForfeitError } from '../../sdk/nativeFeePreflight.js';
 import { registry as registryLib, flows as flowsLib, decoder as decoderLib } from '@xchain-wallet/core';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { useDemoGuard } from '../hooks/useDemoGuard.jsx';
@@ -83,6 +86,7 @@ import '../../i18n/locales/en/batch.js';
 import '../../i18n/locales/en/common.js';
 import '../../i18n/locales/en/components.js';
 import '../../i18n/locales/en/composeMessage.js';
+import '../../i18n/locales/en/confirmStandard.js';
 import '../../i18n/locales/en/routes.js';
 import '../../i18n/locales/en/send.js';
 import '../../i18n/locales/en/screens/g03.js';
@@ -406,6 +410,7 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
     const coinTicker = descriptor
         ? ({ bitcoin: 'BTC', litecoin: 'LTC', dogecoin: 'DOGE' }[descriptor.coin] || '')
         : '';
+    const nativeFee = useNativeFee(chainId);
     const hwSource = isHwSource(fromAddress);
 
     // Network fee: Low / Normal / Fast / Custom (mirrors BroadcastForm).
@@ -786,7 +791,8 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
     // what the host SAID it built. The confirm lane composes the one PSBT
     // host-side and Approve signs those exact bytes. AdvancedActionsForm,
     // the other caller of this same host method, is already on it.
-    const actionConfirm = useActionConfirmFlow({ messaging, walletId });
+    // Back leaves the reviewed batch, so it ends a compose still under way for it.
+    const actionConfirm = useActionConfirmFlow({ messaging, walletId, formKey: stage });
     const singleEncode = !isWatcherMode;
     // The Fees card quotes the first transaction, the one on the page's network.
     const quoteCommand = composed?.[0]?.command || (draftCommand?.key === draftKey ? draftCommand.command : null);
@@ -800,6 +806,13 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
         source: fromAddress?.address,
         actionData: quoteActionData,
     });
+    // Where coin is the only way to pay, a batch the network will not price is
+    // refused at signing; the review says so first, in the same words.
+    const feeRefusal = nativeFee.mandatory && protocolFeeQuote?.supported === false
+        ? submitFailureMessage(new NativeFeeForfeitError({ reason: 'unsupported', quote: protocolFeeQuote }), {
+            chainId, coinTicker, mandatory: true, action: contractActionKind(quoteActionData),
+        })
+        : '';
     const passwordValueRef = useRef('');
     passwordValueRef.current = password;
     const submitConfirmed = useConfirmSubmit({
@@ -853,17 +866,22 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
             const params = { VERSION: '0', COMMAND: c.command };
             const txFeePerKb = feePerKbFor(c.chainId);
             const txHw = isHwSource(c.from);
+            const payFeeInNativeCoin = isNativeFeeMandatory(c.chainId);
             setSigningIndex(k);
             try {
                 const res = await actionConfirm.run({
                     chainId: c.chainId,
                     from,
                     actionData: { action: 'BATCH', params },
-                    ...(txFeePerKb != null ? { encoderOpts: { feePerKb: txFeePerKb } } : {}),
+                    encoderOpts: {
+                        ...(txFeePerKb != null ? { feePerKb: txFeePerKb } : {}),
+                        ...(payFeeInNativeCoin ? { payFeeInNativeCoin: true } : {}),
+                    },
                     onApprove: (prebuiltPsbt) => {
                         const base = {
                             walletId, chainId: c.chainId, from, action: 'BATCH', params,
                             ...(txFeePerKb != null ? { feePerKb: txFeePerKb } : {}),
+                            ...(payFeeInNativeCoin ? { payFeeInNativeCoin: true } : {}),
                             prebuiltPsbt,
                         };
                         return k === 0
@@ -879,7 +897,12 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
                     // Keep the generic fallback independent of caught provider text so
                     // the shared message filters remain the only display boundary.
                     setSubmitError(submitFailureMessage(err, {
-                        chainId: c.chainId, coinTicker: tickerFor(c.chainId), fallback: t('screen.BatchComposerForm.batchFailed', {}, 'Batch failed.'),
+                        chainId: c.chainId,
+                        coinTicker: tickerFor(c.chainId),
+                        mandatory: isNativeFeeMandatory(c.chainId),
+                        contractFeePaidInNativeCoin: payFeeInNativeCoin,
+                        action: contractActionKind({ action: 'BATCH', params }),
+                        fallback: t('screen.BatchComposerForm.batchFailed', {}, 'Batch failed.'),
                     }));
                 }
                 if (sent.length > 0) {
@@ -920,11 +943,15 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
             for (const c of composed) {
                 const params = { VERSION: '0', COMMAND: c.command };
                 const txFeePerKb = feePerKbFor(c.chainId);
+                const payFeeInNativeCoin = isNativeFeeMandatory(c.chainId);
                 built.push(await messaging.buildActionPsbtRequest({
                     chainId: c.chainId,
                     from: fromPayload(c.from),
                     actionData: { action: 'BATCH', params },
-                    ...(txFeePerKb != null ? { encoderOpts: { feePerKb: txFeePerKb } } : {}),
+                    encoderOpts: {
+                        ...(txFeePerKb != null ? { feePerKb: txFeePerKb } : {}),
+                        ...(payFeeInNativeCoin ? { payFeeInNativeCoin: true } : {}),
+                    },
                 }));
             }
             setResults(built);
@@ -932,7 +959,11 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
             setStage('done'); // i18n-ignore: internal state identifier
         } catch (err) {
             const shown = submitFailureMessage(err, {
-                chainId, coinTicker, fallback: t('screen.BatchComposerForm.batchFailed', {}, 'Batch failed.'),
+                chainId,
+                coinTicker,
+                mandatory: isNativeFeeMandatory(chainId),
+                action: composed.map((c) => contractActionKind({ action: 'BATCH', params: { COMMAND: c.command } })).find(Boolean),
+                fallback: t('screen.BatchComposerForm.batchFailed', {}, 'Batch failed.'),
             });
             setSubmitError(shown);
             setSubmitErrorDetails(technicalDetails(err, shown));
@@ -961,9 +992,6 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
     const wrap = (children) => (
         <Screen variant={variant} header={header} restoreScroll={!(stage === 'review' || stage === 'submitting')}>{children}</Screen>
     );
-    // No pay-in-native switch: xchain-indexer refuses native-fee quotes for
-    // BATCH (its fee is the sum of state-dependent sub-action fees), so the
-    // wallet cannot size that output.
     const feeSection = (
         <FeeSection
             {...formSections.bind('fee')}
@@ -973,7 +1001,12 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
             value={feePick}
             onChange={setFeePick}
             customEstimate={feeCustomEstimate}
-            fees={{ quote: protocolFeeQuote, pending: protocolFeePending, nativeSwitch: false }}
+            fees={{
+                quote: protocolFeeQuote,
+                pending: protocolFeePending,
+                nativeSwitch: nativeFee.mandatory,
+                nativeFeeProps: nativeFee.toggleProps,
+            }}
         />
     );
     // The review stage reads the fees back with their Total, like every
@@ -989,7 +1022,9 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
             customEstimate={feePick.mode === 'custom' ? feeCustomEstimate : null}
             quote={protocolFeeQuote}
             pending={protocolFeePending}
-            nativeSwitch={false}
+            nativeSwitch={nativeFee.mandatory}
+            nativeFeeProps={nativeFee.toggleProps}
+            unpricedText={feeRefusal ? t('common.notAvailable') : t('confirmStandard.feeNotKnown')}
         />
     );
 
@@ -1150,8 +1185,11 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
                 label={t('screen.BatchComposerForm.reviewBatchLabel', {}, 'Review batch')}
                 onSubmit={handleSign}
                 errors={signFormErrors}
-                status={buildError || (submitError && (hw || isWatcherMode)) ? (
+                status={buildError || feeRefusal || (submitError && (hw || isWatcherMode)) ? (
                     <>
+                        {feeRefusal && submitError !== feeRefusal ? (
+                            <StatusMessage variant="error">{feeRefusal}</StatusMessage>
+                        ) : null}
                         {buildError ? (
                             <StatusMessage variant="error" details={buildErrorDetails || undefined}>
                                 {buildError}

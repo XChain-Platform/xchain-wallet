@@ -47,12 +47,14 @@ import {
 } from './adsDelivery.js';
 import {
     classifyBroadcastFailure,
+    isBroadcastUnanswered,
+    spendsOnlyCommit,
     BROADCAST_FAILED_PERMANENT_NAME,
     BROADCAST_FAILED_TRANSIENT_NAME,
     BROADCAST_FAILED_TRANSIENT_UNSAVED_NAME,
 } from './broadcastPermanence.js';
 import { invalidateTokenInfoForAction } from '../shared/utils/tokenInfoCache.js';
-import { resolveChangeAddress, signerOwnsSource } from './changeAddress.js';
+import { forgetChangeAddress, resolveChangeAddress, signerOwnsSource } from './changeAddress.js';
 import { actionDisplayLabel } from '../shared/utils/actionDisplayLabel.js';
 import { addressBelongsToWallet, importedAddressIdsFor } from './_importedAddressIds.js';
 import { assertNoOfferCancelInFlight, assertReferencedOfferActionable } from './marketExpiry.js';
@@ -735,6 +737,7 @@ export async function submitAction({
                     err.commitTxid = commitTxid;
                 }
             }
+            if (!signingStarted) await forgetChangeAddress({ vault, record: changeRotation?.record });
             // Set when a durable half (the PendingTx or the host queue) kept the bytes.
             let adsHandedOff = false;
             const stampPending = async (patch) => {
@@ -765,7 +768,9 @@ export async function submitAction({
                 // fresh re-compose, unless phase 1 already landed (kept
                 // `broadcast` below). A TRANSIENT failure keeps the existing
                 // queued-rebroadcast path (the SAME signed tx can still land).
-                const permanence = classifyBroadcastFailure(err);
+                const permanence = classifyBroadcastFailure(err, {
+                    spendsOwnCommit: phase1Landed && spendsOnlyCommit(err.signedTxHex, commitTxid),
+                });
                 // Stamp the permanence into the error NAME so it survives the
                 // messaging boundary (that envelope carries only name+message).
                 // `instanceof BroadcastFailedError` still holds - only the name
@@ -809,12 +814,16 @@ export async function submitAction({
                     const queuedAdsCommit = await bookCommitLeg()
                         ? accrueOnlyVerdict(checkpointAdsCommit())
                         : checkpointAdsCommit();
+                    // Record whether the network may hold these bytes already, so a
+                    // later refusal cannot retire a payment that was delivered.
+                    const broadcastUnanswered = isBroadcastUnanswered(err);
                     const pendingSaved = await stampPending({
                         status: 'queued',
                         txid: err.txid,
                         txHex: err.signedTxHex,
                         error: err && err.message ? String(err.message) : String(err),
                         adsCommit: queuedAdsCommit,
+                        broadcastUnanswered,
                         ...commitMark,
                         ...revealMark,
                     });
@@ -825,6 +834,7 @@ export async function submitAction({
                             queueSaved = await onBroadcastFailure({
                                 ...commitMark,
                                 ...revealMark,
+                                broadcastUnanswered,
                                 signedTxHex: err.signedTxHex,
                                 txid: err.txid,
                                 chainId: err.chainId,

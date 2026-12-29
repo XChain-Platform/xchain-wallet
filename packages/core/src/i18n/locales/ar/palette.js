@@ -79,7 +79,7 @@ const messages = {
     'palette.tradeSwap.title': 'مبادلة',
     'palette.tradeSwap.subtitle': 'قم بتداول رمز واحد مقابل آخر، كل شيء أو لا شيء',
     'palette.tradeOrder.title': 'إنشاء الطلب',
-    'palette.tradeOrder.subtitle': 'تداول بالسعر الذي تحدده',
+    'palette.tradeOrder.subtitle': 'تداول بسعرك أو أفضل',
     'palette.tradeCoinpay.title': 'ادفع طلبًا',
     'palette.tradeCoinpay.subtitle': 'تسوية الطلب المطابق',
     'palette.tradeXchainSwap.title': 'مبادلة عبر السلسلة',

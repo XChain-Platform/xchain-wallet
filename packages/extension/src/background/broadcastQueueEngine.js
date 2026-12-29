@@ -27,6 +27,9 @@ import {
 import { toStoredQueueSnapshot } from './broadcast_queue_snapshot.js';
 import { soldNames } from './ownSpends.js';
 
+/** Shortest gap between two lookups of one entry: the tracker's refresh period. */
+export const LANDED_LOOKUP_INTERVAL_MS = 60_000;
+
 /**
  * Carry the commit-landed marker of a queued reveal or phase-2 spend onto a queue
  * entry, so a permanent retry verdict keeps its record 'broadcast' rather than 'failed'.
@@ -85,6 +88,41 @@ function syncEntryToCommitLandedRecord(entry, record) {
     delete entry.revealTxid;
     delete entry.commitTxid;
     Object.assign(entry, commitLandedFields(record));
+    return true;
+}
+
+/**
+ * Carry the "an attempt ended without an answer" mark onto an entry, never off
+ * it: only an entry and a source that both say false stay clearly refused.
+ *
+ * @param {any} entry
+ * @param {unknown} mark  the same field of another copy of the entry
+ * @returns {boolean} whether the entry changed
+ */
+function mergeUnanswered(entry, mark) {
+    if (mark === false || entry.broadcastUnanswered === true) return false;
+    if (mark !== true && entry.broadcastUnanswered !== false) return false;
+    entry.broadcastUnanswered = true;
+    return true;
+}
+
+/**
+ * Restore a signed reveal omitted from an older saved queue entry.
+ *
+ * @param {any} entry
+ * @param {any} record
+ * @returns {boolean} whether the entry changed
+ */
+function syncEntryToQueuedRevealRecord(entry, record) {
+    if (!entry || entry.commitLanded === true) return false;
+    if (record?.status !== 'queued' && record?.status !== 'broadcasting') return false;
+    if (typeof record.txHex !== 'string' || record.txHex !== entry.signedTxHex) return false;
+    const durableReveal = queuedRevealFields(record);
+    if (!durableReveal.revealTxHex) return false;
+    const queuedReveal = queuedRevealFields(entry);
+    if (queuedReveal.revealTxHex === durableReveal.revealTxHex
+        && queuedReveal.revealTxid === durableReveal.revealTxid) return false;
+    Object.assign(entry, durableReveal);
     return true;
 }
 
@@ -214,6 +252,7 @@ export function createBroadcastQueueEngine({ store: queueStore, importedAddressI
     // vault-rebuilt twin of the same bytes. A rebuild carries no verdict or
     // retry state, so the blob copy keeps the attempt from moving backwards.
     function adoptSnapshotVerdict(live, persisted) {
+        mergeUnanswered(live, persisted.broadcastUnanswered);
         if (live.signedTxHex !== persisted.signedTxHex) return;
         mergePendingTxIds(live, persisted);
         if ((!Array.isArray(live.soldNames) || live.soldNames.length === 0)
@@ -840,6 +879,8 @@ export function createBroadcastQueueEngine({ store: queueStore, importedAddressI
                 pendingTxId: record.id,
                 soldNames: soldNames(record.params),
                 ...(resumedClaim ? { resumedClaim: true } : {}),
+                // An interrupted send never got its answer, whatever the record says.
+                broadcastUnanswered: resumedClaim || record.broadcastUnanswered,
                 ...commitLandedFields(record),
                 // A two-phase record checkpointed before its commit went out
                 // comes back with its reveal, so the resume sends both.
@@ -867,17 +908,31 @@ export function createBroadcastQueueEngine({ store: queueStore, importedAddressI
         for (const owed of queueStore.owed) held.add(owed.pendingTxId);
         return held;
     }
+    // When each entry's txid was last looked up, so a list that polls faster than
+    // the tracker refreshes asks once per refresh. Empty on every new host.
+    /** @type {Map<string, number>} */
+    const lookedUpAt = new Map();
+    /** Claim one lookup for an entry, or refuse when its last one is too recent. */
+    function lookupDue(walletId, id) {
+        const key = `${walletId}:${id}`;
+        const last = lookedUpAt.get(key);
+        const now = Date.now();
+        if (last !== undefined && now >= last && now - last < LANDED_LOOKUP_INTERVAL_MS) return false;
+        lookedUpAt.set(key, now);
+        return true;
+    }
     /**
      * Ids of the entries whose transaction a block already carries. Only a
      * positive answer counts: a lookup that fails or finds nothing keeps the
      * entry. A two-phase entry is never judged, since its txid is the commit
      * and the reveal it carries may still be unsent.
      *
+     * @param {string} walletId
      * @param {any[]} entries
      * @param {{ get: (chainId: string) => any } | undefined} sdkRegistry
      * @returns {Promise<Set<string>>}
      */
-    async function entriesOnChain(entries, sdkRegistry) {
+    async function entriesOnChain(walletId, entries, sdkRegistry) {
         /** @type {Set<string>} */
         const known = new Set();
         if (entries.length === 0 || typeof sdkRegistry?.get !== 'function') return known;
@@ -893,6 +948,7 @@ export function createBroadcastQueueEngine({ store: queueStore, importedAddressI
             if (!/^[0-9a-f]{64}$/.test(txid)) continue;
             const list = byChain.get(entry.chainId) ?? [];
             list.push({ id: entry.id, txid });
+            lookupDue(walletId, entry.id);
             byChain.set(entry.chainId, list);
         }
         for (const [chainId, list] of byChain) {
@@ -984,6 +1040,8 @@ export function createBroadcastQueueEngine({ store: queueStore, importedAddressI
                 continue;
             }
             if (syncEntryToCommitLandedRecord(entry, record)) relabelled = true;
+            if (syncEntryToQueuedRevealRecord(entry, record)) relabelled = true;
+            if (record.broadcastUnanswered === true && mergeUnanswered(entry, true)) relabelled = true;
             // Sampled after the read: a broadcast that took the claim during it holds the record legitimately.
             if (record.status === 'broadcasting' && entry.resumedClaim !== true
                 && !queueStore.inFlight?.has(`${walletId}:${entry.id}`)) {
@@ -992,7 +1050,7 @@ export function createBroadcastQueueEngine({ store: queueStore, importedAddressI
             }
         }
         const unowned = live.filter((e) => !(typeof e?.pendingTxId === 'string' && e.pendingTxId));
-        for (const id of await entriesOnChain(unowned, sdkRegistry)) retired.add(id);
+        for (const id of await entriesOnChain(walletId, unowned, sdkRegistry)) retired.add(id);
         reconciledWallets.add(walletId);
         if (retired.size === 0 && !relabelled) return;
         for (let i = live.length - 1; i >= 0; i -= 1) {
@@ -1087,13 +1145,15 @@ export function createBroadcastQueueEngine({ store: queueStore, importedAddressI
      * `resumedClaim` marks an entry rebuilt from a record the broadcast route
      * had already claimed, so the banner can say the attempt was interrupted
      * and the broadcast route can read an "already known" reply as delivery.
+     * `broadcastUnanswered` says whether an attempt to send these bytes ended
+     * without an answer; an entry without it counts as unanswered.
      * `rbfReplacesPendingTxId` names the original a queued fee-bump replacement
      * evicts, so the broadcast route retires it once the replacement lands.
      *
      * `revealTxHex` is the signed reveal of a two-phase action whose commit is
      * `signedTxHex`: the broadcast route sends the commit and then the reveal.
      *
-     * @param {{ chainId: string, signedTxHex: string, summary?: string, signedAt?: number, txid?: string, pendingTxId?: string | null, siblingPendingTxIds?: string[], soldNames?: string[], resumedClaim?: boolean, rbfReplacesPendingTxId?: string, commitLanded?: true, commitTxid?: string | null, revealTxHex?: string, revealTxid?: string, adsCommit?: { chainId: string, donationIncluded: boolean, donatedFiat?: string, currency?: string, mainnet?: boolean, reservationId?: string } | null }} entry
+     * @param {{ chainId: string, signedTxHex: string, summary?: string, signedAt?: number, txid?: string, pendingTxId?: string | null, siblingPendingTxIds?: string[], soldNames?: string[], resumedClaim?: boolean, broadcastUnanswered?: boolean, rbfReplacesPendingTxId?: string, commitLanded?: true, commitTxid?: string | null, revealTxHex?: string, revealTxid?: string, adsCommit?: { chainId: string, donationIncluded: boolean, donatedFiat?: string, currency?: string, mainnet?: boolean, reservationId?: string } | null }} entry
      * @returns {import('./broadcastQueueStorage.js').QueueEntry}
      */
     function pushQueueEntry(walletId, entry) {
@@ -1124,6 +1184,7 @@ export function createBroadcastQueueEngine({ store: queueStore, importedAddressI
                 ? { soldNames: entry.soldNames.filter(Boolean).map((name) => String(name).toUpperCase()) }
                 : {}),
             ...(entry.resumedClaim === true ? { resumedClaim: true } : {}),
+            ...(typeof entry.broadcastUnanswered === 'boolean' ? { broadcastUnanswered: entry.broadcastUnanswered } : {}),
             ...(typeof entry.rbfReplacesPendingTxId === 'string' && entry.rbfReplacesPendingTxId
                 ? { rbfReplacesPendingTxId: entry.rbfReplacesPendingTxId }
                 : {}),
@@ -1188,7 +1249,7 @@ export function createBroadcastQueueEngine({ store: queueStore, importedAddressI
      *
      * @param {any} vault
      * @param {any} entry
-     * @returns {Promise<boolean>} whether the entry changed
+     * @returns {Promise<boolean | null>} whether the entry changed, or null when the record could not be read
      */
     async function syncEntryToDurableRecord(vault, entry) {
         if (typeof entry?.pendingTxId !== 'string' || !entry.pendingTxId) return false;
@@ -1197,9 +1258,13 @@ export function createBroadcastQueueEngine({ store: queueStore, importedAddressI
         try {
             record = await vault.pendingTxs.get(entry.pendingTxId);
         } catch (_e) {
-            return false;
+            return null;
         }
-        return syncEntryToCommitLandedRecord(entry, record);
+        const advanced = syncEntryToCommitLandedRecord(entry, record);
+        const restored = syncEntryToQueuedRevealRecord(entry, record);
+        // A record still claimed here belongs to a send that was cut off mid-call.
+        const unanswered = record?.broadcastUnanswered === true || record?.status === 'broadcasting';
+        return (unanswered && mergeUnanswered(entry, true)) || advanced || restored;
     }
     /**
      * Apply one patch to a PendingTx the queue still owns, reporting which of
@@ -1289,6 +1354,7 @@ export function createBroadcastQueueEngine({ store: queueStore, importedAddressI
         restoreQueueFromVault,
         reconcileRestoredEntries,
         syncEntryToDurableRecord,
+        lookupDue,
         enqueueOnBroadcastFailure,
         enqueueSignedBroadcast,
         isWalletRemoved,

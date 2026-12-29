@@ -47,6 +47,7 @@ import {
     gateFallbackMismatch, GATE_LOCAL_IMPORTS, launchOutcome, LIB_SH_DEPENDENCIES, PIN_FORMAT, PIN_PATH, pinPathFiles, probe,
     probeEnv, scopeMismatch, signingPathFiles, STEPS, timeoutFromArgs, uncoveredByPin,
 } from '../../../tools/release/phase4-rehearsal.mjs';
+import { appOutputTail } from '../../../tools/release/launch-probe.mjs';
 import { mirrorInput, SIGNING_OUTPUTS } from '../../../tools/release/probe-mirror.mjs';
 
 function localImportClosure(root, entries) {
@@ -179,6 +180,14 @@ assert.ok(REPO_PATH_FILES.every((p) => typeof pin.repoPath?.[p] === 'string'),
     assert.equal(classify(launchFailed), 'signature-gate', 'a launch-probe refusal means the signature gate passed');
     assert.equal(firstRefusal(launchFailed), 'launch-probe: 1 artifact(s) failed the launch probe.',
         'the blocker of a launch-probe refusal is the probe\'s own refusal line, never a progress line');
+
+    // The app's own words are echoed on a refusal, and none of them is sign.sh speaking.
+    const echoed = launchFailed.replace('launch-probe: 1 artifact(s) failed',
+        `${appOutputTail('gpg: No secret key, passphrase missing\nlaunch probe ok (1 launched\n')}launch-probe: 1 artifact(s) failed`);
+    assert.notEqual(echoed, launchFailed);
+    assert.equal(classify(echoed), 'signature-gate', 'echoed app output claims no depth');
+    assert.equal(launchOutcome(echoed).outcome, 'refused');
+    assert.equal(firstRefusal(echoed), 'launch-probe: 1 artifact(s) failed the launch probe.');
 
     const hostBlocked = 'launch-probe: 2 artifact(s) could NOT be probed because this host is missing a facility\n';
     assert.equal(classify(hostBlocked), 'signature-gate', 'the word "missing" in a launch-probe refusal is not lane scope');

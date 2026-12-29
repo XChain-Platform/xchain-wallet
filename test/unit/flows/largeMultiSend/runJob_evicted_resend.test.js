@@ -10,6 +10,9 @@ vi.mock('xchain-sdk/src/carrier/bind_action_carrier.js', () => ({
     assertCarrierBinding: vi.fn(), assertPhaseFundingBound: vi.fn(),
 }));
 vi.mock('xchain-sdk/src/carrier/bind_reveal_inputs.js', () => ({ assertRevealInputsBound: vi.fn() }));
+vi.mock('../../../../packages/core/src/signers/verifySignedTx.js', async (importOriginal) => ({
+    ...await importOriginal(), parseRawTx: (await import('./fakeUtxoChain.js')).parseFakeRawTx,
+}));
 
 import {
     EVICTED_ABSENT_MS,
@@ -22,6 +25,7 @@ import {
     STOP_EVICTED_RESEND_LIMIT,
 } from '../../../../packages/core/src/flows/largeMultiSend/runJob.js';
 import { reconcileJob } from '../../../../packages/core/src/flows/largeMultiSend/reconcileJob.js';
+import { hasIndexerVerdict } from '../../../../packages/core/src/flows/largeMultiSend/jobStore.js';
 import { createFakeUtxoChain } from './fakeUtxoChain.js';
 
 // The bound the job must hold to: a carrier the node has shown absent from its
@@ -106,6 +110,7 @@ function world({ actions = ['SEND|1|DANK|recipient-a|1'], txStatus = true } = {}
         start,
         stop: () => controller?.abort(new Crash('test over')),
         crashOnWrite: (predicate) => { crashWhen = predicate; },
+        edit: (change, index = 0) => change(journal.batches[index]),
         batch: (index = 0) => structuredClone(journal.batches[index]),
     };
 }
@@ -243,19 +248,185 @@ describe('large multi-send resend of an evicted carrier', () => {
         expect(w.batch()).toMatchObject({ state: 'stopped', stopReason: STOP_EVICTED_INPUT_SPENT });
     });
 
-    it('does not resend when the funding transaction is gone as well', async () => {
+    it('sends the stored funding bytes first when the funding transaction is gone as well', async () => {
+        const w = world();
+        const run = w.start();
+        await until(() => w.batch().state === 'broadcast', 'carrier relayed');
+        const { txid, txHex, fundingTxid, fundingTxHex } = w.batch();
+        const signed = w.signSpy.mock.calls.length;
+        w.chain.evict(txid);
+        w.chain.evict(fundingTxid);
+        const before = w.relayed.length;
+
+        await vi.advanceTimersByTimeAsync(2 * BOUND_MS + 4 * POLL_MS);
+        expect(w.relayed.slice(before)).toEqual([fundingTxHex, txHex]);
+        expect(w.signSpy.mock.calls.length).toBe(signed);
+        w.chain.mineAll();
+        await vi.advanceTimersByTimeAsync(POLL_MS);
+        expect(await outcome(w, run)).toBe('complete');
+        expect(minedPerAction(w.chain)).toEqual({ 'SEND|1|DANK|recipient-a|1': 1 });
+        expect(w.batch().resends).toEqual({ [fundingTxid]: 1, [txid]: 1 });
+    });
+
+    it('stops without a resend when another transaction spent an input of the lost funding', async () => {
         const w = world();
         const run = w.start();
         await until(() => w.batch().state === 'broadcast', 'carrier relayed');
         const { txid, fundingTxid } = w.batch();
         w.chain.evict(txid);
         w.chain.evict(fundingTxid);
+        w.chain.spendElsewhere({ txid: 'source-utxo', vout: 0 });
         const before = w.relayed.length;
 
         await vi.advanceTimersByTimeAsync(BOUND_MS + 2 * POLL_MS);
         expect(await outcome(w, run)).toBe('stopped');
         expect(w.relayed.slice(before)).toEqual([]);
+        expect(w.batch()).toMatchObject({ state: 'stopped', stopReason: STOP_EVICTED_INPUT_SPENT });
+    });
+
+    it('stops when the lost funding has no stored bytes', async () => {
+        const w = world();
+        w.crashOnWrite((journal) => journal.batches[0].state === 'broadcast');
+        expect(await w.start()).toBe('crashed');
+        const { txid, fundingTxid } = w.batch();
+        w.edit((batch) => { delete batch.fundingTxHex; });
+        w.chain.evict(txid);
+        w.chain.evict(fundingTxid);
+        const before = w.relayed.length;
+
+        const run = w.start();
+        await vi.advanceTimersByTimeAsync(BOUND_MS + 2 * POLL_MS);
+        expect(await outcome(w, run)).toBe('stopped');
+        expect(w.relayed.slice(before)).toEqual([]);
         expect(w.batch()).toMatchObject({ state: 'stopped', stopReason: STOP_EVICTED_FUNDING_MISSING });
+    });
+
+    it.each([
+        ['is sent again from its stored bytes when its inputs are unspent', false],
+        ['stops the job when another transaction spent an input', true],
+    ])('a funding transaction lost before any carrier %s', async (_title, spent) => {
+        const w = world();
+        w.crashOnWrite((journal) => journal.batches[0].fundingState === 'broadcast');
+        expect(await w.start()).toBe('crashed');
+        const { fundingTxid, fundingTxHex } = w.batch();
+        w.chain.evict(fundingTxid);
+        if (spent) w.chain.spendElsewhere({ txid: 'source-utxo', vout: 0 });
+        const before = w.relayed.length;
+
+        const run = w.start();
+        await vi.advanceTimersByTimeAsync(BOUND_MS + 2 * POLL_MS);
+        if (spent) {
+            expect(await outcome(w, run)).toBe('stopped');
+            expect(w.relayed.slice(before)).toEqual([]);
+            expect(w.batch()).toMatchObject({ state: 'stopped', stopReason: STOP_EVICTED_INPUT_SPENT });
+            return;
+        }
+        expect(w.relayed[before]).toBe(fundingTxHex);
+        w.chain.mineAll();
+        await vi.advanceTimersByTimeAsync(POLL_MS);
+        expect(await outcome(w, run)).toBe('complete');
+        expect(w.chain.accepted.filter(({ txid }) => txid === fundingTxid)).toHaveLength(2);
+        expect(w.chain.accepted.filter(({ role }) => role === 'funding')).toHaveLength(2);
+        expect(minedPerAction(w.chain)).toEqual({ 'SEND|1|DANK|recipient-a|1': 1 });
+    });
+
+    it('waits for a readable answer about lost funding and leaves the job able to go on', async () => {
+        const w = world();
+        w.crashOnWrite((journal) => journal.batches[0].fundingState === 'broadcast');
+        expect(await w.start()).toBe('crashed');
+        w.chain.evict(w.batch().fundingTxid);
+        const { getUTXOs } = w.chain.encoder;
+        w.chain.encoder.getUTXOs = async () => { throw new Error('unreadable'); };
+        const before = w.relayed.length;
+
+        const run = w.start();
+        await vi.advanceTimersByTimeAsync(BOUND_MS + 2 * POLL_MS);
+        expect(await outcome(w, run)).toBe('waiting');
+        expect(w.relayed.slice(before)).toEqual([]);
+        expect(w.batch()).not.toHaveProperty('stopReason');
+
+        w.chain.encoder.getUTXOs = getUTXOs;
+        const resumed = w.start();
+        await until(() => w.batch().state === 'broadcast', 'carrier relayed');
+        w.chain.mineAll();
+        await vi.advanceTimersByTimeAsync(POLL_MS);
+        expect(await outcome(w, resumed)).toBe('complete');
+        expect(minedPerAction(w.chain)).toEqual({ 'SEND|1|DANK|recipient-a|1': 1 });
+    });
+
+    it('keeps checking a confirmed batch without a stored answer until the answer can be read', async () => {
+        const w = world();
+        const first = w.start();
+        await until(() => w.batch().state === 'broadcast', 'carrier relayed');
+        w.chain.mineAll();
+        await vi.advanceTimersByTimeAsync(POLL_MS);
+        expect(await outcome(w, first)).toBe('complete');
+        w.edit((batch) => { delete batch.indexerCarrierBlock; });
+        const { getTransaction, getAction } = w.chain.sdk;
+        const unreadable = async () => { throw new Error('unreadable'); };
+        Object.assign(w.chain.sdk, { getTransaction: unreadable, getAction: unreadable });
+        const before = w.relayed.length;
+        const signed = w.signSpy.mock.calls.length;
+
+        for (let resume = 0; resume < 2; resume += 1) {
+            expect(await outcome(w, w.start())).toBe('still waiting');
+            expect(w.batch().state).toBe('confirmed');
+            expect(hasIndexerVerdict(w.batch())).toBe(false);
+        }
+
+        Object.assign(w.chain.sdk, { getTransaction, getAction });
+        expect(await outcome(w, w.start())).toBe('complete');
+        expect(w.batch().state).toBe('confirmed');
+        expect(hasIndexerVerdict(w.batch())).toBe(true);
+        expect(w.relayed.slice(before)).toEqual([]);
+        expect(w.signSpy.mock.calls.length).toBe(signed);
+    });
+
+    it('reads a confirmed batch again and then sends only the batches after it', async () => {
+        const actions = ['SEND|1|DANK|recipient-a|1', 'SEND|1|DANK|recipient-b|1'];
+        const w = world({ actions });
+        w.crashOnWrite((journal) => journal.batches[0].state === 'confirmed');
+        const first = w.start();
+        await until(() => w.batch().state === 'broadcast', 'first carrier relayed');
+        w.chain.mineAll();
+        await vi.advanceTimersByTimeAsync(POLL_MS);
+        expect(await outcome(w, first)).toBe('crashed');
+        w.edit((batch) => { delete batch.indexerCarrierBlock; });
+        const { txHex } = w.batch();
+        const before = w.relayed.length;
+
+        const resumed = w.start();
+        await until(() => w.batch(1).state === 'broadcast', 'second carrier relayed');
+        expect(w.batch().state).toBe('confirmed');
+        w.chain.mineAll();
+        await vi.advanceTimersByTimeAsync(POLL_MS);
+        expect(await outcome(w, resumed)).toBe('complete');
+        expect(w.relayed.slice(before)).not.toContain(txHex);
+        expect(minedPerAction(w.chain)).toEqual({ [actions[0]]: 1, [actions[1]]: 1 });
+    });
+
+    it('sends a confirmed batch the network lost only from its stored bytes', async () => {
+        const w = world();
+        const first = w.start();
+        await until(() => w.batch().state === 'broadcast', 'carrier relayed');
+        const { txid, txHex } = w.batch();
+        const signed = w.signSpy.mock.calls.length;
+        w.stop();
+        await outcome(w, first);
+        w.edit((batch) => { batch.state = 'confirmed'; });
+        w.chain.evict(txid);
+        const before = w.relayed.length;
+
+        const resumed = w.start();
+        await vi.advanceTimersByTimeAsync(BOUND_MS - POLL_MS);
+        expect(w.relayed.slice(before)).toEqual([]);
+        await vi.advanceTimersByTimeAsync(3 * POLL_MS);
+        expect(w.relayed.slice(before)).toEqual([txHex]);
+        w.chain.mineAll();
+        await vi.advanceTimersByTimeAsync(POLL_MS);
+        expect(await outcome(w, resumed)).toBe('complete');
+        expect(w.signSpy.mock.calls.length).toBe(signed);
+        expect(minedPerAction(w.chain)).toEqual({ 'SEND|1|DANK|recipient-a|1': 1 });
     });
 
     it('takes an already-known answer to a resend as sent', async () => {

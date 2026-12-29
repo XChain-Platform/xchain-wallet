@@ -12,6 +12,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
     assertBatchExecuteGasSafe,
+    BATCH_EXECUTE_QUOTE_TIMEOUT_MS,
     BATCH_EXECUTE_BASE_FEE_GAS,
     BatchExecuteGasError,
 } from '../../../packages/core/src/flows/batchExecuteGas.js';
@@ -19,6 +20,7 @@ import { serializeError } from '../../../packages/extension/src/background/Messa
 import { submitFailureMessage } from '../../../packages/core/src/shared/utils/submitFailureMessage.js';
 
 const CALL_FIRST = 'BATCH|0|EXECUTE|0|6441|spin;BROADCAST|0|hello';
+const TWO_CALLS = 'BATCH|0|EXECUTE|0|6441|spin;EXECUTE|0|6441|fund';
 const CALL_SECOND = 'BATCH|0|DEPOSIT|0|6441|XCHAIN|1;EXECUTE|0|6441|fund';
 const measured = (gas) => ({ supported: true, valid: true, validated: true, estimatedGasCost: gas });
 const batchQuote = (subCommands, overrides = {}) => ({
@@ -49,6 +51,18 @@ describe('BATCH EXECUTE base-fee gas guard', () => {
             .rejects.toMatchObject({ name: 'BatchExecuteGasError' });
     });
 
+    it('refuses a later call when an incomplete batch quote only measures the first call', async () => {
+        const sdk = {
+            quoteNativeFee: vi.fn()
+                .mockResolvedValueOnce({ supported: false })
+                .mockResolvedValueOnce(measured(500)),
+        };
+
+        await expect(assertBatchExecuteGasSafe({ sdk, actionString: TWO_CALLS, source: 'src' }))
+            .rejects.toMatchObject({ name: 'BatchExecuteGasError' });
+        expect(sdk.quoteNativeFee).toHaveBeenCalledTimes(1);
+    });
+
     it.each([
         ['base-only quote', { supported: true, valid: null, validated: false, gasCost: 1000 }],
         ['rejected call', { supported: true, valid: false, validated: true, estimatedGasCost: 500 }],
@@ -66,6 +80,28 @@ describe('BATCH EXECUTE base-fee gas guard', () => {
         const sdk = { quoteNativeFee: async () => { throw new Error('offline'); } };
         await expect(assertBatchExecuteGasSafe({ sdk, actionString: CALL_FIRST }))
             .rejects.toMatchObject({ name: 'BatchExecuteGasError' });
+    });
+
+    it('stays responsive past a full indexer timeout, then refuses at its bounded deadline', async () => {
+        vi.useFakeTimers();
+        try {
+            const check = assertBatchExecuteGasSafe({
+                sdk: { quoteNativeFee: vi.fn(() => new Promise(() => {})) },
+                actionString: CALL_FIRST,
+                source: 'src',
+            });
+            const rejected = expect(check).rejects.toMatchObject({
+                name: 'BatchExecuteGasError',
+                reason: 'unavailable',
+            });
+            await vi.advanceTimersByTimeAsync(10_000);
+            expect(vi.getTimerCount()).toBeGreaterThan(0);
+            await vi.advanceTimersByTimeAsync(BATCH_EXECUTE_QUOTE_TIMEOUT_MS - 10_000);
+            await vi.runAllTimersAsync();
+            await rejected;
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('allows a later call when the whole batch has complete valid sub-command verdicts', async () => {

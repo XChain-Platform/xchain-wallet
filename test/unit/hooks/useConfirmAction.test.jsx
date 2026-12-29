@@ -11,7 +11,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { renderHook, act, cleanup, waitFor } from '@testing-library/react';
 import {
-    useConfirmAction, ConfirmActionBusyError, UserRejectedError,
+    useConfirmAction, ConfirmActionBusyError, UserRejectedError, canApproveWithReport,
 } from '../../../packages/core/src/shared/hooks/useConfirmAction.js';
 import { isAutoLockHeld } from '../../../packages/core/src/shared/hooks/autoLockGuard.js';
 
@@ -81,9 +81,12 @@ describe('useConfirmAction', () => {
         expect(preflight).toHaveBeenCalledWith(expect.objectContaining({ actionString: COMPOSED.actionString }));
     });
 
-    it('does not compose when the pre-compose preflight returns an error', async () => {
+    it.each([
+        ['contract call', 'EXECUTE|0|6441|fund'],
+        ['batch containing a contract call', 'BATCH|0|MINT|0|TOKEN|1;EXECUTE|0|6441|fund'],
+    ])('keeps an overridable %s finding behind Sign anyway after composing', async (_kind, actionString) => {
         const { result } = renderHook(() => useConfirmAction());
-        const compose = vi.fn(async () => COMPOSED);
+        const compose = vi.fn(async () => ({ ...COMPOSED, actionString }));
         const onApprove = vi.fn(async () => 'ok');
         const finding = {
             code: 'ATTESTATION_BITCOIN_ONLY', severity: 'error', overridable: true,
@@ -100,17 +103,14 @@ describe('useConfirmAction', () => {
             }));
         });
         await waitFor(() => expect(result.current.phase).toBe('ready'));
-        // No Sign anyway is offered, and neither a tick nor Approve gets past the refusal.
-        expect(result.current.report.findings).toEqual([{ ...finding, overridable: false }]);
-        await act(async () => { result.current.acknowledge('ATTESTATION_BITCOIN_ONLY'); });
+        expect(result.current.report.findings).toEqual([finding]);
+        expect(compose).toHaveBeenCalledTimes(1);
         expect(result.current.canApprove).toBe(false);
+        await act(async () => { result.current.acknowledge('ATTESTATION_BITCOIN_ONLY'); });
+        expect(result.current.canApprove).toBe(true);
         await act(async () => { await result.current.approve({}); });
-        expect(compose).not.toHaveBeenCalled();
-        expect(onApprove).not.toHaveBeenCalled();
-        let out;
-        await act(async () => { result.current.reject(); out = await pending; });
-        expect(out.err).toBeInstanceOf(UserRejectedError);
-        expect(result.current.phase).toBe('idle');
+        expect(onApprove).toHaveBeenCalledTimes(1);
+        expect((await pending).ok).toBe('ok');
     });
 
     it('still composes after the pre-compose preflight returns a warning', async () => {
@@ -496,6 +496,19 @@ describe('useConfirmAction', () => {
         await waitFor(() => expect(result.current.phase).toBe('ready'));
         expect(result.current.canApprove).toBe(false);
         await act(async () => { result.current.reject(); await p; });
+    });
+
+    it('applies signature policy by severity to the new finding codes', () => {
+        const reportWithFinding = (finding) => ({ verdict: finding.severity === 'error' ? 'fail' : 'pass', findings: [finding] });
+        for (const code of ['DRYRUN_NATIVE_FEE_OWED', 'DRYRUN_COIN_PAYMENTS_OWED']) {
+            expect(canApproveWithReport(reportWithFinding({ code, severity: 'info' }), new Set())).toBe(true);
+        }
+        for (const code of ['ATTESTATION_BITCOIN_ONLY', 'ATTESTATION_UNANSWERED']) {
+            expect(canApproveWithReport(reportWithFinding({ code, severity: 'warning' }), new Set())).toBe(true);
+        }
+        expect(canApproveWithReport(reportWithFinding({
+            code: 'EXECUTE_NATIVE_GAS_UNSAFE', severity: 'error', overridable: true,
+        }), new Set(['EXECUTE_NATIVE_GAS_UNSAFE']))).toBe(true);
     });
 
     it('cannot acknowledge away an invalid destination format', async () => {

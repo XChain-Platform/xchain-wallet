@@ -3,8 +3,8 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { FeeSelector, FeesCard } from '../../../packages/core/src/ui/FeeSelector.jsx';
 import { MessagingContext } from '../../../packages/core/src/shared/MessagingContext.js';
 
@@ -17,6 +17,8 @@ vi.mock('../../../packages/core/src/shared/hooks/useFeeFiat.js', () => ({
         formatNativeFee: () => (chainId === 'bitcoin-mainnet' ? '~$0.42' : null),
     }),
 }));
+
+afterEach(cleanup);
 
 const TIERS = {
     unit: 'sat/vB',
@@ -47,5 +49,27 @@ describe('FeesCard with its own fee selector', () => {
             { wrapper: InShell },
         );
         expect(screen.getByRole('status')).toHaveTextContent('~$0.42');
+    });
+});
+
+describe('the pay-in-coin switch of FeesCard', () => {
+    const card = (nativeFeeProps) => render(
+        <FeesCard chainId="litecoin-mainnet" coinTicker="LTC" networkFeeNative="0.0000025" nativeFeeProps={nativeFeeProps} />,
+        { wrapper: InShell },
+    ).container;
+
+    it('shows its label on a row of its own when it cannot be changed', () => {
+        const row = card({ mandatory: true, checked: true, onChange: () => {} }).querySelector('[data-fees-row="switch"]');
+        expect(row).toHaveTextContent('Pay protocol fee in LTC');
+        expect(row.querySelector('[class*="visuallyHidden"]')).toBeNull();
+        const control = within(row).getByRole('switch', { name: 'Pay protocol fee in LTC' });
+        expect(control).toBeDisabled();
+        expect(control).toBeChecked();
+        expect(screen.getAllByRole('switch')).toHaveLength(1);
+    });
+
+    it('stays on the fee row where there is a choice', () => {
+        expect(card({ checked: false, onChange: () => {} }).querySelector('[data-fees-row="switch"]')).toBeNull();
+        expect(screen.getByRole('switch')).not.toBeDisabled();
     });
 });

@@ -110,13 +110,14 @@ async function expectLocale(page, code, where) {
     const want = code === 'pseudo-rtl'
         ? { lang: 'en', dir: 'rtl', pseudo: true }
         : { lang: 'en', dir: 'ltr', pseudo: false };
+    // The boot screen between unlock and the shell is a logo without text, so a
+    // blank page is waited out here; one that stays blank fails the poll.
+    let s;
     await expect.poll(async () => {
-        const s = await snapshot(page);
-        return { lang: s.lang, dir: s.dir, pseudo: s.pseudo };
-    }, { message: `${where}: root metadata and copy match ${code}` }).toEqual(want);
-    const s = await snapshot(page);
+        s = await snapshot(page);
+        return { lang: s.lang, dir: s.dir, pseudo: s.pseudo, blank: s.blank };
+    }, { message: `${where}: root metadata and copy match ${code}` }).toEqual({ ...want, blank: false });
     expect(s.rawKey, `${where}: raw message key on screen`).toBeNull();
-    expect(s.blank, `${where}: blank screen`).toBe(false);
     return s;
 }
 

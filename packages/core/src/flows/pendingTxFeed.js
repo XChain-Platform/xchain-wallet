@@ -28,7 +28,14 @@ import {
     isFailedPendingStatus,
     isLivePendingStatus,
 } from '../shared/utils/pendingHistory.js';
-import { isPrunableConfirmedPendingTx } from '../schemas/pendingTx.js';
+import { tickerForCoin } from '../registry/coinTicker.js';
+import { awaitsRevealOfMinedCommit } from './twoPartConfirmation.js';
+import {
+    holdsUnsentReveal,
+    keptWhenRemoved,
+    isExpiredConfirmedPendingTx,
+    isPrunableConfirmedPendingTx,
+} from '../schemas/pendingTx.js';
 
 /**
  * @typedef {Object} PendingTxSummary
@@ -78,6 +85,8 @@ function summarize(record, networkSeenNow, replacedElsewhere, cpfpEligible) {
     const pairPlan = typeof record.commitPsbtHex === 'string' && record.commitPsbtHex
         && typeof record.revealPsbtHex === 'string' && record.revealPsbtHex
         && typeof record.commitTxid === 'string' && record.commitTxid;
+    // Offer no fee bump for a commit a block already holds.
+    const commitMined = awaitsRevealOfMinedCommit(record);
     return {
         id: String(record.id),
         chain: String(record.chain),
@@ -95,8 +104,8 @@ function summarize(record, networkSeenNow, replacedElsewhere, cpfpEligible) {
         mempoolSeenAt: record.mempoolSeenAt == null ? null : String(record.mempoolSeenAt),
         rbfReplacement: record.rbfReplacement == null ? null : String(record.rbfReplacement),
         rbf: typeof record.rbf === 'boolean' ? record.rbf : null,
-        hasStoredPlan: Boolean(record.psbtHex) && !unresolvedPair && (!pairCarrier || pairPlan),
-        hasWalletChange: cpfpEligible === true,
+        hasStoredPlan: !commitMined && Boolean(record.psbtHex) && !unresolvedPair && (!pairCarrier || pairPlan),
+        hasWalletChange: !commitMined && cpfpEligible === true,
         tick: record.tick == null ? null : String(record.tick),
         amount: record.amount == null ? null : String(record.amount),
         networkSeenNow: networkSeenNow === true,
@@ -105,6 +114,15 @@ function summarize(record, networkSeenNow, replacedElsewhere, cpfpEligible) {
         confirmedBlockIndex: Number.isInteger(block) && block > 0 ? block : null,
         confirmedAt: record.confirmedAt == null ? null : String(record.confirmedAt),
     };
+}
+
+/**
+ * Tell whether a confirmed record is a plain coin send, which no explorer row ever
+ * replaces, whichever read confirmed it.
+ */
+function isConfirmedCoinSend(record, descriptor) {
+    return record.status === 'indexed' && Boolean(descriptor?.coin)
+        && String(record.tick || '').trim().toUpperCase() === tickerForCoin(descriptor.coin);
 }
 
 /**
@@ -126,8 +144,8 @@ function summarize(record, networkSeenNow, replacedElsewhere, cpfpEligible) {
  * network, not yet confirmed. `indexed` is excluded because by then the
  * explorer's confirmed entry is the better record of the same transaction,
  * except for a record the wallet itself proved into a block
- * (`chainConfirmed`): no explorer entry exists for that one, so it is listed
- * as the confirmed row it is.
+ * (`chainConfirmed`) and a plain coin send: no explorer entry exists for
+ * those, so each is listed as the confirmed row it is.
  *
  * `failed` is listed too, txid or not. It never reached the network, which
  * is exactly why the user needs to see it: no explorer row will ever say
@@ -162,13 +180,17 @@ export async function livePendingTxs({ vault, chainRegistry, chainId, address, s
     const descriptor = chainRegistry?.get?.(chainId) || null;
     const wanted = address ? String(address).toLowerCase() : null;
     const settledReplacements = replacedByConfirmed(Array.isArray(all) ? all : []);
+    const nowMs = Date.now();
     const out = [];
     for (const record of Array.isArray(all) ? all : []) {
-        if (!record || removedIds.has(record.id)) continue;
+        if (!record || removedIds.has(record.id) || record.revealKept === true) continue;
+        // Hide a commit kept past its retention only for the unsent reveal it holds.
+        if (holdsUnsentReveal(record) && isExpiredConfirmedPendingTx(record, nowMs)) continue;
         if (settledReplacements.has(record.id)) continue;
         const failed = isFailedPendingStatus(record.status);
         if (!record.txid && !failed) continue;
-        if (!failed && !isLivePendingStatus(record.status) && !isChainConfirmedRecord(record)) continue;
+        const coinSend = isConfirmedCoinSend(record, descriptor);
+        if (!failed && !isLivePendingStatus(record.status) && !isChainConfirmedRecord(record) && !coinSend) continue;
         if (descriptor) {
             if (record.chain !== descriptor.coin) continue;
             if (record.network !== descriptor.networkKind) continue;
@@ -188,7 +210,7 @@ export async function livePendingTxs({ vault, chainRegistry, chainId, address, s
             && replaced.has(String(record.txid).toLowerCase());
         const canCpfp = Boolean(record.txid) && cpfpEligible instanceof Set
             && cpfpEligible.has(String(record.txid).toLowerCase());
-        out.push(summarize(record, seen, spentAround, canCpfp));
+        out.push(summarize(coinSend ? { ...record, chainConfirmed: true } : record, seen, spentAround, canCpfp));
     }
     return out;
 }
@@ -223,10 +245,31 @@ function replacedByConfirmed(records) {
 }
 
 /**
+ * Rewrite one record from what the vault holds at write time, so a writer keeps
+ * the fields another writer changed meanwhile.
+ *
+ * @param {import('../storage/Vault.js').Vault} vault
+ * @param {string} pendingTxId
+ * @param {(current: object) => object | null} decide   return null to write nothing
+ * @param {object} [copy]   the caller's read, used by a store with no `update` or `get`
+ * @returns {Promise<boolean>}   false when the record is gone or `decide` declined
+ */
+export async function updatePendingTx(vault, pendingTxId, decide, copy = null) {
+    const next = (current) => (current ? decide(current) : null);
+    if (typeof vault.pendingTxs.update === 'function') return vault.pendingTxs.update(pendingTxId, next);
+    const record = next(typeof vault.pendingTxs.get === 'function' ? await vault.pendingTxs.get(pendingTxId) : copy);
+    if (!record) return false;
+    await vault.pendingTxs.put(record);
+    return true;
+}
+
+/**
  * Remove one FAILED record from the vault (the "Remove from history" action
  * on a failed row). Refuses anything else: a live or queued record has its
  * own lanes, and deleting one here would make a send that is on the network
- * vanish from the list.
+ * vanish from the list. A record holding a signed reveal leaves the list but
+ * stays in the vault, since its commit may still be on the network, and so does
+ * a signed match payment, so auto pay never makes it again.
  *
  * @param {{ vault: import('../storage/Vault.js').Vault, pendingTxId: string }} opts
  * @returns {Promise<boolean>}   true when a record was removed
@@ -237,7 +280,15 @@ export async function dismissFailedPendingTx({ vault, pendingTxId }) {
         throw new Error('dismissFailedPendingTx: pendingTxId is required');
     }
     const existing = await vault.pendingTxs.get(pendingTxId);
-    if (!existing || !isFailedPendingStatus(existing.status)) return false;
+    if (!existing || !isFailedPendingStatus(existing.status) || existing.revealKept === true) return false;
+    if (keptWhenRemoved(existing)) {
+        // Hide a record that confirmed meanwhile too, and keep its stamp.
+        return updatePendingTx(vault, pendingTxId, (current) => (
+            isFailedPendingStatus(current.status) || current.status === 'indexed'
+                ? { ...current, revealKept: true }
+                : null
+        ));
+    }
     return await vault.pendingTxs.delete(pendingTxId);
 }
 

@@ -19,9 +19,16 @@ import {
     isGateMinAmountActive,
     resolveGateMinAmountActive,
     WALLET_SIGNED_POLICY_UNARMED_HEIGHT,
+    WALLET_SIGNED_POLICY_ACTIVATION_HEIGHTS,
+    CONTRACT_GAS_LIMIT_ACTIVATION_HEIGHTS,
+    CONTRACT_CALL_GAS_LIMIT,
+    LEGACY_CONTRACT_CALL_GAS_LIMIT,
+    CROSS_CHAIN_OFFER_CLOSURE_HEIGHTS,
+    contractCallGasLimitAtHeight,
     CPFP_DESCRIPTOR_PARITY_ACTIVATION_HEIGHTS,
     CHUNK_REVEAL_POLICY_ACTIVATION_HEIGHTS,
     ATOMIC_FEE_RATE_POLICY_ACTIVATION_HEIGHTS,
+    LIST_REMOVE_BY_ADDRESS_ID_ACTIVATION_HEIGHTS,
     resolveWalletSignedPolicyActive,
     walletSignedPolicyScheduledHeight,
     walletPolicyBlockHeight,
@@ -32,30 +39,60 @@ import {
     LIST_EDIT_REMOVE_ACTIVATION_TIMES,
     isListEditRemoveActive,
 } from '../../../packages/core/src/flows/protocolActivations.js';
+import {
+    EXPECTED_WALLET_POLICY_ACTIVATION_HEIGHTS,
+    WALLET_POLICY_ACTIVATION_CASES,
+} from '../../helpers/walletPolicyActivations.js';
 
 describe('wallet signed-policy activation gates', () => {
-    const maps = [
-        CPFP_DESCRIPTOR_PARITY_ACTIVATION_HEIGHTS,
-        CHUNK_REVEAL_POLICY_ACTIVATION_HEIGHTS,
-        ATOMIC_FEE_RATE_POLICY_ACTIVATION_HEIGHTS,
+    const gates = [
+        ['CPFP descriptor parity', CPFP_DESCRIPTOR_PARITY_ACTIVATION_HEIGHTS],
+        ['chunk reveal policy', CHUNK_REVEAL_POLICY_ACTIVATION_HEIGHTS],
+        ['atomic fee-rate policy', ATOMIC_FEE_RATE_POLICY_ACTIVATION_HEIGHTS],
+        ['LIST removal by address id', LIST_REMOVE_BY_ADDRESS_ID_ACTIVATION_HEIGHTS],
+        ['contract gas limit', CONTRACT_GAS_LIMIT_ACTIVATION_HEIGHTS],
     ];
 
-    it('keeps mainnet and testnet unarmed and activates regtest from genesis', async () => {
-        const readHeight = vi.fn(async () => { throw new Error('must not read'); });
-        for (const heights of maps) {
-            expect(heights).toEqual({
-                mainnet: WALLET_SIGNED_POLICY_UNARMED_HEIGHT,
-                testnet: WALLET_SIGNED_POLICY_UNARMED_HEIGHT,
-                regtest: 0,
-            });
-            await expect(resolveWalletSignedPolicyActive({
-                chainId: 'dogecoin-mainnet', heights, getBlockHeight: readHeight,
-            })).resolves.toBe(false);
-            await expect(resolveWalletSignedPolicyActive({
-                chainId: 'dogecoin-regtest', heights, getBlockHeight: readHeight,
-            })).resolves.toBe(true);
+    it('arms every public chain at the release height and keeps regtest genesis-active', () => {
+        expect(WALLET_SIGNED_POLICY_ACTIVATION_HEIGHTS).toEqual({
+            ...EXPECTED_WALLET_POLICY_ACTIVATION_HEIGHTS,
+            regtest: 0,
+        });
+        for (const [, heights] of gates) {
+            expect(heights).toBe(WALLET_SIGNED_POLICY_ACTIVATION_HEIGHTS);
         }
-        expect(readHeight).not.toHaveBeenCalled();
+    });
+
+    it('keeps public-network cross-chain closure heights beside the contract gas limit', () => {
+        expect(CROSS_CHAIN_OFFER_CLOSURE_HEIGHTS).toEqual({
+            'bitcoin-mainnet': 982_272,
+            'litecoin-mainnet': 3_238_988,
+            'dogecoin-mainnet': 6_520_420,
+            'bitcoin-testnet': 169_121,
+            'litecoin-testnet': 5_206_175,
+            'dogecoin-testnet': 68_219_171,
+        });
+        for (const [chainId, start] of Object.entries(CROSS_CHAIN_OFFER_CLOSURE_HEIGHTS)) {
+            expect(contractCallGasLimitAtHeight(chainId, start - 1)).toBe(LEGACY_CONTRACT_CALL_GAS_LIMIT);
+            expect(contractCallGasLimitAtHeight(chainId, start)).toBe(CONTRACT_CALL_GAS_LIMIT);
+        }
+        expect(contractCallGasLimitAtHeight('unknown', Number.MAX_SAFE_INTEGER))
+            .toBe(LEGACY_CONTRACT_CALL_GAS_LIMIT);
+        expect(walletSignedPolicyScheduledHeight('bitcoin-regtest', CROSS_CHAIN_OFFER_CLOSURE_HEIGHTS))
+            .toBeNull();
+    });
+
+    it.each(gates.flatMap(([gate, heights]) => WALLET_POLICY_ACTIVATION_CASES.map(
+        ([chainId, activation]) => [gate, chainId, activation, heights],
+    )))('keeps %s dormant on %s at height - 1 and activates inclusively', async (
+        _gate, chainId, activation, heights,
+    ) => {
+        await expect(resolveWalletSignedPolicyActive({
+            chainId, heights, getBlockHeight: async () => activation - 1,
+        })).resolves.toBe(false);
+        await expect(resolveWalletSignedPolicyActive({
+            chainId, heights, getBlockHeight: async () => activation,
+        })).resolves.toBe(true);
     });
 
     it('compares a future armed height inclusively and fails closed', async () => {

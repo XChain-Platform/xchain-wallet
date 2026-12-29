@@ -71,8 +71,8 @@ async function confirmHeldStart() {
     fireEvent.change(file, {
         target: { files: [new File([`${ALICE},1\n${BOB},2`], 'list.csv', { type: 'text/csv' })] },
     });
-    await screen.findByText('Recipients in this file');
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Continue' })).toBeEnabled());
+    await screen.findByText('View people');
+    await screen.findByText('Transactions');
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Confirm Send' }));
@@ -94,18 +94,18 @@ describe('LargeMultiSend progress while the start request is open', () => {
         const { messaging, settle } = await confirmHeldStart();
 
         await poll();
-        expect(screen.getByText('Sending batch 1 of 2.')).toBeInTheDocument();
+        expect(screen.getByText('Sending to group 1 of 2. Keep the wallet open.')).toBeInTheDocument();
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Resume' })).toBeDisabled();
+        expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument();
 
         messaging.largeMultiSendStatus.mockResolvedValue(status(1));
         await poll();
-        expect(screen.getByText('Sending batch 2 of 2.')).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: /tx-1/ })).toBeInTheDocument();
+        expect(screen.getByText('Sending to group 2 of 2. Keep the wallet open.')).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /Open Send to group 1.*Confirmed/ })).toBeInTheDocument();
 
         messaging.largeMultiSendStatus.mockResolvedValue(status(1, 'complete'));
         await act(async () => { settle.resolve({ jobId: 'job-new' }); });
-        expect(await screen.findByText('Every batch is done.')).toBeInTheDocument();
+        expect(await screen.findByText('All payments are recorded.')).toBeInTheDocument();
         expect(messaging.largeMultiSendStart).toHaveBeenCalledOnce();
         expect(messaging.largeMultiSendResume).not.toHaveBeenCalled();
     });
@@ -113,13 +113,57 @@ describe('LargeMultiSend progress while the start request is open', () => {
     it('goes back to the dialog with the error when the start fails part way', async () => {
         const { settle } = await confirmHeldStart();
         await poll();
-        expect(screen.getByText('Sending batch 1 of 2.')).toBeInTheDocument();
+        expect(screen.getByText('Sending to group 1 of 2. Keep the wallet open.')).toBeInTheDocument();
 
         await act(async () => { settle.reject(new Error('encoder offline')); });
         const dialog = await screen.findByRole('dialog');
         expect(within(dialog).getByRole('alert')).toBeInTheDocument();
         expect(within(dialog).getByRole('button', { name: 'Confirm Send' })).toBeEnabled();
-        expect(screen.queryByText(/Sending batch/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Sending to group/)).not.toBeInTheDocument();
+    });
+
+    it('asks for a check first, and never to try again, when the start loses its reply', async () => {
+        const CHECK_FIRST = 'Check your activity first: it may already have gone through.';
+        const { settle } = await confirmHeldStart();
+        await act(async () => {
+            settle.reject(Object.assign(new Error(CHECK_FIRST), { name: 'RuntimeConnectionError', code: 'RUNTIME_DISCONNECTED', userFacing: true }));
+        });
+        const dialog = await screen.findByRole('dialog');
+        expect(within(dialog).getByRole('alert')).toHaveTextContent(CHECK_FIRST);
+        expect(document.body).toHaveTextContent(CHECK_FIRST);
+        expect(document.body).not.toHaveTextContent(/try again/i);
+    });
+
+    // Batch 1 signed with its first transaction out keeps the signed state.
+    const signedFirst = { ...status(0), batches: [{ index: 0, state: 'signed', txids: ['tx-1'] }, { index: 1, state: 'planned', txids: [] }] };
+    it.each([
+        ['the encoder refuses batch 2', status(1), 2, Object.assign(new Error('Encoder RPC error: dust'), { name: 'SDKEncoderError' })],
+        ['the encoder is offline', status(1), 2, new Error('encoder offline')],
+        ['the second half of batch 1 fails', signedFirst, 1, new Error('encoder offline')],
+    ])('says to check first and names the unfinished batch when %s', async (_name, reached, batch, failure) => {
+        const { messaging, settle } = await confirmHeldStart();
+        await poll();
+        messaging.largeMultiSendList.mockResolvedValue({ jobs: [{ jobId: 'job-new', chainId: CHAIN, ...reached }] });
+        await act(async () => { settle.reject(failure); });
+
+        const text = `Check your activity first: it may already have gone through. An unfinished large send is at batch ${batch} of 2.`;
+        const dialog = await screen.findByRole('dialog');
+        expect(within(dialog).getByRole('alert')).toHaveTextContent(text);
+        expect(screen.getAllByText(text)).toHaveLength(2);
+        expect(document.body).not.toHaveTextContent(/try again|dust|encoder/i);
+        expect(messaging.largeMultiSendStart).toHaveBeenCalledOnce();
+        expect(messaging.largeMultiSendResume).not.toHaveBeenCalled();
+    });
+
+    it('keeps its own error when only another large send has sent a batch', async () => {
+        const { messaging, settle } = await confirmHeldStart();
+        messaging.largeMultiSendList.mockResolvedValue({
+            jobs: [{ jobId: 'job-old', chainId: CHAIN, ...status(1) }, { jobId: 'job-new', chainId: CHAIN, ...status(0) }],
+        });
+        await act(async () => { settle.reject(new Error('encoder offline')); });
+        const dialog = await screen.findByRole('dialog');
+        expect(within(dialog).getByRole('alert')).toHaveTextContent('encoder offline');
+        expect(document.body).not.toHaveTextContent(/Check your activity first/);
     });
 
     it('stays on the start screen when Done is pressed before the start answers', async () => {
@@ -131,7 +175,7 @@ describe('LargeMultiSend progress while the start request is open', () => {
         expect(await screen.findByLabelText('Large send CSV file')).toBeInTheDocument();
 
         await act(async () => { settle.resolve({ jobId: 'job-new' }); });
-        expect(screen.queryByText('Every batch is done.')).not.toBeInTheDocument();
+        expect(screen.queryByText('All payments are recorded.')).not.toBeInTheDocument();
         expect(screen.getByLabelText('Large send CSV file')).toBeInTheDocument();
     });
 });

@@ -155,14 +155,15 @@ assert.ok(
 // verdict the core drain applies. A signed transaction whose inputs are gone
 // can never confirm; leaving it listed invites the user to press "Broadcast
 // now" forever on dead bytes, and the recovery is a fresh compose. Transient
-// failures must still stay queued, which is the whole point of the surface.
+// failures must still stay queued, which is the whole point of the surface. So
+// must a reveal whose only inputs are its own commit's outputs, not yet seen.
 assert.ok(
-    broadcastBlock && /flows\.classifyBroadcastFailure\(err\) === 'permanent'/.test(broadcastBlock),
+    broadcastBlock && /flows\.classifyBroadcastFailure\(err, \{/.test(broadcastBlock),
     'broadcast.queue.broadcast classifies a failed retry',
 );
 assert.ok(
     broadcastBlock
-        && /const permanent = flows\.classifyBroadcastFailure\(err\) === 'permanent';/.test(broadcastBlock)
+        && /const permanent = !broadcastUnanswered && flows\.classifyBroadcastFailure\(err, \{\s*\n\s*spendsOwnCommit: await spendsOwnCommit\(vault, entry, rawTxOutpoints\(entry\.signedTxHex\)\),\s*\n\s*\}\) === 'permanent';/.test(broadcastBlock)
         && /if \(permanent\)\s*\{\s*\n\s*const cur = q\.findIndex\(\(e\) => e\.id === id\);\s*\n\s*if \(cur >= 0\) q\.splice\(cur, 1\);\s*\n\s*await persistQueue\(\);/.test(broadcastBlock),
     'a PERMANENT failure drops the entry from the queue and persists that',
 );assert.ok(
@@ -175,9 +176,9 @@ assert.ok(
     //
     // Exactly two branches of the catch remove an entry, and each removes it
     // because the bytes are settled rather than retryable: a PERMANENT
-    // rejection, whose inputs are gone so nothing can confirm; and an entry
-    // the node answers as already known, which means those exact bytes
-    // reached it and the record is delivered. Everything else stays queued.
+    // rejection of bytes whose every attempt was refused; and an entry the
+    // node answers as already known, or the network shows by txid, which goes
+    // through the one delivered settlement. Everything else stays queued.
     const catchBlock = broadcastBlock.slice(
         broadcastBlock.indexOf('} catch (err)'),
         // The catch can rethrow early (a freeze refusal), so the block ends at
@@ -185,20 +186,23 @@ assert.ok(
         broadcastBlock.lastIndexOf('throw err;'),
     );
     const splices = (catchBlock.match(/q\.splice/g) || []).length;
-    assert.equal(splices, 2,
-        'only the permanent branch and the already-on-network branch remove the entry');
+    assert.equal(splices, 1, 'only the permanent branch removes the entry itself');
+    assert.equal((catchBlock.match(/await settleDeliveredEntry\(/g) || []).length, 1,
+        'only the already-on-network branch settles the entry as delivered');
+    const settleBody = /async function settleDeliveredEntry\(\{([\s\S]+?)\n {4}\}\n/.exec(bg)?.[1] ?? '';
+    assert.equal((settleBody.match(/q\.splice/g) || []).length, 1, 'the delivered settlement removes the entry once');
     assert.ok(
-        /if \(saysAlreadyOnNetwork\(err\)\) \{/.test(catchBlock),
+        /if \(saysAlreadyOnNetwork\(err\) \|\| \(attempted[^{]+await isLanded\(entry\.signedTxHex\)\)\) \{/.test(catchBlock),
         'the second removal is guarded on the node already holding these bytes, for every entry',
     );
     assert.ok(
-        catchBlock.indexOf('saysAlreadyOnNetwork(err)') < catchBlock.indexOf('classifyBroadcastFailure(err)'),
+        catchBlock.indexOf('saysAlreadyOnNetwork(err)') < catchBlock.indexOf('classifyBroadcastFailure(err, {'),
         'the already-on-network check runs before the permanence verdict can retire the entry',
     );
     // A delivered entry settles as broadcast, never as failed: recording a landed
     // transaction as failed is what invites the re-compose that can spend twice.
     assert.ok(
-        /alreadyOnNetwork: true/.test(catchBlock) && /status: 'broadcast'/.test(catchBlock),
+        /alreadyOnNetwork: true/.test(catchBlock) && /status: 'broadcast'/.test(settleBody),
         'the already-on-network branch settles the record as broadcast and says so to the caller',
     );
 }

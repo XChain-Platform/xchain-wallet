@@ -1320,12 +1320,17 @@ export function PlaceOrderPanel({
             : (atMarket
                 ? { buy: 'market.trade.summaryMarketBuy', sell: 'market.trade.summaryMarketSell' }
                 : { buy: 'market.trade.summaryLimitBuy', sell: 'market.trade.summaryLimitSell' });
+        const summaryFallbacks = swap
+            ? { buy: 'Buying {amount} for up to {value}', sell: 'Selling up to {amount} for {value}' }
+            : (atMarket
+                ? { buy: 'Buying {amount} now at the best ask, for about {value}', sell: 'Selling {amount} now at the best bid, for about {value}' }
+                : { buy: 'Buying {amount} at up to {price} each, for up to {value}', sell: 'Selling up to {amount} at {price} each or more, for {value}' });
         const summaryText = sizeShown && total && (!atMarket || bestQuote)
             ? t(side === 'buy' ? summaryKeys.buy : summaryKeys.sell, {
                 amount: `${groupedAmount(sizeShown)} ${tick1}`,
                 price: groupedAmount(price),
                 value: `${groupedAmount(total)} ${tick2}`,
-            })
+            }, side === 'buy' ? summaryFallbacks.buy : summaryFallbacks.sell)
             : null;
         const orderSummary = summaryText ? (
             <p className={ownStyles.summary} data-side={side} data-trade-summary="">

@@ -177,6 +177,30 @@ export function isPendingForPayer(row, address) {
     return typeof payer === 'string' && payer === address;
 }
 
+const PAYMENT_STATES = Object.freeze({ [PENDING_COINPAY_STATUS]: 'owed', expired: 'missed', fulfilled: 'paid' });
+
+/**
+ * What became of each payment in a list, by match, apart for the payments the
+ * address makes and the ones it receives: owed, missed, paid or, for a status
+ * this wallet can't read, unknown. Taken from the status alone: a row past its
+ * deadline stays owed until the next block settles it one way or the other.
+ *
+ * @param {any[]} rows
+ * @param {string} address
+ * @returns {Record<'payer' | 'payee', Record<string, 'owed' | 'missed' | 'paid' | 'unknown'>>}
+ */
+export function paymentStatesOf(rows, address) {
+    const states = { payer: {}, payee: {} };
+    for (const row of rows || []) {
+        if (!row || typeof row !== 'object') continue;
+        const state = PAYMENT_STATES[obligationStatus(row)] || 'unknown';
+        const index = String(row.action_index ?? row.actionIndex);
+        if ((row.payer_address || row.payerAddress) === address) states.payer[index] = state;
+        if ((row.payee_address || row.payeeAddress) === address) states.payee[index] = state;
+    }
+    return states;
+}
+
 /**
  * The obligation rows inside an explorer reply. The explorer has returned them
  * under several envelope shapes over time; every one is accepted so a reply is

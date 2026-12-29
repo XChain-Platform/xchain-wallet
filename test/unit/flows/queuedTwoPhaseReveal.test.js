@@ -210,7 +210,7 @@ describe('a drain of a two-phase record', () => {
 
     it('keeps a refused reveal broadcast on the commit txid once the commit landed', async () => {
         const pendingTxs = memCollection();
-        await pendingTxs.put(pairRecord());
+        await pendingTxs.put(pairRecord({ broadcastUnanswered: false }));
         const r = drainWith({ pendingTxs }, async (hex) => {
             if (hex === REVEAL.txHex) throw new Error('missing inputs');
             return {};

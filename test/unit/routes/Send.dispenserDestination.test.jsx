@@ -8,12 +8,10 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
-// A coin-paid dispenser is triggered by a bare Send to its address, with no
-// XChain action naming it, so the review screen read as an ordinary payment.
-// A refused purchase (stale oracle, payer off the allow list) keeps the coin,
-// so this drives the real Send component to its confirm screen and reads the
-// dispenser notice there. Fixtures follow the explorer's two lanes: the
-// by-address list row has no lists or FIAT_CODE; the by-index detail does.
+// Dispenser notice invariant: complete facts stay available while rows seen by
+// an unfinished read replace older knowledge of those rows. Fixtures follow
+// the explorer's two lanes: the by-address list row has no lists or FIAT_CODE;
+// the by-index detail does.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, act } from '@testing-library/react';
@@ -21,10 +19,11 @@ import React from 'react';
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
 import { Send } from '../../../packages/core/src/shared/routes/Send.jsx';
 import { useFakeTimeouts } from '../../helpers/fakeTimeouts.js';
-
-vi.mock('../../../packages/core/src/shared/hooks/usePriceAlertPrices.js', () => ({
-    usePriceAlertPrices: () => () => 0.058,
-}));
+import {
+    _resetPriceLookupForTests,
+    configureFiatRateSource,
+    refreshFiatRates,
+} from '../../../packages/core/src/flows/priceLookup.js';
 
 const CHAIN_ID = 'bitcoin-mainnet';
 const FROM = 'bc1qsendersendersendersendersendersendersa';
@@ -48,6 +47,16 @@ const TOKEN_DISPENSER_ROW = {
 };
 const ORACLE_ADDRESS = 'bc1qoracleoracleoracleoracleoracleoracle01';
 const BRIDGE_ESCROW = '17BridgeLtcXChainXXXXXXXXXXa5uRRy';
+let dispenserRate = 58_000;
+let priceNow = Date.parse('2026-12-26T12:00:00Z');
+
+async function publishDispenserRate(rate) {
+    dispenserRate = rate;
+    priceNow += 60_000;
+    await act(async () => {
+        await refreshFiatRates({ chainCoins: ['bitcoin'], fiatCurrency: 'USD', force: true });
+    });
+}
 
 function mount(extraMessaging = {}, sendProps = {}) {
     const base = {
@@ -72,6 +81,7 @@ function mount(extraMessaging = {}, sendProps = {}) {
         sendToken: vi.fn().mockResolvedValue({ txid: 'deadbeef' }),
         getAddressHistory: vi.fn().mockResolvedValue([]),
         getDispensersForAddress: vi.fn().mockResolvedValue({ data: [] }),
+        getDispenserByActionIndex: vi.fn().mockResolvedValue(COIN_DISPENSER_ROW),
         ...extraMessaging,
     };
     const messaging = new Proxy(base, {
@@ -112,11 +122,29 @@ async function flushTimers() {
 
 beforeEach(() => {
     useFakeTimeouts();
+    _resetPriceLookupForTests();
+    dispenserRate = 58_000;
+    priceNow = Date.parse('2026-12-26T12:00:00Z');
+    configureFiatRateSource({
+        now: () => priceNow,
+        explorerUrlByCoin: { bitcoin: 'https://explorer.test' },
+        fetch: async () => ({
+            ok: true,
+            json: async () => ({
+                data: [{
+                    coin_pair: 'BTC/USD',
+                    price: String(dispenserRate),
+                    block_timestamp: Math.floor(priceNow / 1000) - 60,
+                }],
+            }),
+        }),
+    });
 });
 
 afterEach(() => {
     cleanup();
     vi.useRealTimers();
+    _resetPriceLookupForTests();
 });
 
 // Single's one recipient (1 XCHAIN to `first`) opens as Multi's first row, and
@@ -291,12 +319,12 @@ describe('Send review: destination matches an open dispenser', () => {
                 ...oracleRow, fiat_code: 'USD', fiat_amount: null,
             }),
             oracleFeeds: vi.fn().mockResolvedValue([{
-                coin: 'BTC', tick: 'DOGI', fiat: 'USD', live: { value: '0.1' },
+                coin: 'BTC', tick: 'DOGI', fiat: 'USD', live: { value: '0.2' },
             }]),
         });
-        await fillAndReview({ to: DISPENSER_ADDR, amount: '2.5' });
+        await fillAndReview({ to: DISPENSER_ADDR, amount: '0.000006' });
 
-        expect(screen.getByText(/worth about 0\.145 USD, below the 0\.2 USD needed for one fill/i))
+        expect(screen.getByText(/worth about 0\.348 USD, below the 0\.4 USD needed for one fill/i))
             .toBeInTheDocument();
         expect(screen.getByText(/payment isn't returned/i)).toBeInTheDocument();
     });
@@ -358,4 +386,132 @@ describe('Send review: destination matches an open dispenser', () => {
         await lookupSettled(messaging);
         expect(screen.queryByText(/This pays dispenser/)).toBeNull();
     });
+
+    it('does not sign when the final read changes the notice and the next tap proceeds', async () => {
+        const getDispensersForAddress = vi.fn().mockResolvedValue({ data: [COIN_DISPENSER_ROW], total: 1 });
+        const messaging = mount({ getDispensersForAddress });
+        await fillAndReview({ to: DISPENSER_ADDR, amount: '0.02' });
+        expect(screen.getByText(/This pays dispenser #9001/)).toBeInTheDocument();
+        getDispensersForAddress.mockClear();
+        getDispensersForAddress.mockResolvedValue({ data: [{
+            ...COIN_DISPENSER_ROW, current_status: 'empty', escrow_remaining: '0',
+        }], total: 1 });
+
+        const password = screen.queryByLabelText('Password');
+        if (password) fireEvent.change(password, { target: { value: 'pw' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+        await flushTimers();
+        expect(screen.getByText('This dispenser is empty, so this payment would buy nothing.'))
+            .toBeInTheDocument();
+        expect(messaging.sendToken).not.toHaveBeenCalled();
+        expect(getDispensersForAddress).toHaveBeenCalledTimes(1);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+        await flushTimers();
+        expect(messaging.sendToken).toHaveBeenCalledOnce();
+        expect(getDispensersForAddress).toHaveBeenCalledTimes(2);
+    });
+
+    it.each(['detail', 'list'])('keeps a true refusal when the fresh %s read fails', async (failedPart) => {
+        let fail = false;
+        const listed = { ...COIN_DISPENSER_ROW, state: { status: 'open', allow_list: '77' } };
+        const getDispensersForAddress = vi.fn().mockResolvedValue({ data: [COIN_DISPENSER_ROW], total: 1 });
+        const messaging = mount({
+            getDispensersForAddress,
+            sendToken: vi.fn(() => new Promise(() => {})),
+            getDispenserByActionIndex: vi.fn(async () => {
+                if (fail && failedPart === 'detail') throw new Error('detail failed');
+                return listed;
+            }),
+            getListByActionIndex: vi.fn(async () => {
+                if (fail && failedPart === 'list') throw new Error('list failed');
+                return { list: [{ address: DISPENSER_ADDR }] };
+            }),
+        });
+        await fillAndReview({ to: DISPENSER_ADDR, amount: '0.02' });
+        expect(screen.getByText(/isn't allowed to buy/)).toBeInTheDocument();
+        fail = true;
+        const password = screen.queryByLabelText('Password');
+        if (password) fireEvent.change(password, { target: { value: 'pw' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+        await flushTimers();
+
+        expect(messaging.sendToken).toHaveBeenCalledOnce();
+        expect(screen.getByText(/isn't allowed to buy/)).toBeInTheDocument();
+        expect(screen.queryByText(/Dispenser information changed/)).toBeNull();
+        expect(getDispensersForAddress).toHaveBeenCalledTimes(2);
+    });
+
+    it('stops and names a dispenser seen closed in an unfinished address read', async () => {
+        let current = COIN_DISPENSER_ROW;
+        const oldRows = Array.from({ length: 1100 }, (_, index) => ({
+            ...COIN_DISPENSER_ROW,
+            action_index: String(5000 - index),
+            current_status: 'cancelled',
+        }));
+        const getDispensersForAddress = vi.fn(async ({ opts }) => {
+            const page = opts?.page || 1;
+            const rows = [current, ...oldRows];
+            return {
+                data: rows.slice((page - 1) * 100, page * 100),
+                total: rows.length,
+            };
+        });
+        const messaging = mount({
+            getDispensersForAddress,
+            sendToken: vi.fn(() => new Promise(() => {})),
+        });
+        await fillAndReview({ to: DISPENSER_ADDR, amount: '0.02' });
+        expect(screen.getByText(/This pays dispenser #9001/)).toBeInTheDocument();
+
+        current = { ...current, current_status: 'cancelled' };
+        const password = screen.queryByLabelText('Password');
+        if (password) fireEvent.change(password, { target: { value: 'pw' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+        await flushTimers();
+
+        expect(screen.getByText(/Dispenser #9001 is closed/)).toBeInTheDocument();
+        expect(screen.getByText(/Dispenser information changed/)).toBeInTheDocument();
+        expect(messaging.sendToken).not.toHaveBeenCalled();
+    });
+
+    it('keeps refreshed facts live when the price crosses a fill and the next read fails', async () => {
+        dispenserRate = 70_000;
+        const fiat = {
+            ...COIN_DISPENSER_ROW,
+            get_amount: null,
+            fiat_code: 'USD',
+            fiat_amount: '1000',
+        };
+        const getDispensersForAddress = vi.fn()
+            .mockResolvedValueOnce({ data: [fiat], total: 1 })
+            .mockResolvedValue({ data: [fiat, { ...fiat, action_index: '9005' }], total: 2 });
+        const messaging = mount({
+            getDispensersForAddress,
+            sendToken: vi.fn(() => new Promise(() => {})),
+            getDispenserByActionIndex: vi.fn(async ({ actionIndex }) => ({
+                ...fiat, action_index: actionIndex,
+            })),
+        });
+        await fillAndReview({ to: DISPENSER_ADDR, amount: '0.02' });
+        expect(screen.queryByText(/below the 1000 USD needed for one fill/i)).toBeNull();
+        const password = screen.queryByLabelText('Password');
+        if (password) fireEvent.change(password, { target: { value: 'pw' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+        await flushTimers();
+        expect(messaging.sendToken).not.toHaveBeenCalled();
+        expect(screen.getByText(/Dispenser information changed/)).toBeInTheDocument();
+
+        await publishDispenserRate(40_000);
+        await flushTimers();
+        expect(screen.getAllByText(/worth about 800 USD, below the 1000 USD needed for one fill/i))
+            .toHaveLength(2);
+        getDispensersForAddress.mockRejectedValue(new Error('offline'));
+        fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+        await flushTimers();
+
+        expect(messaging.sendToken).toHaveBeenCalledOnce();
+        expect(screen.getAllByText(/below the 1000 USD needed for one fill/i)).toHaveLength(2);
+    });
+
 });

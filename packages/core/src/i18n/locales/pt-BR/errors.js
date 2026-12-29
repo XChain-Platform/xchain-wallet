@@ -41,6 +41,10 @@ const messages = {
     'vaultUnavailable.incomplete.region': 'Limpar o que restou desta carteira',
     'vaultUnavailable.incomplete.note': 'Isso limpa o que restou da carteira neste dispositivo para que você possa restaurá-la com a frase de recuperação ou um backup criptografado. Nada é alterado na blockchain.',
     'vaultUnavailable.incomplete.failed': 'Não foi possível redefinir esta carteira. Tente novamente ou reinicie o aplicativo e tente mais uma vez.',
+    'encoder.trackerNotReady':
+        'O serviço que acompanha seu saldo disponível ainda está se atualizando; esse atraso é nosso, não um problema da sua carteira nem do seu endereço. Nada foi assinado, enviado ou gasto. Aguarde um momento e tente novamente.',
+    'encoder.trackerCatchingUp':
+        'O serviço que acompanha seu saldo disponível ainda está se atualizando. Esse atraso é nosso, não um problema da sua carteira nem do seu endereço. Aguarde um momento e tente novamente.',
 };
 
 export default messages;

@@ -1179,8 +1179,7 @@ export const ActivityEntryRow = memo(function ActivityEntryRow({ entry, walletAd
     // A row in the 'other' bucket reads its own action, as History's rows do.
     const label = activityEntryLabel(entry, walletAddresses);
     const direction = kind === 'send' ? 'out' : kind === 'receive' ? 'in' : null;
-    // One formatter with History: a SEND carries whole units, every other
-    // action base units.
+    // One formatter with History; it knows which field counts base units.
     const amount = activityRowAmount(entry, {
         divisibility: tokenInfo?.divisibility ?? 8,
         direction,

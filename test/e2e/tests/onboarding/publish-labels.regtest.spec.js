@@ -104,7 +104,7 @@ const NOTES_CANARY = `ZQ7NOTE${RUN_TAG}`;
  * refuses by name instead.
  */
 const NODE = {
-    RLTC: { container: 'xchain-node-litecoin-regtest-node', cli: 'litecoin-cli', conf: '/etc/litecoin/litecoin.conf' },
+    RLTC: { container: `${process.env.XC_REGTEST_STACK_PREFIX || 'xchain-node'}-litecoin-regtest-node`, cli: 'litecoin-cli', conf: '/etc/litecoin/litecoin.conf' },
 }[REGTEST_COIN];
 
 const SSH_HOST = process.env.XC_REGTEST_SSH_HOST || 'localhost';

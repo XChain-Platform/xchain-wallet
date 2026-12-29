@@ -28,11 +28,13 @@ import { userFacingMessage } from '../utils/userFacingMessage.js';
  * @param {object} props
  * @param {string} props.title
  * @param {string} [props.message]
+ * @param {string} [props.detail]        second paragraph under the message
  * @param {string} [props.confirmLabel]  defaults to "Confirm"
  * @param {import('react').ReactNode} [props.confirmIcon] icon on the confirm button; left out, the label picks it
  * @param {string} [props.cancelLabel]   defaults to "Cancel"
  * @param {boolean} [props.danger]       style the confirm button as destructive
  * @param {boolean} [props.busy]         keep the dialog open and disable dismissal while confirming
+ * @param {boolean} [props.confirmDisabled] disable confirmation while inputs are incomplete
  * @param {string | null} [props.error]  confirmation failure shown inside the dialog
  * @param {() => void} props.onConfirm
  * @param {() => void} props.onCancel
@@ -40,11 +42,13 @@ import { userFacingMessage } from '../utils/userFacingMessage.js';
 export function ConfirmModal({
     title,
     message,
+    detail,
     confirmLabel = t('common.confirm'),
     confirmIcon,
     cancelLabel = t('common.cancel'),
     danger = false,
     busy = false,
+    confirmDisabled = false,
     error = null,
     onConfirm,
     onCancel,
@@ -56,7 +60,7 @@ export function ConfirmModal({
     const confirm = useCallback((event) => {
         event?.preventDefault();
         // Hold the first activation while the parent closes the dialog or exposes its busy state.
-        if (busy || confirmingRef.current) return;
+        if (busy || confirmDisabled || confirmingRef.current) return;
         confirmingRef.current = true;
         const confirmationId = ++confirmationIdRef.current;
         const release = () => {
@@ -76,11 +80,12 @@ export function ConfirmModal({
             release();
             throw error;
         }
-    }, [busy, onConfirm]);
+    }, [busy, confirmDisabled, onConfirm]);
     const rootRef = useRef(null);
     const panelRef = useRef(null);
     const titleId = useId();
     const messageId = useId();
+    const detailId = useId();
     useFocusTrap(panelRef, { active: true });
     // The trap also inerts the background outside the modal root. A second
     // inert lock here outlived the trap on close, so the browser refused the
@@ -108,7 +113,7 @@ export function ConfirmModal({
             titleId={titleId}
             titleAs="p"
             aria-labelledby={titleId}
-            aria-describedby={message ? messageId : undefined}
+            aria-describedby={[message && messageId, detail && detailId].filter(Boolean).join(' ') || undefined}
             aria-busy={busy ? 'true' : 'false'}
             onBackdrop={cancel}
             tabIndex={-1}
@@ -123,7 +128,7 @@ export function ConfirmModal({
                         icon={confirmIcon}
                         onClick={confirm}
                         loading={busy}
-                        disabled={busy}
+                        disabled={busy || confirmDisabled}
                     >
                         {confirmLabel}
                     </Button>
@@ -131,6 +136,7 @@ export function ConfirmModal({
             )}
         >
             {message ? <p id={messageId}>{message}</p> : null}
+            {detail ? <p id={detailId}>{detail}</p> : null}
             {error ? (
                 <StatusMessage variant="error">
                     {userFacingMessage(

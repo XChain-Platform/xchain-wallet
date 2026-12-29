@@ -43,7 +43,9 @@
 //     legacy or BIP143 hash.
 //   - p2tr key path: the BIP341 signature hash over every input's amount and
 //     script, verified with BIP340 against the output key.
-// Script-path spends, an annex, any other sighash type and any other script are
+//   - p2tr envelope reveals, only for a caller that asks (`envelopeReveal`): the
+//     exact spend verifyEnvelopeReveal.js recognizes, under the BIP342 leaf hash.
+// Any other script-path spend, an annex, any other sighash type and any other script are
 // refused as unverifiable. Litecoin and Dogecoin use these same hashes.
 //
 // Cost: the BIP143 and BIP341 whole-transaction hashes are computed once, so a
@@ -52,9 +54,10 @@
 
 import { schnorr } from '@noble/curves/secp256k1';
 import { sha256 } from '@noble/hashes/sha2';
-import { bech32, createBase58check } from '@scure/base';
+import { bech32, bech32m, createBase58check } from '@scure/base';
 import { readSignedRawTx } from './verifySignedTx.js';
 import { checkCarrierSpend, parseCarrierScript } from './verifyCarrierReveal.js';
+import { readEnvelopeSpend } from './verifyEnvelopeReveal.js';
 import {
     SignatureMismatchError,
     bip143Digester,
@@ -180,17 +183,20 @@ function checkScriptSpend(items, scriptHex, digestFor, wantSighash) {
         : checkMultisig(items, scriptHex, digestFor, wantSighash);
 }
 
-/** The BIP341 key-path SIGHASH_DEFAULT / SIGHASH_ALL digest builder. */
+/**
+ * The BIP341 SIGHASH_DEFAULT / SIGHASH_ALL digest builder: the key path, or the
+ * BIP342 script path when a leaf hash is given.
+ */
 function bip341Digester(tx, amounts, scripts) {
     const shaPrevouts = sha256Hex(tx.inputs.map(outpoint).join(''));
     const shaAmounts = sha256Hex(amounts.map((a) => uintLE(a, 8)).join(''));
     const shaScripts = sha256Hex(scripts.map(varSlice).join(''));
     const shaSequences = sha256Hex(tx.inputs.map((input) => uintLE(input.sequence, 4)).join(''));
     const shaOutputs = sha256Hex(serializeOutputs(tx.outputs));
-    return (index, hashType) => taggedHash('TapSighash', `00${uintLE(hashType, 1)}`
+    return (index, hashType, leafHash = '') => taggedHash('TapSighash', `00${uintLE(hashType, 1)}`
         + uintLE(tx.version >>> 0, 4) + uintLE(tx.locktime, 4)
         + shaPrevouts + shaAmounts + shaScripts + shaSequences + shaOutputs
-        + `00${uintLE(index, 4)}`);
+        + (leafHash ? `02${uintLE(index, 4)}${leafHash}00ffffffff` : `00${uintLE(index, 4)}`));
 }
 
 /**
@@ -201,9 +207,10 @@ function bip341Digester(tx, amounts, scripts) {
  * @param {string} params.txHex
  * @param {Prevout[]} params.prevouts      one per input, in input order
  * @param {string} params.signerId         names the route in the error
+ * @param {boolean} [params.envelopeReveal]  also verify a Taproot envelope reveal
  * @throws {SignatureMismatchError}
  */
-export function assertTxSignaturesVerify({ txHex, prevouts, signerId }) {
+export function assertTxSignaturesVerify({ txHex, prevouts, signerId, envelopeReveal = false }) {
     let tx;
     let signatures;
     try {
@@ -290,7 +297,9 @@ export function assertTxSignaturesVerify({ txHex, prevouts, signerId }) {
             }
         } else if ((m = /^5120([0-9a-f]{64})$/.exec(script))) {
             if (scriptSigHex.length !== 0) throw fail('a p2tr input carries a scriptSig');
-            if (witness.length !== 1) throw fail('only a key-path spend with no annex can be verified');
+            const reveal = envelopeReveal ? readEnvelopeSpend(scriptSigHex, witness) : null;
+            if (!reveal && witness.length !== 1) throw fail('only a key-path spend with no annex can be verified');
+            if (reveal && reveal.outputKey !== m[1]) throw fail('the leaf and control block do not match the prevout');
             const sigHex = witness[0];
             if (sigHex.length !== 128 && sigHex.length !== 130) throw fail('the signature is not 64 or 65 bytes');
             const hashType = sigHex.length === 130 ? parseInt(sigHex.slice(128), 16) : SIGHASH_DEFAULT;
@@ -306,7 +315,7 @@ export function assertTxSignaturesVerify({ txHex, prevouts, signerId }) {
             if (!bip341) bip341 = bip341Digester(tx, amounts, scripts);
             let ok = false;
             try {
-                ok = schnorr.verify(hexToBytes(sigHex.slice(0, 128)), bip341(i, hashType), hexToBytes(m[1]));
+                ok = schnorr.verify(hexToBytes(sigHex.slice(0, 128)), bip341(i, hashType, reveal?.leafHash), hexToBytes(reveal?.leafKey ?? m[1]));
             } catch {
                 ok = false;
             }
@@ -370,6 +379,12 @@ function spentScriptOf(scriptSigHex, witness) {
     return null;
 }
 
+/** The Taproot output an envelope reveal spends, in spentScriptOf's shape, or null. */
+function spentEnvelopeOf(scriptSigHex, witness) {
+    const reveal = readEnvelopeSpend(scriptSigHex, witness);
+    return reveal && { script: `5120${reveal.outputKey}`, kind: 'bech32', version: 1, program: reveal.outputKey };
+}
+
 /**
  * Encode the address of a spent script under the chain's network parameters
  * (the bitcoinjs network shape: `bech32`, `pubKeyHash`, `scriptHash`), or null
@@ -378,7 +393,8 @@ function spentScriptOf(scriptSigHex, witness) {
 function addressOf(spent, network) {
     if (spent.kind === 'bech32') {
         if (typeof network?.bech32 !== 'string' || network.bech32.length === 0) return null;
-        return bech32.encode(network.bech32, [spent.version, ...bech32.toWords(hexToBytes(spent.program))]);
+        const coder = spent.version === 0 ? bech32 : bech32m;
+        return coder.encode(network.bech32, [spent.version, ...coder.toWords(hexToBytes(spent.program))]);
     }
     const version = network?.[spent.version];
     if (!Number.isInteger(version) || version < 0 || version > 0xff) return null;
@@ -405,10 +421,11 @@ export const PREVOUT_NOT_UNSPENT = 'PREVOUT_NOT_UNSPENT';
  * @param {(address: string) => Promise<any>} params.getUtxos     encoder.getUTXOs
  * @param {{ bech32?: string, pubKeyHash?: number, scriptHash?: number }} params.network
  * @param {string} params.signerId
+ * @param {boolean} [params.envelopeReveal]  also look up the coin a Taproot envelope reveal spends
  * @returns {Promise<Prevout[]>}
  * @throws {SignatureMismatchError} when any input's prevout cannot be established
  */
-export async function prevoutsFromTracker({ txHex, getUtxos, network, signerId }) {
+export async function prevoutsFromTracker({ txHex, getUtxos, network, signerId, envelopeReveal = false }) {
     let tx;
     let signatures;
     try {
@@ -420,7 +437,8 @@ export async function prevoutsFromTracker({ txHex, getUtxos, network, signerId }
         throw new SignatureMismatchError(signerId, 'no UTXO source can report the coins this transaction spends');
     }
     const plan = tx.inputs.map((input, i) => {
-        const spent = spentScriptOf(signatures[i].scriptSigHex, signatures[i].witness);
+        const { scriptSigHex, witness } = signatures[i];
+        const spent = spentScriptOf(scriptSigHex, witness) ?? (envelopeReveal ? spentEnvelopeOf(scriptSigHex, witness) : null);
         const address = spent ? addressOf(spent, network) : null;
         if (!address) {
             throw new SignatureMismatchError(signerId, `input ${i}: its spending data names no address whose coins can be looked up`);
@@ -469,9 +487,11 @@ export async function prevoutsFromTracker({ txHex, getUtxos, network, signerId }
  * @param {string} params.txHex
  * @param {string|null} [params.psbtHex]    the PSBT the transaction finalizes, when held
  * @param {string} params.signerId          names the route in the error
+ * @param {boolean} [params.envelopeReveal]  also verify a Taproot envelope reveal; only the
+ *   queued broadcast route sets it, for the reveal this wallet signed and stored
  * @throws {SignatureMismatchError}
  */
-export async function assertBroadcastSignaturesVerify({ sdk, txHex, psbtHex = null, signerId }) {
+export async function assertBroadcastSignaturesVerify({ sdk, txHex, psbtHex = null, signerId, envelopeReveal = false }) {
     let decomposed = null;
     if (typeof psbtHex === 'string' && psbtHex.length > 0 && typeof sdk?.wallet?.decomposePsbt === 'function') {
         try {
@@ -487,6 +507,7 @@ export async function assertBroadcastSignaturesVerify({ sdk, txHex, psbtHex = nu
             getUtxos: typeof sdk?.encoder?.getUTXOs === 'function' ? (address) => sdk.encoder.getUTXOs(address) : null,
             network: typeof sdk?.wallet?.getBitcoinNetwork === 'function' ? sdk.wallet.getBitcoinNetwork() : null,
             signerId,
+            envelopeReveal,
         });
-    assertTxSignaturesVerify({ txHex, prevouts, signerId });
+    assertTxSignaturesVerify({ txHex, prevouts, signerId, envelopeReveal });
 }

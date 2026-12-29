@@ -36,8 +36,8 @@ const OLDER_BATCH_QUOTE = Object.freeze({
 });
 
 // What a form in the popup receives: the boundary keeps only name and message.
-function crossed(quote) {
-    const err = new NativeFeeForfeitError({ reason: 'unsupported', quote });
+function crossed(quote, reason = 'unsupported') {
+    const err = new NativeFeeForfeitError({ reason, quote });
     return { name: err.name, message: err.message };
 }
 
@@ -89,6 +89,20 @@ describe('nativeFeeErrorMessage for a refused batch', () => {
         });
         expect(msg).toBe(nativeFeeErrorMessage(crossed(EXECUTE_LEG_QUOTE), { coinTicker: 'DOGE', mandatory: true }));
         expect(msg).toContain('Send the contract call as its own transaction.');
+    });
+
+    it('uses the shared cross-chain notice when a batch contains a refused trade', () => {
+        const quote = {
+            supported: true,
+            valid: false,
+            action: 'BATCH',
+            error: 'invalid: GET_COIN (cross-chain not enabled)',
+        };
+        const msg = submitFailureMessage(crossed(quote, 'invalid'), {
+            coinTicker: 'DOGE', mandatory: true, chainId: 'dogecoin-mainnet', fallback: 'fallback',
+        });
+        expect(msg).toBe("Trades between two chains aren't open on mainnet yet. Nothing was signed or sent.");
+        expect(msg).not.toContain('Waiting will not change this');
     });
 
     it('leaves the refusal of a single action unchanged', () => {

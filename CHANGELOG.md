@@ -7,17 +7,94 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.344.4] - 2026-12-25
+## [1.0.1] - 2026-12-29
+
+### Changed
+- This release brings everything listed under 1.0.0 below.
+- The wallet works the same as in 1.0.0.
+- Release checks and tests are updated.
+
+## [1.0.0] - 2026-12-28
+
+Version 1.0.0 was not published, and its changes are part of 1.0.1.
 
 ### Added
-- Large Send detects recipients that an earlier Large Send already paid, with no screen change yet.
-- Large Send has crash-point tests for safe resume.
+- Website requests show their protocol fee on Litecoin and Dogecoin before approval and will not sign for more than the amount shown.
+- Large Send has a full review page for the source, network, people, amounts, transactions, and fee.
+- The Large Send job page lists every transaction and says when the job is sending, waiting, paused, or finished.
+- Large Send warns when the same list is already being sent.
+- The wallet warns before a payment to a dispenser that is closed, empty, or changed.
+- Contract publishing reviews the exact settings that will be signed.
+- A seller gets a notice when an order has not been paid.
+
+### Changed
+- Large Send opens on the active address for the selected blockchain.
+- Large Send waits for balances before a list can be chosen and keeps trying while the service is busy.
+- Large Send offers Resume only when a paused job can continue.
+- The Large Send confirm window names the amount or number of tokens, the people, the transactions, and the network fee.
+- Batches check contract call gas before signing.
+- Contract publishing and contract calls show the gas limit that applies at the current block height.
+- History explains when a contract did not fit in its block.
+- The wallet gives a plain notice when a trade between blockchains is not open.
+- Order reviews make clear that amounts are limits and a trade can finish at a better price.
+- A finished order shows the amount it actually gave after all of its matches are settled.
+- Cancel waits for open payments to finish.
+- Linux packages open on a clean desktop without extra libraries.
+- The contract publish review shows the fee limit, the protocol fee, and an estimated network fee for all parts.
+- Contract publishing stops when the fee would pass the limit shown.
+- Contract publishing refuses code the network does not accept before anything is paid.
+- The wallet gives a clear reason in plain words when a contract cannot be published.
+- History shows Failed or Did Not Run for contract calls and publishes.
+- A batch that cannot be priced says so on its review.
+- The help for mint settings says that a blank field keeps the current value.
+- A review waits while the balance service catches up, and leaving or editing the form ends the wait.
+- Max and multisig start also wait while the balance service catches up.
+- Max says when its amount is an estimate.
+- Pages say in plain words when the balance service causes a delay.
+- The wallet says when sending tokens to another blockchain is not open yet.
+- Wallet shells use xchain-sdk 1.0.13.
 
 ### Fixed
-- Batched contract calls are refused before they run out of gas and allowed once the explorer validates the whole batch.
-- Contract calls are checked before being built, and refused attestation requests explain why.
-- Litecoin and Dogecoin site requests include the mandatory network fee.
-- Large Send recovers when its funding transaction drops from the network.
+- Token mint and callback updates send only the settings you changed.
+- Switching token or network in token settings clears the choices made for the last one.
+- Queued sends that take two transactions finish on Bitcoin and Litecoin.
+- An interrupted Large Send can continue, and its job page counts each person once.
+- A Large Send that only needs its payments checked says so.
+- A pending payment without a memo shows its amount and token.
+- A pending payment to several people shows only the amount you receive.
+- A token page shows mints, stakes and airdrops in whole tokens.
+- The Send page no longer blinks or loses keyboard focus while it opens.
+
+## [0.344.6] - 2026-12-25
+
+### Fixed
+- The desktop app opens its window again instead of stopping on an error message.
+- A desktop release is held back unless its window opens on Mac and Linux.
+
+## [0.344.5] - 2026-12-25
+
+### Fixed
+- A send that gets no answer is looked up on the network before it is called unsent.
+- A two-part send shows as confirmed only after its second transaction is in a block.
+- A queued two-part send keeps its signed second half until it can be sent, including after a fee bump.
+- Tokens held for a two-part send that can no longer finish return to your balance.
+- A send refused because it may already have gone through asks you to check your activity first.
+- Auto pay does not pay a match again once a payment for it was signed, even if you remove that payment.
+- Auto pay waits when it cannot read your earlier payments.
+- Auto pay keeps matches on different chains separate.
+- Payment deadline notices ask you to check your activity first when a payment may already have gone through.
+- A donation is not paid twice when its payment confirms while you remove a queued entry.
+- A queued two-part send is not marked sent while its saved record cannot be read.
+- History no longer says nothing was sent when a send that failed while the wallet was locked may have gone out.
+- A confirmed coin send stays in History.
+- A queued speed up or cancel leaves the queue once the original transaction confirms.
+- Closing a queued speed up keeps the unsent second half of the original send.
+- A queued speed up of a second transaction stays ready until that transaction confirms.
+- The extension asks you to check your activity first when it loses the reply to a request that may have sent.
+- The desktop app does the same when it loses a reply.
+- A send that fails after its first transaction went out asks you to check your activity first.
+- A publish or upload that stops partway says how to finish without paying again.
+- A large send that stops partway names the batch it is at.
 
 ## [0.344.3] - 2026-12-24
 

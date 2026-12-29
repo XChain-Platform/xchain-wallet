@@ -13,6 +13,7 @@ import {
     RbfNotSupportedError,
     sendRbfRequest,
 } from '../../../packages/core/src/flows/rbfReplace.js';
+import { WALLET_POLICY_ACTIVATION_CASES } from '../../helpers/walletPolicyActivations.js';
 
 const SOURCE = 'bcrt1qsource';
 const DESTINATION = 'bcrt1qdestination';
@@ -254,6 +255,43 @@ describe('RBF request guard and cleanup branches', () => {
         expect(cpfpTx).toHaveBeenCalledOnce();
         expect(replaceTx).toHaveBeenCalledOnce();
     });
+
+    it.each(WALLET_POLICY_ACTIVATION_CASES)(
+        'routes %s through RBF at height - 1 and CPFP at the activation height',
+        async (chainId, activation) => {
+            const descriptorWithoutRbf = {
+                coin: chainId.split('-')[0],
+                networkKind: chainId.split('-')[1],
+                feeStrategy: { rbfSupported: false },
+            };
+            const candidate = entry({
+                chainId,
+                pending: { rbf: true, hasStoredPlan: true, hasWalletChange: true },
+            });
+            const runAt = async (watermark) => {
+                const replaceTx = vi.fn(async () => ({ replacementTxHash: '22'.repeat(32) }));
+                const cpfpTx = vi.fn(async () => ({ replacementTxHash: '33'.repeat(32) }));
+                await replaceFromHistoryEntry({
+                    messaging: {
+                        replaceTx,
+                        cpfpTx,
+                        getIndexerWatermark: vi.fn(async () => ({ watermark })),
+                    },
+                    entry: candidate,
+                    strategy: 'speedup',
+                    descriptor: descriptorWithoutRbf,
+                });
+                return { replaceTx, cpfpTx };
+            };
+
+            const before = await runAt(activation - 1);
+            expect(before.replaceTx).toHaveBeenCalledOnce();
+            expect(before.cpfpTx).not.toHaveBeenCalled();
+            const active = await runAt(activation);
+            expect(active.replaceTx).not.toHaveBeenCalled();
+            expect(active.cpfpTx).toHaveBeenCalledOnce();
+        },
+    );
 });
 
 describe('RBF cancel acknowledgement for XChain actions', () => {

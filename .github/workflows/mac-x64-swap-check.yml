@@ -1,4 +1,5 @@
-# The macOS x64 zip, built and inspected on a machine that is NATIVELY Intel.
+# The macOS x64 zip, built, inspected and launched on a machine that is
+# NATIVELY Intel.
 #
 # WHY THIS FILE EXISTS. The `mac-x64` rehearsal device is the M3 Ultra Mac
 # Studio running the x64 build under Rosetta. electron-updater's MacUpdater
@@ -8,12 +9,17 @@
 # the x64 zip is the only zip it can be offered.
 #
 # WHAT THIS JOB IS NOT. It is not an update swap, an attestation, or release
-# record evidence. It checks a native x64 build and its channel pointer as a CI
-# gate. The mac-x64 swap remains unwitnessed on the named rehearsal device.
+# record evidence. It checks a native x64 build, its channel pointer and that the
+# app opens its window, as a CI gate. The mac-x64 swap remains unwitnessed on the
+# named rehearsal device.
 #
-# NO SECRETS, NO SIGNING, NO UPLOAD OF BUILDS.
+# NO SECRETS, NO SIGNING, NO UPLOAD OF BUILDS. The app launched here is unsigned,
+# which macOS allows for x64 code that was never quarantined, and a build on this
+# machine is not. So this says nothing about the signature or the hardened
+# runtime: release.yml launches the signed x64 zip in launch-macos-x64.
+# This one can be started by hand on a branch, before a tag exists.
 
-name: macOS x64 native build check
+name: macOS x64 native build and launch check
 
 on:
   push:
@@ -29,7 +35,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-check:
+  build-and-launch-check:
     runs-on: macos-15-intel
     timeout-minutes: 90
     steps:
@@ -84,3 +90,8 @@ jobs:
           console.log(JSON.stringify({native,binary:arch.trim(),zips,pointerMatchesStagedZip:pointerMatches},null,2));
           process.exit(ok?0:1);
           " "$bin"
+
+      # Needs a desktop session (launchctl managername = Aqua). Without one the
+      # probe refuses and names it.
+      - name: Launch probe - the x64 app must open its window on Intel
+        run: node tools/release/launch-probe.mjs swap-check --require-native x64 --timeout 120

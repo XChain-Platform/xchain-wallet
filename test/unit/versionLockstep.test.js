@@ -34,6 +34,13 @@ function filesBelow(path, accept) {
     });
 }
 
+// Matches a whole version number only, so 1.2.30 does not count as 1.2.3. A
+// fourth part still counts, because the Windows package writes 1.2.3 as 1.2.3.0.
+function namesVersion(line, version) {
+    const escaped = version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(?<!\\d)(?<!\\d\\.)${escaped}(?!\\d)`).test(line);
+}
+
 describe('wallet version lockstep', () => {
     it('uses buildInfo as the version declared by every shipping package and manifest', () => {
         const packageFiles = [
@@ -69,11 +76,28 @@ describe('wallet version lockstep', () => {
     it('keeps the current release number out of unit-test fixtures', () => {
         const hardCoded = filesBelow('test/unit', (name) => /\.test\.[jt]sx?$/.test(name))
             .flatMap((path) => read(path).split('\n').flatMap((line, index) => (
-                line.includes(WALLET_VERSION)
+                namesVersion(line, WALLET_VERSION)
                     ? [`${relative(ROOT, path)}:${index + 1}`]
                     : []
             )));
 
         expect(hardCoded, 'import WALLET_VERSION from buildInfo instead').toEqual([]);
+    });
+
+    it.each([
+        [`version: '${WALLET_VERSION}'`, true],
+        [`v${WALLET_VERSION}`, true],
+        [`xchain-wallet-${WALLET_VERSION}-arm64.dmg`, true],
+        [`xchain-wallet_${WALLET_VERSION}_amd64.deb`, true],
+        [`ships in ${WALLET_VERSION}.`, true],
+        [`${WALLET_VERSION}-beta.1`, true],
+        [`${WALLET_VERSION}.0`, true],
+        [`${WALLET_VERSION}0 then ${WALLET_VERSION}`, true],
+        [`${WALLET_VERSION}0`, false],
+        [`1${WALLET_VERSION}`, false],
+        [`4.${WALLET_VERSION}`, false],
+        [WALLET_VERSION.replaceAll('.', 'x'), false],
+    ])('reads %j as naming the current release: %s', (line, expected) => {
+        expect(namesVersion(line, WALLET_VERSION)).toBe(expected);
     });
 });

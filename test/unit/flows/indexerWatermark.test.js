@@ -52,7 +52,7 @@ describe('indexerWatermark', () => {
             status: { last_block: { RLTC: 700, RDOGE: 1234 } },
         });
         const r = await indexerWatermark({ sdkRegistry: registry, chainId: 'litecoin-regtest' });
-        expect(r.watermark).toBe(1234);
+        expect(r).toEqual({ chainId: 'litecoin-regtest', watermark: 1234, ownCoinHeight: false });
     });
 
     it('falls back to the max when the coin prefix key is missing/null', async () => {
@@ -61,7 +61,7 @@ describe('indexerWatermark', () => {
             status: { last_block: { RBTC: null, RLTC: 42 } },
         });
         const r = await indexerWatermark({ sdkRegistry: registry, chainId: 'bitcoin-regtest' });
-        expect(r.watermark).toBe(42);
+        expect(r).toEqual({ chainId: 'bitcoin-regtest', watermark: 42, ownCoinHeight: false });
     });
 
     it('returns null watermark when the SDK has no getStatus', async () => {

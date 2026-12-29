@@ -26,6 +26,7 @@
 // open is read once
 // through orders.detail, whose `state` block nets settled matches out of
 // give_remaining and reports `complete` or `filled` once the order is fully filled.
+// An order for coin whose whole give is taken stays Open here until then.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, EmptyState, Icon, ListPage, PageHeader, Screen, Select, Skeleton } from '@xchain-wallet/core/ui';
@@ -221,7 +222,12 @@ export function MyOrdersView({ walletId, accountId, onBack, onCreateOrder, onOpe
                 && String(it.row.status || 'valid') === 'valid');
             const fills = await readFillStates(messaging, candidates);
             if (requestId !== loadRequestId.current) return;
-            setItems(all.map((it) => ({ ...it, cancelledKeys, fill: fills.get(it.key) || null })));
+            // A cancelled order keeps its state only while a payment holds the cancel open.
+            const closing = (it) => {
+                const own = it.cancelled ? hydratedFillState(it.row) : null;
+                return own?.status === 'cancelling' ? own : null;
+            };
+            setItems(all.map((it) => ({ ...it, cancelledKeys, fill: fills.get(it.key) || closing(it) })));
             setLoadError(null);
         } catch {
             if (requestId !== loadRequestId.current) return;

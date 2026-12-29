@@ -96,7 +96,7 @@ describe('useConfirmAction watch request publication', () => {
         );
     });
 
-    it('publishes nothing for a call refused before compose', async () => {
+    it('publishes the completed request for an overridable finding', async () => {
         const hook = renderHook(() => useConfirmAction());
         const compose = vi.fn(async () => COMPOSED);
         let settled;
@@ -107,16 +107,21 @@ describe('useConfirmAction watch request publication', () => {
                 onApprove: vi.fn(),
                 preflightBeforeCompose: async () => ({
                     verdict: 'fail',
-                    findings: [{ code: 'ATTESTATION_BITCOIN_ONLY', severity: 'error', message: 'refused' }],
+                    findings: [{
+                        code: 'ATTESTATION_BITCOIN_ONLY',
+                        severity: 'error',
+                        overridable: true,
+                        message: 'refused',
+                    }],
                     unverified: [],
                 }),
             }).catch((error) => error);
         });
         await waitFor(() => expect(hook.result.current.phase).toBe('ready'));
 
-        expect(compose).not.toHaveBeenCalled();
+        expect(compose).toHaveBeenCalledOnce();
         const requests = watchBridge.sendSnapshot.mock.calls.map(([snapshot]) => snapshot?.request?.id).filter(Boolean);
-        expect(requests).toEqual([]);
+        expect(requests).toHaveLength(1);
         await act(async () => { await hook.result.current.reject(); });
         await expect(settled).resolves.toMatchObject({ reason: 'user-rejected' });
     });

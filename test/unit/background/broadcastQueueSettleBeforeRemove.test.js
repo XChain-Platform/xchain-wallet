@@ -161,7 +161,7 @@ async function lockWithEQueued({ broadcastTx = vi.fn() } = {}) {
     const chrome = stubChrome();
     const table = pendingTxTable();
     chrome.store[KEY] = {
-        queues: { [W]: [{ id: 'q-E', chainId: CHAIN, signedTxHex: SIGNED.txHex, summary: 'E', signedAt: 1, pendingTxId: 'p-E' }] },
+        queues: { [W]: [{ id: 'q-E', chainId: CHAIN, signedTxHex: SIGNED.txHex, summary: 'E', signedAt: 1, pendingTxId: 'p-E', broadcastUnanswered: false }] },
         settlements: [],
     };
     table.rows.set('p-E', {

@@ -12,6 +12,10 @@ import bitcoin from 'bitcoinjs-lib';
 import { describe, expect, it, vi } from 'vitest';
 import { submitWithSigner } from '../../../../packages/core/src/sdk/submitWithSigner.js';
 import { faithfulAtomicBuilds } from '../../../helpers/atomicBuild/faithfulBuild.js';
+import {
+    WALLET_POLICY_ACTIVATION_CASES,
+    walletPolicyTicker,
+} from '../../../helpers/walletPolicyActivations.js';
 
 const MULTISIGN_PSBT = readFileSync(
     join(process.cwd(), 'test', 'fixtures', 'multisign-send.psbt.txt'), 'utf8').trim();
@@ -26,7 +30,10 @@ function multisignPsbtWithFee(feeSats) {
     return psbt.toBase64();
 }
 
-function harness({ network = 'regtest', fees, feePerKb = 4_300, customOutputs = [], tamperedBuilds = [] }) {
+function harness({
+    network = 'regtest', chainId = `bitcoin-${network}`, blockHeight,
+    fees, feePerKb = 4_300, customOutputs = [], tamperedBuilds = [],
+}) {
     const responses = fees.map((fee, index) => ({
         psbt: multisignPsbtWithFee(fee),
         encoding: 'MULTISIGN',
@@ -39,6 +46,10 @@ function harness({ network = 'regtest', fees, feePerKb = 4_300, customOutputs = 
         encoder: { createTx, releaseInputs, broadcastTx },
         actions: { createAction: () => ({ actionString: 'DEPLOY|0|x|1', action: 'DEPLOY', version: 0 }) },
         wallet: { decomposePsbt: () => ({ inputs: [{}], outputs: [] }) },
+        explorer: { coin: walletPolicyTicker(chainId) },
+        getStatus: vi.fn(async () => ({
+            last_block: { [walletPolicyTicker(chainId)]: blockHeight },
+        })),
     };
     faithfulAtomicBuilds(sdk);
     const honestDecompose = sdk.wallet.decomposePsbt;
@@ -53,11 +64,10 @@ function harness({ network = 'regtest', fees, feePerKb = 4_300, customOutputs = 
         kind: 'software',
         signPsbt: vi.fn(async ({ psbtHex }) => ({ txHex: `TX(${psbtHex})`, txid: 'signed-txid' })),
     };
-    const chainId = `bitcoin-${network}`;
     const run = () => submitWithSigner({
         sdkRegistry: { get: () => sdk },
         chainRegistry: { get: () => ({
-            id: chainId, coin: 'bitcoin', networkKind: network, feeStrategy: { rbfSupported: true },
+            id: chainId, coin: chainId.split('-')[0], networkKind: network, feeStrategy: { rbfSupported: true },
         }) },
         chainId,
         actionData: { action: 'DEPLOY', params: { VERSION: '0', CODE: 'x', GAS_LIMIT: '1' } },
@@ -65,7 +75,7 @@ function harness({ network = 'regtest', fees, feePerKb = 4_300, customOutputs = 
         signer,
         signingPaths: [{ inputIndex: 0, path: 'm/0' }],
     });
-    return { run, createTx, releaseInputs, broadcastTx, signer, responses, customOutputs };
+    return { run, sdk, createTx, releaseInputs, broadcastTx, signer, responses, customOutputs };
 }
 
 describe('submitWithSigner atomic sigop-adjusted fee policy', () => {
@@ -89,6 +99,40 @@ describe('submitWithSigner atomic sigop-adjusted fee policy', () => {
         expect(h.createTx).toHaveBeenCalledOnce();
         expect(h.releaseInputs).not.toHaveBeenCalled();
         expect(h.signer.signPsbt.mock.calls[0][0].psbtHex).toBe(h.responses[0].psbt);
+    });
+
+    it.each(WALLET_POLICY_ACTIVATION_CASES)(
+        'keeps the first %s build at height - 1 and rebuilds at the activation height',
+        async (chainId, activation) => {
+            const before = harness({ chainId, network: chainId.split('-')[1], blockHeight: activation - 1, fees: [2_300, 5_246] });
+            await before.run();
+            expect(before.createTx).toHaveBeenCalledOnce();
+            expect(before.signer.signPsbt.mock.calls[0][0].psbtHex).toBe(before.responses[0].psbt);
+
+            const active = harness({ chainId, network: chainId.split('-')[1], blockHeight: activation, fees: [2_300, 5_246] });
+            await active.run();
+            expect(active.createTx).toHaveBeenCalledTimes(2);
+            expect(active.signer.signPsbt.mock.calls[0][0].psbtHex).toBe(active.responses[1].psbt);
+        },
+    );
+
+    it('reads the height again for the second policy after a failed first read', async () => {
+        const activation = WALLET_POLICY_ACTIVATION_CASES[0][1];
+        const h = harness({
+            chainId: 'bitcoin-mainnet',
+            network: 'mainnet',
+            blockHeight: activation,
+            fees: [2_300, 5_246],
+        });
+        h.sdk.getStatus
+            .mockRejectedValueOnce(new Error('temporary status failure'))
+            .mockResolvedValueOnce({ last_block: { BTC: activation } });
+
+        await h.run();
+
+        expect(h.sdk.getStatus).toHaveBeenCalledTimes(2);
+        expect(h.createTx).toHaveBeenCalledTimes(2);
+        expect(h.signer.signPsbt.mock.calls[0][0].psbtHex).toBe(h.responses[1].psbt);
     });
 
     it('refuses a retry that still misses the selected rate before signing', async () => {

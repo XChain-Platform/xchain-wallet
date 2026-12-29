@@ -48,6 +48,9 @@ const messages = {
     'extension.sign.providerNoSignInAddress': 'This site has no address it may sign in with.',
     'extension.sign.passwordHint': 'Required to sign. Your password stays in this window.',
     'extension.sign.feeSetBySite': 'Set by the site{rate}',
+    'extension.sign.protocolFeeUnavailable': "The protocol fee couldn't be checked. Try again.",
+    'extension.sign.protocolFeeChecking': 'The wallet is still checking the protocol fee. Try again when the check finishes.',
+    'extension.sign.retry': 'Check Again',
     'extension.sign.alwaysAllow':
         'Always allow this site. You can revoke this in Connected sites.',
     'extension.sign.warningNoun.message': 'message',

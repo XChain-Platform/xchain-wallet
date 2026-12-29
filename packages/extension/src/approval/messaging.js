@@ -13,6 +13,7 @@
 // type it targets.
 
 import { sendMessage } from '../shared/chromeMessaging.js';
+import { checkActivityFirst } from '@xchain-wallet/core/shared/alertCopy.js';
 import { interruptedApprovalMessage } from './interruptedMessage.js';
 import { injectApprovalAdapter } from '@xchain-wallet/core/shared/approval/index.js';
 
@@ -33,9 +34,9 @@ function isLostApproval(err) {
         || LOST_REQUEST_TEXT.test(String(err?.message || err || ''));
 }
 
-function normalizeInterruptedApproval(err) {
+function normalizeInterruptedApproval(err, maySend = false) {
     if (!isLostApproval(err)) throw err;
-    const interrupted = new Error(interruptedApprovalMessage());
+    const interrupted = new Error(maySend && err?.name !== 'ApprovalNotFoundError' ? checkActivityFirst() : interruptedApprovalMessage());
     interrupted.name = 'ApprovalInterruptedError';
     throw interrupted;
 }
@@ -80,7 +81,8 @@ export function resolveApproval(id, result) {
             normalizeInterruptedApproval({ name: 'ApprovalNotFoundError' });
         }
         return /** @type {{ resolved: boolean }} */ (response);
-    }).catch(normalizeInterruptedApproval);
+    // Only an approval that signs carries a password, and what it signs may have been sent.
+    }).catch((err) => normalizeInterruptedApproval(err, Boolean(/** @type {any} */ (result)?.password)));
 }
 
 /**
@@ -216,6 +218,13 @@ export function parseCoSign(opts) {
     return /** @type {any} */ (sendMessage('coSign.parse', opts));
 }
 
+const dispenserDestinationMessaging = {
+    getDispensersForAddress: (req) => sendMessage('dispensers.forAddress', req),
+    getDispenserByActionIndex: (req) => sendMessage('dispensers.byActionIndex', req),
+    getListByActionIndex: (req) => sendMessage('lists.byActionIndex', req),
+    oracleFeeds: (req) => sendMessage('oracle.feeds', req),
+};
+
 injectApprovalAdapter({
     listWallets,
     fetchApproval,
@@ -229,4 +238,5 @@ injectApprovalAdapter({
     preflight,
     describeAction,
     parseCoSign,
+    getDispenserDestinationMessaging: () => dispenserDestinationMessaging,
 });

@@ -67,4 +67,38 @@ describe('useDropZone', () => {
         expect(preventDefault).not.toHaveBeenCalled();
         expect(onFile).not.toHaveBeenCalled();
     });
+
+    it('delivers only the newest file when reads finish out of order', async () => {
+        const realFileReader = globalThis.FileReader;
+        const pending = new Map();
+        globalThis.FileReader = class {
+            readAsText(file) {
+                pending.set(file.name, () => {
+                    this.result = file.name;
+                    this.onload();
+                });
+            }
+        };
+        try {
+            const onFile = vi.fn();
+            const { result } = renderHook(() => useDropZone({ onFile }));
+            const pick = (name) => act(() => result.current.pickerProps.onChange({
+                target: { files: [new File([name], name)] },
+            }));
+
+            pick('older.csv');
+            pick('newest.csv');
+            expect(result.current.isReading).toBe(true);
+            await act(async () => pending.get('newest.csv')());
+            await waitFor(() => expect(onFile).toHaveBeenCalledWith(expect.objectContaining({
+                file: expect.objectContaining({ name: 'newest.csv' }),
+                content: 'newest.csv',
+            })));
+            await act(async () => pending.get('older.csv')());
+            expect(onFile).toHaveBeenCalledTimes(1);
+            expect(result.current.isReading).toBe(false);
+        } finally {
+            globalThis.FileReader = realFileReader;
+        }
+    });
 });

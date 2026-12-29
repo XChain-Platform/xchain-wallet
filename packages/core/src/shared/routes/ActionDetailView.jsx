@@ -33,6 +33,7 @@ import { useMessaging } from '../useMessaging.js';
 import { useSettings } from '../hooks/useSettings.js';
 import { useBalancesHidden } from '../hooks/useBalancesHidden.js';
 import { useToast } from '../components/ToastHost.jsx';
+import { contractActionOutcome } from '../hooks/useContractOutcome.js';
 import { TickerIcon } from '../components/TickerIcon.jsx';
 import { actionIconForAction } from '../components/ActivityRow.jsx';
 import { activityRowTick } from '../utils/activityAmount.js';
@@ -45,8 +46,10 @@ import { AddressText, truncateAddress } from '../../ui/AddressText.jsx';
 import { copyText } from '../clipboard.js';
 import { shareOrCopy, ShareOutcome } from '../share.js';
 import { transactionReceiptText } from '../utils/transactionReceipt.js';
+import { upperTicker } from '../utils/sendWire.js';
 import { findContactByName, withEntriesAdded } from '../utils/contactMerge.js';
 import { userFacingMessage } from '../utils/userFacingMessage.js';
+import { recordedContractBlockLimitMessage } from '../utils/submitFailureMessage.js';
 import { titleCase } from '../utils/titleCase.js';
 import {
     formatDisplayAmount,
@@ -57,6 +60,9 @@ import {
     OFFLINE_ACTION_REASON,
     coinOfChainId,
     describePendingAction,
+    historyAmountDirection,
+    maybeSentHelpFor,
+    ownPendingOutputs,
     peerAddressOfEntry,
 } from './HistoryShared.jsx';
 import {
@@ -93,7 +99,8 @@ const STOPPED_STEP_LABEL = Object.freeze({
  * The four steps the Action detail bar shows (Signed, Broadcast, Confirmed,
  * Processed), read from the same stage verdicts the full timeline draws.
  * Each step is `done`, `current`, `todo`, or, where the send stopped,
- * `warn` (replaced, dropped, not seen) or `error` (the wallet's own failure).
+ * `warn` (replaced, dropped, not seen, a contract action that did not run) or
+ * `error` (the wallet's own failure, a contract action that failed).
  *
  * @param {any} entry
  * @param {{ chainTip?: number, indexerWatermark?: number, nowMs?: number }} [options]
@@ -121,6 +128,13 @@ export function actionStatusSteps(entry, options = {}) {
     } else if (!confirmed && pendingState && STOPPED_STEP_LABEL[pendingState]) {
         stopAt = 2;
         stopLabel = STOPPED_STEP_LABEL[pendingState]();
+    }
+    const outcome = contractActionOutcome(entry);
+    if (outcome) {
+        stopAt = steps.length - 1;
+        steps[stopAt].done = false;
+        stopState = outcome === 'failed' ? 'error' : 'warn';
+        stopLabel = outcome === 'failed' ? t('history.status.failed') : t('actionDetail.step.notRun');
     }
     const current = stopAt >= 0 ? stopAt : steps.findIndex((s) => !s.done);
     return {
@@ -194,15 +208,16 @@ function heroAmountOf(entry) {
         // A send the network reported before any indexer did carries its
         // amount only in the wire data.
         const desc = describePendingAction(entry);
-        if ((desc.kind === 'send' || desc.kind === 'local') && desc.outputs.length === 1) {
-            amount = desc.outputs[0].amount;
-            tick = tick || desc.outputs[0].tick;
+        const outputs = ownPendingOutputs(entry, desc.outputs, historyAmountDirection(entry));
+        if (outputs.length === 1) {
+            amount = outputs[0].amount;
+            tick = tick || outputs[0].tick;
         }
     }
     const action = String(entry?.action || '').toUpperCase();
     if (!tick && (action === 'SEND' || action === 'RECEIVE')) tick = nativeTickerForEntry(entry);
     if (amount == null || !tick || !isDisplayableAmount(amount)) return null;
-    return { amount: String(amount), tick: String(tick).toUpperCase() };
+    return { amount: String(amount), tick: upperTicker(tick) };
 }
 
 /**
@@ -304,7 +319,7 @@ export function ActionDetailView(props) {
 
 function ActionDetailBody({
     entry, walletId, variant, title, onBack, backLabel, networkAvailable, verdict = null,
-    chainTip, indexerWatermark, onDismissFailed, onOpenDispenser, embedded = false,
+    chainTip, indexerWatermark, onDismissFailed, onOpenDispenser, embedded = false, contractOutcome = '',
 }) {
     const { messaging, shell } = useMessaging();
     const { settings } = useSettings();
@@ -342,6 +357,9 @@ function ActionDetailBody({
     const failure = meta?.failed === true && !confirmed ? failedReasonOf(meta?.error) : null;
     const explorerLinks = explorerLinksFor(entry, settings);
     const receipt = transactionReceiptText(entry, { settings, balancesHidden });
+    const minedMessage = recordedContractBlockLimitMessage(entry, {
+        coinTicker: nativeTickerForEntry(entry),
+    }) || contractOutcome;
 
     // Offer each fee-bump action only while the send is pending and its matching method is available.
     const speedUpOffered = rbf.canSpeedUp && !confirmed && !failure;
@@ -678,6 +696,9 @@ function ActionDetailBody({
                     </section>
 
                     <ActionStatusBar entry={entry} chainTip={chainTip} indexerWatermark={indexerWatermark} />
+                    {minedMessage ? (
+                        <StatusMessage variant="error">{minedMessage}</StatusMessage>
+                    ) : null}
                     {/* A proof that FAILED is a warning the user has to see;
                         a passing one is a fact, and waits under Details. */}
                     {verdict?.status === 'failed' ? (
@@ -686,7 +707,7 @@ function ActionDetailBody({
                         </div>
                     ) : null}
 
-                    {failure ? <StatusMessage variant="error">{failure.reason}</StatusMessage> : null}
+                    {failure ? <StatusMessage variant="error">{maybeSentHelpFor(entry) ?? failure.reason}</StatusMessage> : null}
                     {rbf.error ? (
                         <StatusMessage variant="error" className={historyStyles.rbfError}>{rbf.error}</StatusMessage>
                     ) : null}

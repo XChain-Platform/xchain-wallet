@@ -31,9 +31,10 @@
 //      "the action will be accepted", and the fee is spent either way. Every
 //      other form's quote carries a verdict; these two must not imply one.
 
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect } from 'vitest';
 import { render, act as domAct, fireEvent } from '@testing-library/react';
 import React from 'react';
+import { publishWalletModes, resetWalletModes } from '../../../packages/core/src/shared/hooks/useWalletMode.js';
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
 import { DeployContractForm } from '../../../packages/core/src/shared/routes/DeployContractForm.jsx';
 import { ExecuteContractForm } from '../../../packages/core/src/shared/routes/ExecuteContractForm.jsx';
@@ -55,6 +56,15 @@ const HD_ADDRESS = Object.freeze({
 });
 
 const CONTRACT_SOURCE = 'function main() { return 1; }';
+
+function blockLimitRefusal() {
+    return Object.assign(new Error('Encoder RPC error: invalid: BLOCK_LIMIT'), {
+        name: 'SDKEncoderError',
+        code: 'ENCODER_RPC_ERROR',
+    });
+}
+
+const rejectAtBlockLimit = () => Promise.reject(blockLimitRefusal());
 
 function harness(chainId, overrides = {}) {
     const calls = [];
@@ -211,6 +221,28 @@ describe('EXECUTE carries the native-coin fee lane', () => {
             .toBe(true);
         expect(on.calls.find((c) => c.method === 'executeAction').args.payFeeInNativeCoin).toBe(true);
     });
+
+    it('reports whether the refused call paid its contract fee in XCHAIN or BTC', async () => {
+        const off = harness(BTC_CHAIN, { executeAction: rejectAtBlockLimit });
+        const xchainFee = await mountExecute(off.messaging, BTC_CHAIN);
+        await reviewAndApprove(xchainFee, /^Call/);
+        expect(xchainFee.container.textContent).toContain(
+            'No XCHAIN was charged. The network fee is already spent.',
+        );
+        expect(xchainFee.container.textContent).not.toContain('contract fee you paid in BTC');
+        xchainFee.unmount();
+
+        const on = harness(BTC_CHAIN, { executeAction: rejectAtBlockLimit });
+        const btcFee = await mountExecute(on.messaging, BTC_CHAIN);
+        await domAct(async () => {
+            fireEvent.click(btcFee.getByLabelText(/^Pay protocol fee in BTC/));
+            await drain();
+        });
+        await reviewAndApprove(btcFee, /^Call/);
+        expect(btcFee.container.textContent).toContain(
+            'The network fee, and the contract fee you paid in BTC, are already spent.',
+        );
+    });
 });
 
 describe('DEPLOY carries the native-coin fee lane', () => {
@@ -243,5 +275,130 @@ describe('DEPLOY carries the native-coin fee lane', () => {
         expect(calls.find((c) => c.method === 'composeForConfirm').args.encoderOpts.payFeeInNativeCoin)
             .toBeUndefined();
         expect(calls.find((c) => c.method === 'deployAction').args.payFeeInNativeCoin).toBeUndefined();
+    });
+
+    it('reports whether the refused publish paid its contract fee in XCHAIN or BTC', async () => {
+        const off = harness(BTC_CHAIN, { deployAction: rejectAtBlockLimit });
+        const xchainFee = await mountDeploy(off.messaging);
+        await reviewAndApprove(xchainFee, /^Publish/);
+        expect(xchainFee.container.textContent).toContain(
+            'No XCHAIN was charged. The network fee is already spent.',
+        );
+        expect(xchainFee.container.textContent).not.toContain('contract fee you paid in BTC');
+        xchainFee.unmount();
+
+        const on = harness(BTC_CHAIN, { deployAction: rejectAtBlockLimit });
+        const btcFee = await mountDeploy(on.messaging);
+        await domAct(async () => {
+            fireEvent.click(btcFee.getByLabelText(/^Pay protocol fee in BTC/));
+            await drain();
+        });
+        await reviewAndApprove(btcFee, /^Publish/);
+        expect(btcFee.container.textContent).toContain(
+            'The network fee, and the contract fee you paid in BTC, are already spent.',
+        );
+    });
+});
+
+describe('a form changed while the wallet composes', () => {
+    // Each compose waits until the test lands it.
+    function heldComposes(chainId) {
+        const lands = [];
+        const composed = [];
+        const released = [];
+        const { messaging } = harness(chainId, {
+            getAddressesByChain: () => Promise.resolve({ [chainId]: [HD_ADDRESS] }),
+            composeForConfirm: (args) => {
+                composed.push(args);
+                const token = `token-${composed.length}`;
+                return new Promise((resolve) => {
+                    lands.push(() => resolve({
+                        psbt: 'aa00', encoding: 'psbt', actionString: 'ACT|0', version: 0, releaseEncoderInputsToken: token,
+                    }));
+                });
+            },
+            releaseEncoderInputs: ({ token }) => { released.push(token); return Promise.resolve({ released: true }); },
+        });
+        return { messaging, lands, composed, released };
+    }
+    const tap = (utils, label) => domAct(async () => { fireEvent.click(button(utils, label)); await drain(); });
+
+    it.each([
+        ['call', /^Call/, (messaging) => mountExecute(messaging, BTC_CHAIN), (utils) => {
+            fireEvent.click(utils.getByLabelText(/^Pay protocol fee in BTC/));
+        }, (args) => args.encoderOpts.payFeeInNativeCoin === true],
+        ['publish', /^Publish Contract/, mountDeploy, (utils) => {
+            fireEvent.change(utils.getByLabelText('Code source'), { target: { value: `${CONTRACT_SOURCE} // two` } });
+        }, (args) => args.actionData.params.CODE !== undefined],
+    ])('ends the wait for the old %s, hands its inputs back and reviews the new one', async (_kind, label, open, change, isNew) => {
+        const h = heldComposes(BTC_CHAIN);
+        const utils = await open(h.messaging);
+        await tap(utils, label);
+        expect(h.composed).toHaveLength(1);
+
+        await domAct(async () => { change(utils); await drain(); });
+        expect(button(utils, label)).not.toBeDisabled();
+        await domAct(async () => { h.lands[0](); await drain(); });
+        expect(utils.queryByTestId('confirm-approve')).toBeNull();
+        expect(h.released).toEqual(['token-1']);
+
+        await tap(utils, label);
+        expect(h.composed).toHaveLength(2);
+        expect(isNew(h.composed[1])).toBe(true);
+        expect(h.composed[1]).not.toEqual(h.composed[0]);
+        await domAct(async () => { h.lands[1](); await drain(); });
+        expect(utils.getByTestId('confirm-approve')).toBeTruthy();
+        expect(h.released).toEqual(['token-1']);
+    });
+});
+
+describe('a refusal beside the review', () => {
+    afterEach(() => resetWalletModes());
+
+    const NOT_CHECKED = /Not checked with the network/;
+    const forfeit = (error) => Object.assign(
+        new Error(`native-coin fee pre-flight failed (invalid): ${error}`), { name: 'NativeFeeForfeitError' },
+    );
+    const tap = (utils, label) => domAct(async () => { fireEvent.click(button(utils, label)); await drain(); });
+
+    it.each([
+        [BTC_CHAIN, 'invalid: CONTRACT_ACTION_INDEX (unknown)', /contract couldn't be found/, false],
+        [LTC_CHAIN, 'fee quote busy (8 quotes already pending); retry shortly', /network is busy/, true],
+    ])('says the watch-only call was not checked only while that is true, on %s: %s', async (chainId, error, words, noteStays) => {
+        const { messaging } = harness(chainId, {
+            getSettings: () => Promise.resolve({ walletMode: 'watcher' }),
+            buildActionPsbtRequest: () => Promise.reject(forfeit(error)),
+        });
+        publishWalletModes({ wallets: [{ id: 'w', walletMode: 'watcher' }], activeWalletId: 'w' });
+        const utils = await mountExecute(messaging, chainId);
+        await tap(utils, /^Call/);
+        expect(utils.container.textContent).toMatch(NOT_CHECKED);
+        await tap(utils, /^Approve/);
+        expect(utils.container.textContent).toMatch(words);
+        expect(NOT_CHECKED.test(utils.container.textContent)).toBe(noteStays);
+    });
+
+    it('does not say nothing was sent when a many-part publish cannot read its saved parts', async () => {
+        let lists = 0;
+        const { messaging } = harness(BTC_CHAIN, {
+            planDeploy: () => Promise.resolve({ single: false, totalChunks: 3, codeHash: 'ab' }),
+            listPendingDeploys: () => { lists += 1; return lists === 1 ? Promise.resolve([]) : Promise.reject(new Error('locked')); },
+            quoteProtocolFee: () => Promise.resolve({
+                supported: true, valid: null, multipartFee: true, transactionCount: 4, xchainFee: '4',
+                requiredFeeSats: 4000, requiredFeeSatsExact: '4000', limitFeeSatsExact: '4400', limitXchainFee: '4.4',
+            }),
+            deployChunked: () => Promise.reject(forfeit('invalid: CODE_HASH (assembly mismatch)')),
+            validateContractCode: () => Promise.resolve({ valid: true, errors: [], warnings: [] }),
+        });
+        const utils = await mountDeploy(messaging);
+        await domAct(async () => { await new Promise((resolve) => { setTimeout(resolve, 700); }); });
+        await tap(utils, /^Publish Contract/);
+        await domAct(async () => {
+            fireEvent.change(utils.getByLabelText('Password'), { target: { value: 'hunter2' } });
+            await drain();
+        });
+        await domAct(async () => { fireEvent.click(utils.getByTestId('confirm-approve')); await drain(); });
+        expect(utils.getByTestId('confirm-refusal')).toHaveTextContent("The network won't accept this contract as written. Its reason: CODE_HASH (assembly mismatch)");
+        expect(utils.container.textContent).not.toMatch(/Nothing was sent|Check your activity first/);
     });
 });

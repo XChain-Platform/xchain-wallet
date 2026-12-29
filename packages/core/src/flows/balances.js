@@ -36,7 +36,10 @@ import {
     explorerReadFresh,
     explorerReadOnce,
 } from '../sdk/explorerRateLimit.js';
-import { probeTxInclusion } from './txInclusionProbe.js';
+import { REPLACEMENT_LOST_ERROR } from './broadcastPermanence.js';
+import { updatePendingTx } from './pendingTxFeed.js';
+import { inclusionOf, probeTxInclusion } from './txInclusionProbe.js';
+import { confirmingTxidOf, rivalsOfReveal } from './twoPartConfirmation.js';
 import { markPendingTxIndexed } from '../notifications/pendingTxBridge.js';
 import { BALANCE_MAX_AGE_MS, BALANCE_CHECK_INTERVAL_MS } from '../shared/utils/walletDataFreshness.js';
 
@@ -372,6 +375,29 @@ function negativeInclusionCache(sdk) {
     return cache;
 }
 
+/** Fail a pair whose commit coin a block says another transaction took, and bring it back if that spend drops out. */
+async function settleLostReveals({ vault, pendingTxs, byChain, chainRegistry, sdkRegistry }) {
+    for (const record of Array.isArray(pendingTxs) ? pendingTxs : []) {
+        const lost = record?.revealLost === true;
+        if (record?.status !== (lost ? 'failed' : 'broadcast')) continue;
+        const rivals = rivalsOfReveal(record, pendingTxs);
+        const chainId = rivals.length > 0 && chainRegistry.chainIdFor(record.chain, record.network);
+        if (!chainId || !byChain[chainId]) continue;
+        try {
+            const { encoder } = sdkRegistry.get(chainId);
+            const blocks = await Promise.all(rivals.map((txid) => (
+                encoder.getTxBlock(txid).then((res) => inclusionOf(res) !== null, () => null))));
+            const mined = blocks.includes(true);
+            // Change nothing on a failed lookup, which answers null.
+            if (mined === lost || (!mined && blocks.includes(null))) continue;
+            await updatePendingTx(vault, record.id, (current) => (current.status !== record.status ? null : {
+                ...current, revealLost: mined, revealKept: false,
+                ...(mined ? { status: 'failed', error: REPLACEMENT_LOST_ERROR } : { status: 'broadcast', error: null }),
+            }));
+        } catch { /* keep the record as it is; a later read asks again */ }
+    }
+}
+
 /**
  * Prove which live balance debits have reached a block before reading balances.
  *
@@ -380,24 +406,33 @@ function negativeInclusionCache(sdk) {
  * hashes and request failures leave the record live, so an unconfirmed send
  * keeps netting. The returned keys also protect this read when the durable
  * status write fails after the inclusion proof succeeds.
+ *
+ * A two-part send named by its commit is asked about under both hashes, since
+ * only the reveal's block confirms it.
  */
 async function reconcileIndexedPendingBalanceTxs({
     vault, pendingTxs, byChain, chainRegistry, sdkRegistry,
 }) {
+    await settleLostReveals({ vault, pendingTxs, byChain, chainRegistry, sdkRegistry });
     const indexed = new Set();
     const txidsByChain = new Map();
     const originalsByKey = new Map();
     for (const pending of Array.isArray(pendingTxs) ? pendingTxs : []) {
         if (!pending || !LIVE_PENDING_STATUSES.has(pending.status) || !hasPendingBalanceDebit(pending)) continue;
-        const txid = String(pending.txid || '').trim();
-        if (!/^[0-9a-f]{64}$/i.test(txid)) continue;
+        const own = String(pending.txid || '').trim();
+        const confirming = String(confirmingTxidOf(pending) || '').trim();
+        const txids = (confirming === own || pending.commitConfirmed === true ? [confirming] : [own, confirming])
+            .filter((txid) => /^[0-9a-f]{64}$/i.test(txid));
+        if (txids.length === 0) continue;
         const chainId = chainRegistry.chainIdFor(pending.chain, pending.network);
         const entries = chainId && Array.isArray(byChain[chainId]) ? byChain[chainId] : [];
         if (!entries.some((entry) => entry?.address === pending.fromAddress)) continue;
         if (!txidsByChain.has(chainId)) txidsByChain.set(chainId, new Set());
-        txidsByChain.get(chainId).add(txid);
-        const key = pendingBalanceTxKey(chainId, txid);
-        if (!originalsByKey.has(key)) originalsByKey.set(key, txid);
+        for (const txid of txids) {
+            txidsByChain.get(chainId).add(txid);
+            const key = pendingBalanceTxKey(chainId, txid);
+            if (!originalsByKey.has(key)) originalsByKey.set(key, txid);
+        }
     }
 
     await Promise.all([...txidsByChain].map(async ([chainId, txids]) => {
@@ -437,9 +472,9 @@ function withIndexedPendingStatuses(pendingTxs, indexed, chainRegistry) {
     if (!(indexed instanceof Set) || indexed.size === 0) return pendingTxs;
     return pendingTxs.map((pending) => {
         const chainId = pending && chainRegistry.chainIdFor(pending.chain, pending.network);
-        return chainId && indexed.has(pendingBalanceTxKey(chainId, pending.txid))
-            ? { ...pending, status: 'indexed' }
-            : pending;
+        if (!chainId) return pending;
+        if (indexed.has(pendingBalanceTxKey(chainId, confirmingTxidOf(pending)))) return { ...pending, status: 'indexed' };
+        return indexed.has(pendingBalanceTxKey(chainId, pending.txid)) ? { ...pending, commitConfirmed: true } : pending;
     });
 }
 
@@ -447,7 +482,8 @@ function withIndexedPendingStatuses(pendingTxs, indexed, chainRegistry) {
  * Project locally committed sends onto explorer balances that still describe
  * the pre-send chain state. Terminal and indexed records contribute nothing,
  * so a failed or dropped send restores the fetched balance and confirmation
- * cannot subtract the same spend twice.
+ * cannot subtract the same spend twice. A mined commit has already left the coin
+ * balance, so a pair still waiting on its reveal subtracts only its tokens.
  *
  * @param {Record<string, AddressBalancesEntry[]>} byChain
  * @param {Array<import('../schemas/pendingTx.js').PendingTx>} pendingTxs
@@ -473,8 +509,8 @@ export function applyPendingBalanceDeltas(byChain, pendingTxs, chainRegistry) {
             if (entry?.address !== pending.fromAddress || !entry.balances) continue;
             const native = entry.balances.native;
             const nativeTick = String(native?.tick || '').toUpperCase();
-            let appliedExactNativeDebit = false;
-            if (native && /^\d+$/.test(String(pending.nativeDebitSats ?? ''))) {
+            let appliedExactNativeDebit = pending.commitConfirmed === true;
+            if (native && !appliedExactNativeDebit && /^\d+$/.test(String(pending.nativeDebitSats ?? ''))) {
                 native.quantity = subtractAtomic(native.quantity, pending.nativeDebitSats);
                 appliedExactNativeDebit = true;
                 locallyNetted.add(native);
@@ -846,6 +882,9 @@ export async function addressMempool({ sdkRegistry, chainId, address, opts }) {
  * @property {number | null} watermark   latest block index the indexer has
  *                                        processed for this chain, or null when
  *                                        the explorer can't report it
+ * @property {false} [ownCoinHeight]      set when `watermark` is not this
+ *                                        coin's own height but the fallback
+ *                                        across the other coins
  */
 
 /**
@@ -915,7 +954,7 @@ export async function indexerWatermark({ sdkRegistry, chainId, fresh = false, op
         .filter((v) => v != null)
         .map((v) => Number(v))
         .filter((n) => Number.isFinite(n));
-    return { chainId, watermark: values.length ? Math.max(...values) : null };
+    return { chainId, watermark: values.length ? Math.max(...values) : null, ownCoinHeight: false };
 }
 
 /**

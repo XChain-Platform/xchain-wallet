@@ -73,8 +73,12 @@ function sortKey(row) {
  * @param {string} props.address              owner address (source)
  * @param {string | number} props.actionIndex the trade's action index
  * @param {string | number} [props.createdBlock] block the trade was created in
+ * @param {Promise<any>} [props.matchesRead] an already-started matches read to reuse
+ * @param {(rows: any[]) => void} [props.onMatchesLoaded] filtered match rows already fetched for this timeline
  */
-export function MarketLifecycleTimeline({ messaging, kind, chainId, address, actionIndex, createdBlock }) {
+export function MarketLifecycleTimeline({
+    messaging, kind, chainId, address, actionIndex, createdBlock, matchesRead, onMatchesLoaded,
+}) {
     const [state, setState] = useState(
         /** @type {{ loading: boolean, events: any[] | null, error: string | null }} */
         ({ loading: true, events: null, error: null }),
@@ -103,24 +107,32 @@ export function MarketLifecycleTimeline({ messaging, kind, chainId, address, act
             .then(() => fetchLifecycle({ chainId, kind: k, ...req }))
             .then((r) => ({ k, rows: extractRows(r), error: null }), (error) => ({ k, rows: [], error }));
 
+        const matchesLane = matchesRead
+            ? Promise.resolve(matchesRead)
+                .then((r) => ({ k: 'matches', rows: extractRows(r), error: null }), (error) => ({ k: 'matches', rows: [], error }))
+            : lane('matches', { query: '', type: 'block' });
         Promise.all([
             lane('edits', { query: address, type: 'address' }),
             lane('expires', { query: address, type: 'address' }),
             lane('cancels', { query: address, type: 'address' }),
-            lane('matches', { query: '', type: 'block' }),
+            matchesLane,
         ]).then((results) => {
             if (cancelled) return;
             const events = [{ kind: 'created', row: { action_index: idx, block_index: createdBlock } }];
+            const matches = [];
             for (const { k, rows } of results) {
                 for (const row of rows) {
                     if (k === 'matches') {
                         if (String(row.give_action_index) !== idx && String(row.get_action_index) !== idx) continue;
+                        matches.push(row);
                     } else if (String(row[parentKey]) !== idx) {
                         continue;
                     }
                     events.push({ kind: k, row });
                 }
             }
+            const matchLane = results.find((result) => result.k === 'matches');
+            if (!matchLane?.error) onMatchesLoaded?.(matches);
             events.sort((a, b) => sortKey(b.row) - sortKey(a.row));
             // A failed lane is reported, never hidden, while the events that
             // did load (and the known creation event) stay on screen.
@@ -147,7 +159,7 @@ export function MarketLifecycleTimeline({ messaging, kind, chainId, address, act
         });
 
         return () => { cancelled = true; };
-    }, [messaging, kind, chainId, address, actionIndex, createdBlock]);
+    }, [messaging, kind, chainId, address, actionIndex, createdBlock, matchesRead, onMatchesLoaded]);
 
     if (state.loading) return <StatusMessage variant="status" className={S.status}>{t('components.marketLifecycleTimeline.loadingTimeline')}</StatusMessage>;
     const errorNotice = state.error

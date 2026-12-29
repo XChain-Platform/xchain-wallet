@@ -32,6 +32,15 @@ function explorerNotFound(txid, type) {
 
 const key = (txid, vout) => `${txid}:${vout}`;
 
+let latestPsbts = new Map();
+
+/** Reads the inputs of a transaction signed on the chain created last. */
+export function parseFakeRawTx(txHex) {
+    const spec = latestPsbts.get(String(txHex).replace(/^signed:/, ''));
+    if (!spec) throw new Error('unknown transaction bytes');
+    return { inputs: spec.inputs.map(({ txid, vout }) => ({ prevTxHash: txid, prevTxIndex: vout })) };
+}
+
 /**
  * @param {object} options
  * @param {{ address: string }} options.source
@@ -52,6 +61,7 @@ export function createFakeUtxoChain({
     txStatus = true,
 } = {}) {
     const psbts = new Map();
+    latestPsbts = psbts;
     const txs = new Map();
     const outputs = new Map();
     const spentBy = new Map();
@@ -67,6 +77,9 @@ export function createFakeUtxoChain({
 
     outputs.set(key('source-utxo', 0), {
         txid: 'source-utxo', vout: 0, value: sourceValue, address: source.address,
+    });
+    txs.set('source-utxo', {
+        txid: 'source-utxo', role: 'source', inputs: [], outputs: [{}], block: 100,
     });
 
     function addPsbt(spec) {

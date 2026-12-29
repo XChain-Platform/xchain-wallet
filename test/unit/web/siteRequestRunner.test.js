@@ -4,7 +4,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, it, vi } from 'vitest';
-import { createSiteRequestRunner } from '../../../packages/web/src/approvalAdapter.js';
+import {
+    createSiteRequestRunner,
+    createWebApprovalAdapter,
+} from '../../../packages/web/src/approvalAdapter.js';
 import { createInAppApprovals } from '../../../packages/core/src/site_request/inAppApprovals.js';
 
 const RETURN = 'https://site.example/back';
@@ -40,6 +43,23 @@ function harness(handler) {
 }
 
 describe('web site request runner', () => {
+    it('provides every dispenser notice read through one optional capability', async () => {
+        const send = vi.fn().mockResolvedValue({ data: [] });
+        const messaging = createWebApprovalAdapter(send).getDispenserDestinationMessaging();
+
+        await messaging.getDispensersForAddress({ chainId: 'btc', address: 'pay-to' });
+        await messaging.getDispenserByActionIndex({ chainId: 'btc', actionIndex: '1' });
+        await messaging.getListByActionIndex({ chainId: 'btc', actionIndex: '2' });
+        await messaging.oracleFeeds({ chainId: 'btc', address: 'oracle' });
+
+        expect(send.mock.calls).toEqual([
+            ['dispensers.forAddress', { chainId: 'btc', address: 'pay-to' }],
+            ['dispensers.byActionIndex', { chainId: 'btc', actionIndex: '1' }],
+            ['lists.byActionIndex', { chainId: 'btc', actionIndex: '2' }],
+            ['oracle.feeds', { chainId: 'btc', address: 'oracle' }],
+        ]);
+    });
+
     it('turns chain ids in the request into coins', async () => {
         const h = harness(async () => ({ ok: 1 }));
         const chainRegistry = { descriptorFor: (id) => (id === 'bitcoin-regtest' ? { id, coin: 'bitcoin' } : null) };

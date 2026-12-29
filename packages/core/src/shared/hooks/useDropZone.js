@@ -27,7 +27,7 @@ import { t } from '../../i18n/index.js';
 //   'arrayBuffer'  - passed through as ArrayBuffer (for binary blobs)
 //
 // The hook returns:
-//   { rootProps, isDragOver, openFilePicker }
+//   { rootProps, isDragOver, isReading, openFilePicker }
 //
 // `rootProps` spreads onto the drop target (`<div {...rootProps}>`).
 // `openFilePicker` triggers the OS file picker via a hidden <input>;
@@ -79,28 +79,39 @@ export function useDropZone({
     disabled = false,
 } = {}) {
     const [isDragOver, setIsDragOver] = useState(false);
+    const [isReading, setIsReading] = useState(false);
     const inputRef = useRef(/** @type {HTMLInputElement | null} */ (null));
     const mountedRef = useRef(true);
+    const fileRevisionRef = useRef(0);
 
     const handleFile = useCallback(async (file) => {
         if (!file) return;
+        const revision = fileRevisionRef.current + 1;
+        fileRevisionRef.current = revision;
         if (file.size > maxBytes) {
+            setIsReading(false);
             // The file's size rounds up and the limit down, so an oversize
             // file never reads as equal to or under the limit.
             onError?.(`File is too large (${formatBytes(file.size)}; max ${formatBytes(maxBytes, { limit: true })}).`);
             return;
         }
         if (!matchesAccept(file, accept)) {
+            setIsReading(false);
             const acceptLabel = (accept || []).join(', ') || 'allowed types';
             onError?.(`File type not accepted (need ${acceptLabel}).`);
             return;
         }
+        setIsReading(true);
         try {
             const content = await readFile(file, readAs);
-            if (!mountedRef.current) return;
+            if (!mountedRef.current || revision !== fileRevisionRef.current) return;
             await onFile({ file, content });
+            if (mountedRef.current && revision === fileRevisionRef.current) setIsReading(false);
         } catch (err) {
-            if (mountedRef.current) onError?.(err?.message || t("screen.useDropZone.couldNotReadTheFile", {}, "Couldn't read the file."));
+            if (mountedRef.current && revision === fileRevisionRef.current) {
+                setIsReading(false);
+                onError?.(err?.message || t("screen.useDropZone.couldNotReadTheFile", {}, "Couldn't read the file."));
+            }
         }
     }, [onFile, onError, accept, maxBytes, readAs]);
 
@@ -166,6 +177,7 @@ export function useDropZone({
     return {
         rootProps,
         isDragOver,
+        isReading,
         openFilePicker,
         pickerProps,
     };

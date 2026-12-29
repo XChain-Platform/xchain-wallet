@@ -147,7 +147,7 @@ async function queuePair(w, q, encoding, { handedToQueue = true } = {}) {
             txid: 'txid-commit', txHex: COMMIT.txHex, revealTxid: 'txid-reveal', revealTxHex: REVEAL.txHex,
         });
         throw new BroadcastFailedError({
-            cause: new Error('connection reset'), signedTxHex: COMMIT.txHex, txid: 'txid-commit', chainId: MAIN,
+            cause: new Error('mempool min fee not met'), signedTxHex: COMMIT.txHex, txid: 'txid-commit', chainId: MAIN,
             signedAt: 1, encoding, phase: 'phase1', revealTxHex: REVEAL.txHex, revealTxid: 'txid-reveal',
         });
     });

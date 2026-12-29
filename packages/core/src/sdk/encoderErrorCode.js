@@ -15,13 +15,17 @@
 
 import { hasEncoderFieldError } from './encoderFieldMatch.js';
 
-// Match the encoder's own wording for NO_UTXOS / UTXO_TRACKER_STALE, which it
-// forwards as an ENCODER_RPC_ERROR carrying the code in `data.reason` (the SDK
-// pre-check wording is above). Stale patterns miss HALTED/NOT_READY and SYNC_MISSING.
+// Match the encoder's own wording for NO_UTXOS / UTXO_TRACKER_STALE /
+// UTXO_TRACKER_NOT_READY, which it forwards as an ENCODER_RPC_ERROR carrying the
+// code in `data.reason` (the SDK pre-check wording is above). Its coin read
+// refuses with the text alone, so those lines must open the message: a longer
+// message that only quotes them is not that refusal.
 const ENCODER_REASON_WORDING = [
     [/no utxos were provided and no utxos found on the blockchain/i, 'NO_UTXOS'],
     [/utxo-tracker view is stale\b/i, 'UTXO_TRACKER_STALE'],
     [/utxo-tracker did not assert that it is synced\b/i, 'UTXO_TRACKER_STALE'],
+    [/^(?:Encoder RPC error:\s*)?utxo-tracker has not reconverged its mempool yet\b/i, 'UTXO_TRACKER_NOT_READY'],
+    [/^(?:Encoder RPC error:\s*)?utxo-tracker (?:is lagging by|has not indexed any blocks yet|is .{1,40} ahead of the node)\b.*\brefusing to (?:fetch|select) utxos/is, 'UTXO_TRACKER_STALE'],
 ];
 const LIFTED_RPC_REASONS = new Set(ENCODER_REASON_WORDING.map(([, code]) => code));
 
@@ -66,7 +70,8 @@ export function encoderErrorCode(err) {
     // A raw axios/network error also has a `code` (ECONNABORTED, ENOTFOUND);
     // only codes the SDK actually mints count, so those fall through to the
     // message match and, failing that, to null.
-    if (code && (WALLET_BUG_CODES.has(code) || code === 'NO_UTXOS' || code === 'UTXO_TRACKER_STALE'
+    if (code && (WALLET_BUG_CODES.has(code) || code === 'NO_UTXOS'
+        || code === 'UTXO_TRACKER_STALE' || code === 'UTXO_TRACKER_NOT_READY'
         || code.startsWith('ENCODER_'))) {
         return code;
     }
@@ -87,6 +92,18 @@ export function encoderErrorCode(err) {
 }
 
 /**
+ * True when the service that lists spendable coins refused because it is still
+ * catching up. The refusal comes before any coin is chosen or held.
+ *
+ * @param {unknown} err
+ * @returns {boolean}
+ */
+export function isTrackerCatchingUp(err) {
+    const code = encoderErrorCode(typeof err === 'string' ? { message: err } : err);
+    return code === 'UTXO_TRACKER_NOT_READY' || code === 'UTXO_TRACKER_STALE';
+}
+
+/**
  * True when `encoderErrorMessage` has the wallet's own sentence for this encoder
  * refusal: an empty funding address, a lagging spendable-balance tracker, or a
  * fee field under the relay floor. A refusal with no such sentence stays false,
@@ -97,7 +114,7 @@ export function encoderErrorCode(err) {
  */
 export function hasWalletEncoderCopy(err) {
     const code = encoderErrorCode(err);
-    if (code === 'NO_UTXOS' || code === 'UTXO_TRACKER_STALE') return true;
+    if (code === 'NO_UTXOS' || isTrackerCatchingUp(err)) return true;
     return code === 'ENCODER_RPC_ERROR' && hasEncoderFieldError(err);
 }
 

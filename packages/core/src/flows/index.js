@@ -224,9 +224,16 @@ export {
     isGateMinAmountActive,
     resolveGateMinAmountActive,
     WALLET_SIGNED_POLICY_UNARMED_HEIGHT,
+    WALLET_SIGNED_POLICY_ACTIVATION_HEIGHTS,
+    CONTRACT_GAS_LIMIT_ACTIVATION_HEIGHTS,
+    CONTRACT_CALL_GAS_LIMIT,
+    LEGACY_CONTRACT_CALL_GAS_LIMIT,
+    CROSS_CHAIN_OFFER_CLOSURE_HEIGHTS,
+    contractCallGasLimitAtHeight,
     CPFP_DESCRIPTOR_PARITY_ACTIVATION_HEIGHTS,
     CHUNK_REVEAL_POLICY_ACTIVATION_HEIGHTS,
     ATOMIC_FEE_RATE_POLICY_ACTIVATION_HEIGHTS,
+    LIST_REMOVE_BY_ADDRESS_ID_ACTIVATION_HEIGHTS,
     resolveWalletSignedPolicyActive,
     walletSignedPolicyScheduledHeight,
     walletPolicyBlockHeight,
@@ -234,6 +241,12 @@ export {
     LIST_EDIT_REMOVE_ACTIVATION_TIMES,
     isListEditRemoveActive,
 } from './protocolActivations.js';
+export {
+    applyWalletPreflightPolicy,
+    CROSS_CHAIN_OFFER_STATUS,
+    CROSS_CHAIN_OFFER_FINDING,
+    CONTRACT_GAS_LIMIT_FINDING,
+} from './walletPreflightPolicy.js';
 export {
     messageAction,
     buildMessageParams,
@@ -335,9 +348,24 @@ export {
     assembleParams,
     verifyRecordedChunks,
     deployChunkedRun,
+    publishRunKey,
     listPendingDeploysForWallet,
     clearPendingDeploy,
 } from './deployChunked.js';
+export {
+    selectDeployConstructorFee,
+    applyNativeDustFloor,
+    deployLastPartQuote,
+    deployRefusalKind,
+    startupFeeXchain,
+    sumDeployFeeQuotes,
+} from './deployFeeQuote.js';
+export { contractHasStartup, deployRunsStartup } from './contractStartup.js';
+export {
+    DeployStoppedError, FINAL_DEPLOY_STOPS, PAUSED_DEPLOY_STOPS, finalPartOutcome, finalPartUsedParts,
+} from './deployOutcome.js';
+export { findUsedParts } from './deployPartsUsed.js';
+export { quoteDeployPublish } from './deployRunQuote.js';
 export { executeAction } from './executeAction.js';
 export { controllerBindParams, controllerActionClasses } from './controllerBind.js';
 export { depositAction, withdrawAction } from './contractFundsActions.js';
@@ -428,6 +456,7 @@ export {
     contractCheckCodeSize,
     contractSuggestGasLimit,
     contractExportedMeta,
+    deploySourceRefusal,
 } from './contractUtilities.js';
 export {
     CONTRACT_META_REQUIRED,
@@ -514,6 +543,7 @@ export { dispenserAddress } from './dispenserAddress.js';
 // Settings > Privacy "fresh change address for every send".
 export {
     resolveChangeAddress,
+    forgetChangeAddress,
     deriveChangeAddress,
     changeRotationEnabled,
     nextChangeIndex,
@@ -778,6 +808,7 @@ export {
 export {
     classifyBroadcastFailure,
     isAlreadyOnNetworkRejection,
+    isBroadcastUnanswered,
     isSpendConflictRejection,
     BROADCAST_FAILED_PERMANENT_NAME,
     BROADCAST_FAILED_TRANSIENT_NAME,

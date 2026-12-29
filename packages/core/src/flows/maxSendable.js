@@ -66,6 +66,7 @@
 // maximizes the payment and gives the form the exact set it must later compose.
 
 import { composeForConfirm } from './composeForConfirm.js';
+import { encoderErrorCode, isTrackerCatchingUp } from '../sdk/encoderErrorCode.js';
 import { utxoListOf } from './txInclusionProbe.js';
 import { tickerForCoin } from '../registry/coinTicker.js';
 
@@ -203,7 +204,9 @@ export function insufficientFundsQuote(err) {
  * @param {string} args.destination      where the sweep pays; its script type is part of the price
  * @param {object} args.encoderOpts      pubkey/change/feePerKb/rbf, exactly as the real compose gets them
  * @param {AbortSignal} [args.signal]
- * @returns {Promise<MaxSendableQuote | null>}   null when the encoder could not be made to answer
+ * @returns {Promise<MaxSendableQuote | { trackerCatchingUp: string } | null>}   null when the encoder
+ *   could not be made to answer; `trackerCatchingUp` holds the refusal code while its coin list
+ *   is behind
  */
 export async function quoteMaxSendable({
     sdkRegistry, chainRegistry, vault, chainId, source, destination, encoderOpts, signal,
@@ -251,8 +254,9 @@ export async function quoteMaxSendable({
             utxoTotal += value;
         }
         rows = economical;
-    } catch {
-        return null;
+    } catch (err) {
+        // Named so the form can ask again or say why; every other failure is no quote.
+        return isTrackerCatchingUp(err) ? { trackerCatchingUp: encoderErrorCode(err) } : null;
     }
     if (utxoTotal <= 0n || rows.length === 0) {
         return leftBehind > 0n ? {

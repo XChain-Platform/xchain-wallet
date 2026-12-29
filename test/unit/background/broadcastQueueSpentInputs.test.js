@@ -132,7 +132,7 @@ describe('a queued entry whose coins are already spent settles on what the chain
 
     it('retires the entry as permanent when the block index and the mempool both answer without it', async () => {
         const h = await bootHost({
-            entry: singleEntry,
+            entry: { ...singleEntry, broadcastUnanswered: false },
             record: singleRecord,
             reads: { getTxBlock: notIncluded(), getUnconfirmed: vi.fn(async () => []) },
         });
@@ -206,6 +206,7 @@ describe('the spent-input settlement keeps the signature guard', () => {
         expect(res.error.name).toBe('SignatureMismatchError');
         expect(getTxBlock).not.toHaveBeenCalled();
         expect(h.sent()).toEqual([]);
+        getTxBlock.mockResolvedValue({});
         expect(await h.list()).toEqual([expect.objectContaining({ id: 'A' })]);
     });
 
@@ -219,6 +220,7 @@ describe('the spent-input settlement keeps the signature guard', () => {
         expect(res.error.name).toBe('SignatureMismatchError');
         expect(getTxBlock).not.toHaveBeenCalled();
         expect(h.sent()).toEqual([]);
+        getTxBlock.mockResolvedValue({});
         expect(await h.list()).toEqual([expect.objectContaining({ id: 'A' })]);
     });
 
@@ -240,9 +242,10 @@ describe('the spent-input settlement keeps the signature guard', () => {
 describe('a two-phase entry whose commit already landed', () => {
     const pair = { ...singleEntry, revealTxHex: REVEAL.txHex, revealTxid: 'txid-PHASE2' };
     const record = { ...singleRecord, revealTxHex: REVEAL.txHex, revealTxid: 'txid-PHASE2' };
+    const commitIncluded = async (txid) => (txid === SINGLE_TXID ? { block_height: 7 } : {});
 
     it('sends the reveal once and never the commit', async () => {
-        const h = await bootHost({ entry: pair, record, reads: { getTxBlock: included } });
+        const h = await bootHost({ entry: pair, record, reads: { getTxBlock: commitIncluded } });
 
         const res = await h.call();
 
@@ -256,7 +259,7 @@ describe('a two-phase entry whose commit already landed', () => {
 
     it('keeps the entry as its reveal when the reveal send is refused', async () => {
         const h = await bootHost({
-            entry: pair, record, reads: { getTxBlock: included }, broadcastTx: async () => { throw new Error('ETIMEDOUT'); },
+            entry: pair, record, reads: { getTxBlock: commitIncluded }, broadcastTx: async () => { throw new Error('ETIMEDOUT'); },
         });
 
         const res = await h.call();

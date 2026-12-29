@@ -96,6 +96,7 @@ async function clickAndLetApprovalClose(locator, approval) {
 
 async function openConnectedSites(page) {
     await openSettings(page);
+    await page.getByRole('main').getByRole('button', { name: /^Privacy and Sites/ }).first().click();
     const row = page.getByRole('main').getByRole('button', { name: /^Connected sites/ }).first();
     await expect(row).toBeVisible({ timeout: 30_000 });
     await row.click();
@@ -138,7 +139,7 @@ test.describe('Injected-provider approvals and connected sites', () => {
 
         await dapp.getByRole('button', { name: 'Sign message' }).click();
         const signApproval = await waitForApprovalPage(context);
-        await expect(signApproval.getByText('Sign message', { exact: true }).first())
+        await expect(signApproval.getByText('Sign Message', { exact: true }).first())
             .toBeVisible({ timeout: 20_000 });
         await expectSafeInitialFocus(signApproval);
         await escapeApproval(signApproval);

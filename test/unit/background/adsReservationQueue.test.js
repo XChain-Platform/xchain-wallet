@@ -278,7 +278,9 @@ describe('a send waiting in the retry queue holds the payout', () => {
     it('releases the claim when the queued bytes are refused for good', async () => {
         const w = walletVault();
         const q = queueBlob();
-        await expect(composedSend(w.vault, q.enqueue)).rejects.toThrow();
+        await expect(composedSend(w.vault, q.enqueue, {
+            broadcast: async () => { throw new Error('mempool min fee not met'); },
+        })).rejects.toThrow();
         const call = makeHost(w.vault, q.storage, vi.fn(async () => {
             throw new Error('rejected: bad-txns-inputs-missingorspent');
         }));

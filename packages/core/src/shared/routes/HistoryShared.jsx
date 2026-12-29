@@ -9,12 +9,17 @@
 // contact legal@dankest.llc.
 
 import { registry as registryLib } from '@xchain-wallet/core';
+import { REPLACEMENT_LOST_ERROR, isBroadcastUnanswered, refusalMayMeanSent } from '../../flows/broadcastPermanence.js';
 import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/history.js';
 import '../../i18n/locales/en/pending.js';
 import '../../i18n/locales/en/screens/g08.js';
 import { tickerForDescriptor } from '../../registry/coinTicker.js';
 import { pendingDisplayState } from '../utils/pendingHistory.js';
 import { formatLocalDateTime } from '../utils/dateTime.js';
+import { outputPays, readSendOutputs } from '../utils/sendWire.js';
+
+export { SEND_WIRE_LAYOUTS, isWireAmount } from '../utils/sendWire.js';
 
 export const OFFLINE_ACTION_REASON = t(
     'screen.historyShared.offlineActionReason',
@@ -94,6 +99,13 @@ export const CONFIRMED_NO_EFFECT_COPY = {
     help: 'pending.detail.confirmedNoEffectHelp',
 };
 
+/** The `failed` copy for a refusal that an earlier send of the same payment may explain. */
+const FAILED_MAYBE_SENT_COPY = {
+    row: 'history.status.failed',
+    headline: 'pending.detail.failedSectionLabel',
+    help: 'shell.queuedBroadcastBanner.permanentFailureRemoved',
+};
+
 /**
  * The states where something has gone wrong enough that the user should
  * pick the row out of a list without reading it (M2 acceptance test 3).
@@ -131,57 +143,36 @@ export function isNativeCoinMovement(entry) {
 }
 
 /**
- * The copy for a pending state, with the one state that has two voices
+ * The copy for a pending state, with the two states that have two voices
  * resolved: a confirmed entry speaks of a settled transfer or of an action
- * that had no effect.
+ * that had no effect, and a failed one claims nothing was sent only when its
+ * refusal cannot come from the payment itself.
  *
  * @param {string} state
  * @param {object} entry
  */
 export function pendingCopyFor(state, entry) {
     if (state === 'confirmed' && !isNativeCoinMovement(entry)) return CONFIRMED_NO_EFFECT_COPY;
-    return PENDING_COPY[state];
+    return state === 'failed' ? failedCopyFor(entry) : PENDING_COPY[state];
 }
 
-/**
- * SEND wire layouts, mirrored from the SDK's `parseActionString`
- * (`xchain-sdk/src/x402.js`). The wallet cannot import it: the SDK is a
- * host-side dependency and `@xchain-wallet/core` ships without it.
- *
- * The exact segment count is part of the contract, not a shortcut. A
- * memo containing a pipe shifts every field after it, so a layout that
- * merely required "at least N segments" would pair one output's amount
- * with another output's destination.
- */
-export const SEND_WIRE_LAYOUTS = {
-    0: { count: 6,  outputs: [{ tick: 2, amount: 3, destination: 4, memo: 5 }] },
-    1: { count: 8,  outputs: [{ tick: 2, amount: 3, destination: 4, memo: 7 },
-                              { tick: 2, amount: 5, destination: 6, memo: 7 }] },
-    2: { count: 9,  outputs: [{ tick: 2, amount: 3, destination: 4, memo: 8 },
-                              { tick: 5, amount: 6, destination: 7, memo: 8 }] },
-    3: { count: 10, outputs: [{ tick: 2, amount: 3, destination: 4, memo: 5 },
-                              { tick: 6, amount: 7, destination: 8, memo: 9 }] },
-};
+function failedCopyFor(entry) {
+    const error = entry?.pending?.error;
+    if (error === REPLACEMENT_LOST_ERROR) return PENDING_COPY['replaced-elsewhere'];
+    // Read a missing reason as maybe sent once the record names a transaction, which it does just before the broadcast.
+    if ((error == null && entry?.txHash) || refusalMayMeanSent(error)) return FAILED_MAYBE_SENT_COPY;
+    // Claim nothing for a watcher bundle: its record fails only after its commit was broadcast.
+    if (entry?.action === 'BROADCAST_WATCHER_BUNDLE' && isBroadcastUnanswered(error)) return PENDING_COPY['not-seen'];
+    return PENDING_COPY.failed;
+}
+
+/** The sentence for a failed entry that may have reached the network, or null when nothing was sent. */
+export function maybeSentHelpFor(entry) {
+    const copy = failedCopyFor(entry);
+    return copy === PENDING_COPY.failed ? null : t(copy.help);
+}
 
 export const ACTION_NAME_RE = /^[A-Z_]{2,32}$/;
-
-/**
- * The SDK's `isPosNum` (`xchain-sdk/src/x402.js`), the gate every output
- * of `parseActionString` passes: a bare decimal above zero, with no
- * sign, no exponent and no surrounding whitespace. Another hand-copy for
- * the same reason the layouts are, and it drifts as easily.
- *
- * The SDK settles "above zero" through a bignumber; the shape settles it
- * here, since a string of digits is zero exactly when none of them is
- * 1-9. Asking a JS number instead would answer in the wrong arithmetic
- * and there is no third party to hand the parsed value to anyway.
- *
- * @param {unknown} v
- */
-export function isWireAmount(v) {
-    const s = String(v);
-    return /^\d+(\.\d+)?$/.test(s) && /[1-9]/.test(s);
-}
 
 /**
  * What a pending transaction is about to do, read off its action data
@@ -216,7 +207,7 @@ export function describePendingAction(entry) {
         };
     }
 
-    const segments = data.normalize('NFC').split('|');
+    const segments = data.split('|');
     const wireAction = String(segments[0] || '').trim().toUpperCase();
     const action = ACTION_NAME_RE.test(wireAction)
         ? wireAction
@@ -224,28 +215,25 @@ export function describePendingAction(entry) {
     const asSegments = {
         kind: /** @type {'segments'} */ ('segments'), action, outputs: [], segments,
     };
-    if (wireAction !== 'SEND') return asSegments;
-
-    const layout = SEND_WIRE_LAYOUTS[Number(String(segments[1] || '').trim())];
-    if (!layout || segments.length !== layout.count) return asSegments;
-    const outputs = [];
-    for (const map of layout.outputs) {
-        const amount = String(segments[map.amount] || '');
-        // Matched the count but the amount position holds something that
-        // is not an amount: not a SEND we understand, and the segments
-        // are the honest answer. Whitespace is not trimmed away first
-        // because the SDK does not trim either, and this has to fail
-        // wherever the SDK fails or the two disagree about what the
-        // network will accept.
-        if (!isWireAmount(amount)) return asSegments;
-        outputs.push({
-            tick: String(segments[map.tick] || '').toUpperCase(),
-            amount,
-            destination: String(segments[map.destination] || ''),
-            memo: String(segments[map.memo] || '').trim(),
-        });
-    }
+    const outputs = readSendOutputs(segments);
+    if (!outputs) return asSegments;
     return { kind: /** @type {'send'} */ ('send'), action, outputs, segments };
+}
+
+/**
+ * Whether an output pays an address this pending entry was read for. A send to
+ * several people names the others too, and their amounts are not ours.
+ *
+ * @param {any} entry
+ * @param {{ destination: string }} output
+ */
+export function outputPaysEntry(entry, output) {
+    return outputPays(output, entry?.pending?.ownAddresses ?? [entry?.address]);
+}
+
+/** The outputs that move this wallet's own money: all of an own send, only ours of a payment to us. */
+export function ownPendingOutputs(entry, outputs, direction) {
+    return direction === 'in' ? outputs.filter((output) => outputPaysEntry(entry, output)) : outputs;
 }
 
 export function historyAmountDirection(entry) {

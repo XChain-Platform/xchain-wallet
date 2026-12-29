@@ -40,6 +40,10 @@ const DYNAMIC_SITES = {
     },
     "checks/trading.js|noun + '_REFERENCE'": () => ['ORDER_REFERENCE', 'SWAP_REFERENCE'],
     "checks/trading.js|noun + '_RESTRICTIONS'": () => ['ORDER_RESTRICTIONS', 'SWAP_RESTRICTIONS'],
+    'checks/execute_attestation.js|check': (load) => {
+        const { FINDING_CODES } = load('constants.js');
+        return [FINDING_CODES.ATTESTATION_BITCOIN_ONLY, FINDING_CODES.ATTESTATION_UNANSWERED];
+    },
     // Parameter pass-throughs inside the context: every caller's literal is
     // collected at its own call site.
     'context.js|checkName': () => [],

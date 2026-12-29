@@ -22,6 +22,7 @@ const SENTENCES = {
     INPUTS_SPENT: 'Another payment is already spending these coins. Nothing was sent. Start the payment again.',
     MULTISIG_SIGNATURE_INVALID: 'The reply from your cosigner did not check out. Ask them to sign again.',
     MULTISIG_NONCE_INVALID: 'The cosigner reply was for a different step. Ask them to start again.',
+    CHECK_ACTIVITY_FIRST: 'Check your activity first: it may already have gone through.',
 };
 
 describe('submitFailureMessage for user-copy error codes', () => {

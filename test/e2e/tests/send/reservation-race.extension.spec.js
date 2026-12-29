@@ -40,11 +40,11 @@
 import { createWallet, gotoSection, mainButton } from '../../fixtures/wallet.js';
 import { expect, openSecondPopup, test } from '../../fixtures/extension.js';
 import {
+    approveConfirm,
     expectConfirmModal,
     REGTEST_DESTINATION, fundAddress, minerRpc, mintXchain, readReceiveAddress,
-    switchToRegtest, unlockAfterReload, waitForTokenBalance,
+    selectVenueSendAsset, switchToRegtest, unlockAfterReload, waitForTokenBalance,
 } from '../../fixtures/regtest.js';
-import { searchTokenPicker } from '../../fixtures/fields.js';
 
 const PASSWORD = 'extpassword1234';
 const FUNDING_BTC = 1;
@@ -59,16 +59,12 @@ const SEND_XCHAIN = '600';
 // gate walk needs the same token funding.
 
 // Compose an XCHAIN send: pick the token in the Send asset picker, then fill
-// the destination + amount and open the confirm modal.
-async function composeTokenSend(page) {
+// the destination + amount.
+async function fillTokenSend(page) {
     await gotoSection(page, 'Send');
-    await page.getByRole('button', { name: /Change asset/ }).click();
-    await searchTokenPicker(page, 'XCHAIN');
-    await page.getByLabel(/Open XCHAIN details/i).click();
+    await selectVenueSendAsset(page, 'XCHAIN');
     await page.getByLabel('To', { exact: true }).fill(REGTEST_DESTINATION);
     await page.getByRole('textbox', { name: /^Amount/ }).fill(SEND_XCHAIN);
-    await mainButton(page, 'Send').click();
-    await expectConfirmModal(page, 'this action', 30_000);
 }
 
 test.describe('two-window same-balance race (extension)', () => {
@@ -137,23 +133,33 @@ test.describe('two-window same-balance race (extension)', () => {
         await minerRpc('pause_mining', {});
 
         // Window 1: compose and APPROVE, which registers the reservation.
-        await composeTokenSend(page);
-        await page.getByTestId('confirm-approve').click();
+        await fillTokenSend(page);
+        await mainButton(page, 'Send').click();
+        await expectConfirmModal(page, 'the first window send', 30_000);
+        await approveConfirm(page, 'the first window send');
         await expect(page.getByRole('heading', { name: /Broadcast pending|Signed\./ }))
             .toBeVisible({ timeout: 120_000 });
         // The terminal heading renders only after submitAction persists the
         // signed or broadcast pendingTx that the next popup reads.
 
-        // Window 2: the same token balance, reserved by window 1. The shared
-        // §4.7 ledger must net window 1's reservation into this pre-flight.
+        // Window 2: the same token balance, reserved by window 1. Its
+        // unconfirmed send must come off the balance this window can spend.
         const second = await openSecondPopup(context, extensionId);
         await unlockAfterReload(second, PASSWORD);
-        await composeTokenSend(second);
+        await fillTokenSend(second);
 
-        // The protection may present as a warning, a fail, an unchecked
-        // report, or a partial report. It must not disappear as a clean pass.
-        const warning = second.getByTestId('confirm-status');
-        await expect(warning, 'second window must not report a clean pass on an already-spent balance')
-            .toHaveAttribute('data-state', /^(warn|fail|notChecked|partial)$/);
+        // The form nets the first window's unconfirmed send, so the second
+        // window is refused before a confirm screen can offer the payment. The
+        // exact remainder shows that the refusal comes from that send and not
+        // from a balance that failed to load.
+        const form = second.getByRole('main');
+        await expect(form.getByText(`${MINT_XCHAIN - Number(SEND_XCHAIN)} XCHAIN available`),
+            'second window must show the balance less the first window send')
+            .toBeVisible({ timeout: 60_000 });
+        await mainButton(second, 'Send').click();
+        await expect(form.getByText('Amount exceeds the available balance.').first(),
+            'second window must refuse an already-spent balance')
+            .toBeVisible({ timeout: 30_000 });
+        await expect(second.getByTestId('confirm-modal')).toHaveCount(0);
     });
 });

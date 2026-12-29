@@ -14,6 +14,9 @@ import {
     handleFileMultipart,
     handleListPendingFileUploads,
 } from '../../../packages/core/src/flows/fileMultipartRoutes.js';
+import { submitFailureMessage } from '../../../packages/core/src/shared/utils/submitFailureMessage.js';
+import { hydrateEnvelopeError, serializeError } from '../../../packages/extension/src/background/MessageHost.js';
+import { coinReadRefusal } from '../../helpers/trackerRefusals.js';
 
 function upload(overrides = {}) {
     return {
@@ -68,6 +71,28 @@ describe('handleFileMultipart forwarding', () => {
         expect(forwarded.onBroadcastFailure).toBe(deps.onBroadcastFailure);
         await expect(forwarded.waitForTxid('tx-1', { patienceMs: 10 })).resolves.toBe('indexed');
         expect(deps.sdk.waitForAction).toHaveBeenCalledWith('tx-1', { patienceMs: 10 });
+    });
+});
+
+describe('handleFileMultipart while the balance service is catching up', () => {
+    const request = {
+        walletId: 'wallet-1', chainId: 'btc:regtest', sourceAddress: 'bcrt1source',
+        bytes: new Uint8Array([1]), meta: { name: 'photo.png' },
+    };
+    const shown = async (publishMultipartFile) => {
+        const error = await handleFileMultipart(request, routeDeps({ publishMultipartFile })).catch((caught) => caught);
+        return submitFailureMessage(hydrateEnvelopeError(serializeError(error).error));
+    };
+
+    it('says nothing was sent only while no transaction is out', async () => {
+        await expect(shown(async () => { throw coinReadRefusal(); }))
+            .resolves.toMatch(/still catching up.*nothing was signed or sent/);
+        const afterPaying = await shown(async ({ onProgress }) => {
+            onProgress('funding-broadcast');
+            throw coinReadRefusal();
+        });
+        expect(afterPaying).toMatch(/activity/i);
+        expect(afterPaying).not.toMatch(/nothing was|utxo-tracker/i);
     });
 });
 

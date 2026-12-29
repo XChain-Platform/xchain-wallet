@@ -6,6 +6,9 @@ import { InMemoryBackend, Vault } from '../../../../packages/core/src/storage/in
 import {
     LARGE_MULTI_SEND_BATCH_STATES,
     createJobStore,
+    hasFeeRate,
+    hasIndexerVerdict,
+    hasIntactBatches,
 } from '../../../../packages/core/src/flows/largeMultiSend/jobStore.js';
 import {
     reconcileJob,
@@ -92,6 +95,59 @@ describe('large multi-send job storage', () => {
             'planned', 'signed', 'broadcast', 'confirmed', 'stopped', 'failed',
             'needs-attention',
         ]);
+    });
+
+    it('writes the plan and its choices as one record', async () => {
+        const backend = new CountingBackend();
+        const store = createJobStore({ vault: await openVault(backend), walletId: 'wallet-1' });
+        await store.create(plan(), { feeRate: 7, executionSource: { address: ADDRESS } });
+
+        expect(backend.saves).toBe(1);
+        await expect(store.get('job-1')).resolves.toMatchObject({
+            feeRate: 7, executionSource: { address: ADDRESS }, approvedPlan: plan(),
+        });
+    });
+
+    it('stores a fee rate only for a job without one', async () => {
+        const store = createJobStore({
+            vault: await openVault(new CountingBackend()), walletId: 'wallet-1',
+        });
+        await store.create(plan());
+        for (const bad of [undefined, null, 0, -1, 'fast', Infinity]) {
+            await expect(store.setFeeRate('job-1', bad)).rejects.toThrow(/feeRate must be positive/);
+        }
+        expect(hasFeeRate(await store.get('job-1'))).toBe(false);
+
+        await expect(store.setFeeRate('job-1', 4)).resolves.toMatchObject({ feeRate: 4 });
+        await expect(store.setFeeRate('job-1', 9)).resolves.toMatchObject({ feeRate: 4 });
+        await expect(store.get('job-1')).resolves.toMatchObject({ feeRate: 4 });
+    });
+
+    it('tells an intact job from one that lost or changed its batches', async () => {
+        const store = createJobStore({
+            vault: await openVault(new CountingBackend()), walletId: 'wallet-1',
+        });
+        const job = await store.create(plan());
+        const [first, second] = job.batches;
+        expect(hasIntactBatches(job)).toBe(true);
+        expect(hasIntactBatches({ ...job, approvedPlan: undefined })).toBe(true);
+        for (const batches of [
+            undefined, null, {}, [], [first], [first, null], [first, first],
+            [first, { ...second, state: 'other' }], [first, { ...second, actionString: '' }],
+            [first, { ...second, index: undefined }],
+        ]) {
+            expect(hasIntactBatches({ ...job, batches })).toBe(false);
+        }
+    });
+
+    it('needs a stored indexer block before a confirmed batch counts as answered', () => {
+        expect(hasIndexerVerdict({ state: 'confirmed', indexerCarrierBlock: 0 })).toBe(true);
+        for (const batch of [
+            null, { state: 'confirmed' }, { state: 'confirmed', indexerCarrierBlock: null },
+            { state: 'confirmed', indexerCarrierBlock: -1 }, { state: 'broadcast', indexerCarrierBlock: 9 },
+        ]) {
+            expect(hasIndexerVerdict(batch)).toBe(false);
+        }
     });
 
     it('records an indexer refusal of a broadcast batch as failed and final', async () => {

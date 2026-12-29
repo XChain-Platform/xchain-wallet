@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { isConfirmActive, isConfirmApproving, useConfirmAction } from '../../../packages/core/src/shared/hooks/useConfirmAction.js';
 import { useConfirmModal } from '../../../packages/core/src/shared/hooks/useConfirmModal.js';
-import { useDispenserDestination } from '../../../packages/core/src/shared/hooks/useDispenserDestination.js';
+import { useDispenserDestinationReview } from '../../../packages/core/src/shared/hooks/useDispenserDestination.js';
 import { useDocumentTitle } from '../../../packages/core/src/shared/hooks/useDocumentTitle.js';
 import { useDropZone } from '../../../packages/core/src/shared/hooks/useDropZone.js';
 import { useGatedTickNotice } from '../../../packages/core/src/shared/hooks/useGatedTickNotice.js';
@@ -59,12 +59,12 @@ describe('shared hook lifecycle cleanup', () => {
             getDispensersForAddress: vi.fn(() => lookup.promise),
             getDispenserByActionIndex: vi.fn(),
         };
-        const hook = renderHook(() => useDispenserDestination({
+        const hook = renderHook(() => useDispenserDestinationReview({
             messaging,
             chainId: 'bitcoin-regtest',
-            to: 'bc1qdestination',
-            paymentTick: 'BTC',
-            isNativePayment: true,
+            payments: [{
+                dest: 'bc1qdestination', sentTick: 'BTC', isNativePayment: true,
+            }],
             enabled: true,
         }));
 
@@ -177,6 +177,34 @@ describe('shared hook lifecycle cleanup', () => {
         await waitFor(() => {
             expect(releaseEncoderInputs).toHaveBeenCalledWith('release-1');
         });
+    });
+
+    it('refuses a delayed confirmation after its owner unmounts without taking the shared slot', async () => {
+        const stale = renderHook(() => useConfirmAction());
+        const lateConfirm = stale.result.current.confirm;
+        stale.unmount();
+
+        await expect(lateConfirm({
+            chainId: 'bitcoin-regtest',
+            compose: vi.fn(async () => ({ psbt: 'stale', actionString: 'DEPLOY' })),
+            onApprove: vi.fn(),
+        })).rejects.toMatchObject({ reason: 'user-rejected' });
+        expect(isConfirmActive()).toBe(false);
+
+        const next = renderHook(() => useConfirmAction());
+        let confirmation;
+        act(() => {
+            confirmation = next.result.current.confirm({
+                chainId: 'bitcoin-regtest',
+                compose: vi.fn(async () => ({ psbt: 'fresh', actionString: 'SEND' })),
+                onApprove: vi.fn(),
+            });
+        });
+        await waitFor(() => expect(next.result.current.phase).toBe('ready'));
+        expect(isConfirmActive()).toBe(true);
+        act(() => { next.result.current.reject(); });
+        await expect(confirmation).rejects.toMatchObject({ reason: 'user-rejected' });
+        expect(isConfirmActive()).toBe(false);
     });
 
     it('reports an approval as in flight from Approve until the send settles', async () => {

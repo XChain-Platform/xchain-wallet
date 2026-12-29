@@ -48,7 +48,8 @@ import {
     isBareNativePayment, withNativePaymentOutput, hasNativePaymentOutput, nativePaymentOutput,
 } from '../flows/nativePayment.js';
 import { recordPendingCommit, clearPendingCommit } from '../shared/utils/envelopeRecoveryMemory.js';
-import { isAlreadyOnNetworkRejection } from '../flows/broadcastPermanence.js';
+import { isAlreadyOnNetworkRejection, isBroadcastUnanswered } from '../flows/broadcastPermanence.js';
+import { isOnNetwork } from '../flows/landedLookup.js';
 import { assertRevealSpendsCommitLegs } from './p2shRevealInputs.js';
 import { assertRevealPaysApprovedOutputs } from './p2shRevealOutputs.js';
 import { compiledPayloadByteLen, envelopeEncoderOpts } from '../flows/envelopeSelection.js';
@@ -72,11 +73,14 @@ function deviceSignerBuildOpts(signer) {
 
 // Broadcast signed bytes, treating "the node already holds this txid" as delivery: the
 // answer comes from a later re-send of the same signed bytes after a lost response.
-async function broadcastSigned(encoder, txHex) {
+// A send that ends without an answer is delivered too when the network has its txid.
+async function broadcastSigned(sdk, signedTx, address) {
     try {
-        await encoder.broadcastTx(txHex);
+        await sdk.encoder.broadcastTx(signedTx.txHex);
     } catch (err) {
-        if (!isAlreadyOnNetworkRejection(err)) throw err;
+        if (isAlreadyOnNetworkRejection(err)) return;
+        if (isBroadcastUnanswered(err) && await isOnNetwork({ sdk, txid: signedTx.txid, address })) return;
+        throw err;
     }
 }
 
@@ -365,15 +369,31 @@ export async function submitWithSigner({
             'submitWithSigner: SDK encoder not initialized; call sdkRegistry.initActive([chainId]) first',
         );
     }
+    let policyHeightPromise = null;
+    const getPolicyHeight = () => {
+        if (policyHeightPromise === null) {
+            const read = walletPolicyBlockHeight(sdk);
+            let cached;
+            cached = read.then((height) => {
+                if (height === null && policyHeightPromise === cached) policyHeightPromise = null;
+                return height;
+            }, (error) => {
+                if (policyHeightPromise === cached) policyHeightPromise = null;
+                throw error;
+            });
+            policyHeightPromise = cached;
+        }
+        return policyHeightPromise;
+    };
     const revealPolicyActive = await resolveWalletSignedPolicyActive({
         chainId,
         heights: CHUNK_REVEAL_POLICY_ACTIVATION_HEIGHTS,
-        getBlockHeight: () => walletPolicyBlockHeight(sdk),
+        getBlockHeight: getPolicyHeight,
     });
     const atomicFeeRatePolicyActive = await resolveWalletSignedPolicyActive({
         chainId,
         heights: ATOMIC_FEE_RATE_POLICY_ACTIVATION_HEIGHTS,
-        getBlockHeight: () => walletPolicyBlockHeight(sdk),
+        getBlockHeight: getPolicyHeight,
     });
 
     // single-encode pipeline: when the caller supplies a prebuilt PSBT
@@ -504,10 +524,20 @@ export async function submitWithSigner({
         // native coin, this sizes the FEE_DESTINATION output and REFUSES (throws NativeFeeForfeitError)
         // a transaction that can't be safely priced. A failed native-fee action forfeits the fee.
         // No-op when payFeeInNativeCoin is not set.
-        preflight = await applyNativeFeePreflight({
+        let nativeFeeEncoderOpts = paidEncoderOpts;
+        if (bareNativePayment) {
+            const {
+                payFeeInNativeCoin: _payFeeInNativeCoin,
+                approvedNativeFeeSats: _approvedNativeFeeSats,
+                ...plainPaymentEncoderOpts
+            } = paidEncoderOpts;
+            nativeFeeEncoderOpts = plainPaymentEncoderOpts;
+        }
+        preflight = bareNativePayment ? { encoderOpts: nativeFeeEncoderOpts, quote: null }
+            : await applyNativeFeePreflight({
             sdk,
             actionData,
-            encoderOpts: paidEncoderOpts,
+            encoderOpts: nativeFeeEncoderOpts,
             // Who is SPENDING, which the dry run behind this quote resolves the
             // holder and the balance from. `sourceAddress` is the address the SDK
             // funds from and is that spender on every flow that sets it; `change`
@@ -893,7 +923,7 @@ export async function submitWithSigner({
     assertSigningAllowed();
     if (typeof assertBroadcastAllowed === 'function') await assertBroadcastAllowed();
     try {
-        await broadcastSigned(encoder, signed.txHex);
+        await broadcastSigned(sdk, signed, encoderOpts?.sourceAddress);
     } catch (err) {
         throw new BroadcastFailedError({
             cause: err,
@@ -916,7 +946,7 @@ export async function submitWithSigner({
     if (envelopePair && envelopeRevealSigned) {
         onProgress('envelope_revealing', { commitTxid: signed.txid });
         try {
-            await broadcastSigned(encoder, envelopeRevealSigned.txHex);
+            await broadcastSigned(sdk, envelopeRevealSigned, encoderOpts?.sourceAddress);
         } catch (err) {
             // The commit is on chain and the reveal is not: the one stranding path
             // signing-first cannot remove. Surface it as a broadcast failure carrying
@@ -948,7 +978,7 @@ export async function submitWithSigner({
     if (needsPhase2) {
         onProgress('p2sh_spending', { phase1Txid: signed.txid });
         try {
-            await broadcastSigned(encoder, phase2Signed.txHex);
+            await broadcastSigned(sdk, phase2Signed, encoderOpts?.sourceAddress);
         } catch (err) {
             throw new BroadcastFailedError({
                 cause: err,

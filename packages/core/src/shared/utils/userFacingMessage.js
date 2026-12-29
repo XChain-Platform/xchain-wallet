@@ -27,7 +27,7 @@
 // this one when the flow layer already owns the wording.
 
 import { t } from '../../i18n/index.js';
-import { hasWalletEncoderCopy } from '../../sdk/encoderErrorCode.js';
+import { hasWalletEncoderCopy, isTrackerCatchingUp } from '../../sdk/encoderErrorCode.js';
 import { ENCODER_CATCH_ALL_REASON } from '../../sdk/encoderCatchAll.js';
 
 // A leading `identifier:` or `some.namespaced-identifier:` segment, including
@@ -55,6 +55,7 @@ export const USER_COPY_CODES = new Set([
     'MULTISIG_SIGNATURE_INVALID',
     'MULTISIG_NONCE_INVALID',
     'BATCH_EXECUTE_GAS_UNSAFE',
+    'CHECK_ACTIVITY_FIRST',
 ]);
 // A rejected private key carries the SDK's machine code beside a sentence the
 // flow already wrote for the user (wifFailureMessage), so the code must not
@@ -64,7 +65,8 @@ const USER_COPY_ERROR_NAMES = new Set(['InvalidWifError']);
 // node enforced, so it keeps the encoder copy that says nothing was signed or
 // sent instead of being shown as a bare reason.
 const COIN_SELECTION_SHORTFALL = /^insufficient funds: (?:selected inputs total|all \d+ candidate input)/i;
-const INTERNAL_RPC_FAILURE = /^internal (?:server )?error\b/i;
+// A coin list the encoder will not read from is a service failure too, also when only its text is left.
+const INTERNAL_RPC_FAILURE = /^(?:internal (?:server )?error\b|utxo-tracker\b.*\brefusing to (?:fetch|select) utxos)/is;
 
 /**
  * True when the encoder returned a service failure rather than a protocol
@@ -195,6 +197,13 @@ export function unsupportedAddressTypeMessage(err) {
     return null;
 }
 
+/** What to show while the service that lists spendable coins is catching up. */
+export function trackerCatchingUpMessage() {
+    return t('encoder.trackerCatchingUp', undefined,
+        'The service that tracks your spendable balance is still catching up. This delay is on our side, '
+        + 'not a problem with your wallet or your address. Wait a moment and try again.');
+}
+
 /**
  * @param {unknown} err       the caught error (Error, string, or anything)
  * @param {string} fallback   house-voice copy to show when the message is
@@ -203,6 +212,7 @@ export function unsupportedAddressTypeMessage(err) {
  */
 export function userFacingMessage(err, fallback = 'Something went wrong. Try again.') {
     if (isVaultConflictError(err)) return t('common.vaultConflict');
+    if (isTrackerCatchingUp(err)) return trackerCatchingUpMessage();
     const refusal = protocolRefusalReason(err);
     if (refusal) return refusal;
     const unsupportedType = unsupportedAddressTypeMessage(err);
@@ -240,6 +250,8 @@ export function isDeveloperMessage(err) {
         if (/^SDK[A-Za-z]*Error$/.test(String(e.name || ''))) return true;
         if (RUNTIME_ERROR_NAMES.has(String(e.name || ''))) return true;
         if (isPlatformException(e)) return true;
+        // A lost reply that may follow a send says to check first; never swap that for a retry.
+        if (e.name === 'RuntimeConnectionError' && e.userFacing === true) return false;
         if (typeof e.code === 'string' && !USER_COPY_CODES.has(e.code) && !USER_COPY_ERROR_NAMES.has(String(e.name || '')) && /^[A-Z][A-Z0-9_]+$/.test(e.code)) return true;
     }
     return DEV_PREFIX.test(text) || INTERNALS.test(text)

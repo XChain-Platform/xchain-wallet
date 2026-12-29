@@ -315,7 +315,7 @@ describe('broadcast.queue.broadcast removes by identity after the network await'
     it('a permanent rejection also removes by identity', async () => {
         const gate = deferred();
         const broadcastTx = vi.fn(() => gate.promise);
-        const h = makeHost({ entries: [entry('A'), entry('B'), entry('C')], broadcastTx });
+        const h = makeHost({ entries: [entry('A'), entry('B'), entry('C', { broadcastUnanswered: false })], broadcastTx });
 
         const inFlight = h.call('broadcast.queue.broadcast', { walletId: W, id: 'C' });
         await vi.waitFor(() => expect(broadcastTx).toHaveBeenCalledTimes(1));
@@ -641,7 +641,7 @@ describe('the host queue settles the PendingTx half it was handed', () => {
 
     it('a permanent rejection moves the record to failed; a transient one leaves it queued', async () => {
         const perm = makeHost({
-            entries: [entry('A', { pendingTxId: 'p1' })],
+            entries: [entry('A', { pendingTxId: 'p1', broadcastUnanswered: false })],
             broadcastTx: vi.fn(async () => { throw new Error('bad-txns-inputs-missingorspent'); }),
         });
         await perm.vault.pendingTxs.put(queuedRecord('p1'));
@@ -692,12 +692,12 @@ describe('the host queue settles the PendingTx half it was handed', () => {
 
     it('permanent rejection and discard settle every PendingTx merged into a row', async () => {
         const rejected = makeHost({
-            entries: [entry('A', { pendingTxId: 'p1' })],
+            entries: [entry('A', { pendingTxId: 'p1', broadcastUnanswered: false })],
             broadcastTx: vi.fn(async () => { throw new Error('bad-txns-inputs-missingorspent'); }),
             ...ownedWalletTables(),
         });
         await rejected.vault.pendingTxs.put(queuedRecord('p1'));
-        await rejected.vault.pendingTxs.put(queuedRecord('p2'));
+        await rejected.vault.pendingTxs.put({ ...queuedRecord('p2'), broadcastUnanswered: false });
         await rejected.list();
         await rejected.call('broadcast.queue.broadcast', { walletId: W, id: 'A' });
         expect((await rejected.vault.pendingTxs.get('p1')).status).toBe('failed');
@@ -840,7 +840,7 @@ describe('a settlement the vault refused survives the entry that owed it', () =>
 
     it('a permanent rejection the vault refused reaches the record too', async () => {
         const h = makeHost({
-            entries: [entry('A', { pendingTxId: 'p1' })],
+            entries: [entry('A', { pendingTxId: 'p1', broadcastUnanswered: false })],
             broadcastTx: vi.fn(async () => { throw new Error('bad-txns-inputs-missingorspent'); }),
         });
         await h.vault.pendingTxs.put(queuedRecord('p1'));
@@ -1557,7 +1557,7 @@ describe('a reload rebuilds the queue from the durable PendingTx half', () => {
     });
 
     it('still retires a never-claimed entry whose inputs are gone as failed', async () => {
-        const records = await withRecords([queuedRecord('p1', A_ADDR)]);
+        const records = await withRecords([queuedRecord('p1', A_ADDR, { broadcastUnanswered: false })]);
         const broadcastTx = vi.fn(async () => { throw new Error('bad-txns-inputs-missingorspent'); });
         const h = makeHost({ entries: [], pendingTxs: records, broadcastTx, ...tables() });
         const res = await h.call('broadcast.queue.broadcast', { walletId: W, id: (await h.list())[0].id });
@@ -1686,7 +1686,7 @@ describe('the host queue keeps a reveal whose commit landed out of failed', () =
 
     it('a permanent retry verdict keeps the record broadcast on the commit txid and names the error permanent', async () => {
         const h = makeHost({
-            entries: [entry('A', landed)],
+            entries: [entry('A', { ...landed, broadcastUnanswered: false })],
             broadcastTx: vi.fn(async () => { throw new Error('missing inputs'); }),
         });
         await h.vault.pendingTxs.put(landedRecord('p1'));

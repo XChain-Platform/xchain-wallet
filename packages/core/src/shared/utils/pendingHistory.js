@@ -50,6 +50,8 @@
  *                                          seen at all"
  * @property {'in' | 'out' | null} direction
  * @property {string[]} destinations       matched recipient addresses, refs resolved
+ * @property {string[]} ownAddresses       this wallet's addresses the transaction was
+ *                                          read for, spelled as the wallet holds them
  * @property {string | null} data          raw pipe-joined action string
  * @property {string | null} localStatus   PendingTx.status, when we have one
  * @property {string | null} pendingTxId
@@ -274,6 +276,7 @@ export function mempoolRowToEntry({ chainId, address, row, ownAddresses, observe
             lastMempoolSeenMs: observedAtMs,
             direction: directionFor({ source, destinations }, ownAddresses),
             destinations,
+            ownAddresses: [address],
             data: row?.data == null ? null : String(row.data),
             localStatus: null,
             pendingTxId: null,
@@ -371,6 +374,7 @@ export function pendingTxToEntry({
             lastMempoolSeenMs,
             direction: directionFor({ source, destinations }, ownAddresses),
             destinations,
+            ownAddresses: [address],
             data: null,
             localStatus: String(pendingTx?.status || ''),
             pendingTxId: pendingTx?.id ? String(pendingTx.id) : null,
@@ -392,6 +396,18 @@ export function pendingTxToEntry({
 }
 
 /**
+ * Every own address either entry was read for. One transaction that pays two
+ * of our addresses arrives once for each, and both amounts are ours.
+ *
+ * @param {PendingEntry} entry
+ * @param {PendingEntry | null | undefined} other
+ * @returns {string[]}
+ */
+export function mergedOwnAddresses(entry, other) {
+    return [...new Set([entry, other].flatMap((e) => e?.pending?.ownAddresses ?? [e?.address]).filter(Boolean))];
+}
+
+/**
  * Fold a local entry into the mempool entry for the same transaction. The
  * mempool row wins on everything the network can tell us; the local record
  * contributes only what the network does not know: that it was OUR send, when
@@ -408,6 +424,7 @@ function foldLocalIntoNetwork(networkEntry, localEntry) {
         pending: {
             ...networkEntry.pending,
             origin: 'both',
+            ownAddresses: mergedOwnAddresses(networkEntry, localEntry),
             observedAtMs: Math.min(networkEntry.pending.observedAtMs, localEntry.pending.observedAtMs),
             broadcastAtMs: localEntry.pending.broadcastAtMs,
             lastMempoolSeenMs: networkEntry.pending.lastMempoolSeenMs,
@@ -491,6 +508,7 @@ export function mergePendingEntries({ confirmed, pending }) {
                 ...first,
                 pending: {
                     ...first.pending,
+                    ownAddresses: mergedOwnAddresses(existing, entry),
                     hasStoredPlan: existing.pending.hasStoredPlan === true || entry.pending.hasStoredPlan === true,
                     hasWalletChange: existing.pending.hasWalletChange === true || entry.pending.hasWalletChange === true,
                 },

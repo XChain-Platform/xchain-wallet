@@ -1111,6 +1111,20 @@ const IDEMPOTENT_ENCODER_METHODS = new Set([
     'estimate_fee', 'get_tx_block', 'get_utxos', 'health', 'ping',
 ]);
 
+/**
+ * Longest a broadcast may wait for the encoder. The encoder gives its node 30 s,
+ * so a shorter limit here abandons sends that are still being delivered.
+ */
+export const BROADCAST_TIMEOUT_MS = 45_000;
+
+function broadcastConfig(client, body, config) {
+    if (body?.method !== 'broadcast_tx') return config;
+    const shared = Number(client.defaults?.timeout);
+    // Keep a shared limit that is already longer; axios reads 0 as no limit at all.
+    if (shared === 0 || shared > BROADCAST_TIMEOUT_MS) return config;
+    return { ...config, timeout: BROADCAST_TIMEOUT_MS };
+}
+
 function encoderRequestKey(base, body) {
     try {
         return `ENCODER ${base} ${body.method} ${JSON.stringify(body.params ?? {})}`;
@@ -1125,7 +1139,8 @@ function wrapEncoderAxios(client, limiter, maxRetries, isCurrent = () => true) {
     const host = hostOf(client);
     const base = client.defaults ? client.defaults.baseURL || '' : '';
     const post = client.post.bind(client);
-    client.post = (url, body, config = {}) => {
+    client.post = (url, body, callConfig = {}) => {
+        const config = broadcastConfig(client, body, callConfig);
         const isRead = IDEMPOTENT_ENCODER_METHODS.has(body?.method);
         const key = isRead ? encoderRequestKey(base, body) : null;
         return limiter.request(

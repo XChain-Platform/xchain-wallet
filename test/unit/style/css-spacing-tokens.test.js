@@ -88,3 +88,12 @@ it('does not increase the raw pixel spacing baseline', () => {
         baseline.reduce((count, entry) => count + entry.lines.length, 0),
     );
 });
+
+it('keeps Large Send status pills at one pixel of block padding using the spacing scale', () => {
+    const source = readFileSync(
+        `${CSS_ROOT}/shared/routes/LargeMultiSend.module.css`,
+        'utf8',
+    );
+
+    expect(source).toMatch(/\.transactionState\s*\{[^}]*padding:\s*calc\(var\(--xc-space-1\) \/ 4\) var\(--xc-space-2\);/s);
+});

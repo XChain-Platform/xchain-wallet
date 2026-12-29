@@ -28,7 +28,9 @@
 //                                               and the pass-through advisories)
 //   xchain-sdk/src/contracts.js:222            (suggestGasLimit rationale)
 
+import { createRequire } from 'node:module';
 import { describe, it, expect } from 'vitest';
+import sdkModule from 'xchain-sdk';
 import {
     humanizeDeployDiagnostic,
     humanizeGasRationale,
@@ -138,6 +140,51 @@ describe('humanizeDeployDiagnostic', () => {
     });
 });
 
+describe('sources the network refuses, in the words of the installed SDK', () => {
+    const at = (code, opts) => sdkModule.XChainSDK.prototype.validateContract.call({}, code, { allocationMeter: true, ...opts });
+    const refused = (line) => at(`module.exports = { run() { var a = { x: 1 }; ${line} } };`, { enforceAllocationSyntax: true }).errors[0];
+
+    it.each([
+        ['debugger;', "The network doesn't accept `debugger` in a contract. Remove it from the code."],
+        ['return new.target;', "The network doesn't accept `new.target` in a contract. Remove it, or pass that value in as an argument."],
+        ['[a.x] = [2];', "The network doesn't accept unpacking values straight into an object or a list, as in `[a.x, a.y] = [1, 2]`. Set each value on its own line."],
+        ['({ x: a.x } = a);', "The network doesn't accept unpacking values straight into an object or a list, as in `[a.x, a.y] = [1, 2]`. Set each value on its own line."],
+    ])('names %s and what to do about it', (line, sentence) => {
+        expect(humanizeDeployDiagnostic(refused(line))).toEqual({
+            message: sentence, matched: true, rule: 'allocation-syntax',
+        });
+    });
+
+    it('keeps the name of a form it has no sentence for, and copes with none', () => {
+        const message = 'unsupported syntax under the allocation meter';
+        expect(humanizeDeployDiagnostic({ message, severity: 'error', form: 'NewForm in body' }).message)
+            .toBe("This contract uses a kind of JavaScript the network doesn't accept: NewForm in body. Rewrite that part in simpler code.");
+        expect(humanizeDeployDiagnostic(message).message)
+            .toBe("This contract uses a kind of JavaScript the network doesn't accept. Rewrite that part in simpler code.");
+    });
+
+    it('leaves the note given below the start block as it is', () => {
+        const [warning] = at('module.exports = { run() { debugger; } };').warnings;
+        expect(humanizeDeployDiagnostic(warning)).toEqual({ message: warning.message, matched: false, rule: null });
+    });
+
+    it('says a source is too large only when that is an error', () => {
+        const { MeteredSizeError } = createRequire(import.meta.url)('xchain-sdk/src/contract/metering/size_limit.js');
+        const { message } = new MeteredSizeError();
+        expect(humanizeDeployDiagnostic({ message, severity: 'error' }).message)
+            .toBe('This contract is too large for the network to run once gas counting is added to its code. Remove unused code or split it into smaller contracts.');
+        expect(humanizeDeployDiagnostic({ message, severity: 'warning' }).message).toBe(message);
+    });
+
+    it('states the loading cost of a source above the gas limit without calling it a failure', () => {
+        const methods = Array.from({ length: 1000 }, (_, i) => `add${i}:function(a){return a+${i}}`).join(',');
+        const [warning] = at(`module.exports = {${methods}};`, { gasLimit: '5000' }).warnings;
+        const out = humanizeDeployDiagnostic(warning);
+        expect(out.rule).toBe('source-price');
+        expect(out.message).toMatch(/^Loading this contract uses \d+ gas every time it runs, more than the gas limit of 5000 set here\. Remove unused code to lower it\.$/);
+    });
+});
+
 describe('humanizeGasRationale', () => {
     it('restates the count dump in plain language, keeping every count', () => {
         const raw = '1240 bytes, 3 functions, 2 loops (1 indexed for, charged 2x/iteration), '
@@ -153,6 +200,12 @@ describe('humanizeGasRationale', () => {
             '80 bytes, 1 functions, 0 loops (0 indexed for, charged 2x/iteration), 0 emit calls, 1 state ops');
         expect(out).toBe('estimated from 80 bytes of code: 1 function, 0 loops, '
             + '0 event emits, 1 state write');
+    });
+
+    it('keeps the gas charged for the source', () => {
+        expect(humanizeGasRationale(
+            '4200 bytes, 3 functions, 0 loops (0 indexed for, charged 2x/iteration), 0 emit calls, 1 state ops, 60 gas for the source',
+        )).toBe('estimated from 4200 bytes of code: 3 functions, 0 loops, 0 event emits, 1 state write, 60 gas for the source');
     });
 
     it('lets the caller keep an unrecognized rationale', () => {

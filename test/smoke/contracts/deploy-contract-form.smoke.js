@@ -103,8 +103,10 @@ assert.ok(/(?:Contracts can only be published on \$\{where\}|t\('screen\.DeployC
 for (const label of ['Validate Code', 'Estimate Size', 'Suggest Gas']) {
     assert.ok(!new RegExp(`>\\s*${label}\\s*</Button>`).test(formSrc), `DeployContractForm no longer renders a "${label}" button`);
 }
-assert.ok(/setTimeout\(\(\) => \{ runCodeChecks\(\); \}, CODE_CHECK_DELAY_MS\)/.test(formSrc),
-    'DeployContractForm runs validation, size and gas once typing pauses');
+assert.ok(
+    /setTimeout\(\(\) => \{[\s\S]{0,300}?if \(sourceChanged\)[\s\S]{0,180}?runCodeChecks\(\)[\s\S]{0,180}?else[\s\S]{0,180}?handleValidate\(\)[\s\S]{0,120}?CODE_CHECK_DELAY_MS/.test(formSrc),
+    'DeployContractForm runs validation, size and gas after source typing pauses, and revalidates gas-only edits',
+);
 assert.ok(/label=(?:"Use Suggested Gas"|\{t\('screen\.DeployContractForm\.useSuggestedGas', \{\}, "Use Suggested Gas"\)\})/.test(formSrc),
     'DeployContractForm puts the gas suggestion back from an icon inside the Gas limit field');
 assert.ok(/<FormAction\s+icon=\{<Icon\.UploadIcon \/>\}[\s\S]*?>\s*\{t\('screen\.DeployContractForm\.publishContract', \{\}, 'Publish Contract'\)\}\s*<\/FormAction>/.test(formSrc),

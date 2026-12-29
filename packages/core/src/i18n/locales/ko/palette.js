@@ -79,7 +79,7 @@ const messages = {
     'palette.tradeSwap.title': "스왑",
     'palette.tradeSwap.subtitle': "한 토큰을 다른 토큰으로 교환, 전체 체결 또는 미체결",
     'palette.tradeOrder.title': "주문 만들기",
-    'palette.tradeOrder.subtitle': "설정한 가격으로 거래",
+    'palette.tradeOrder.subtitle': "내 가격 또는 더 유리한 가격으로 거래",
     'palette.tradeCoinpay.title': "주문 결제",
     'palette.tradeCoinpay.subtitle': "체결된 주문 정산",
     'palette.tradeXchainSwap.title': "크로스체인 스왑",

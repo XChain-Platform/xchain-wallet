@@ -29,9 +29,11 @@ import {
     undoCancel,
 } from '../../flows/rbfReplace.js';
 import { rbfFailureMessage } from '../utils/rbfFailureMessage.js';
+import { recordedContractBlockLimitMessage } from '../utils/submitFailureMessage.js';
 import { userFacingMessage } from '../utils/userFacingMessage.js';
 import { useMessaging } from '../useMessaging.js';
 import { useBalancesHidden } from '../hooks/useBalancesHidden.js';
+import { useContractOutcome } from '../hooks/useContractOutcome.js';
 import { useSettings } from '../hooks/useSettings.js';
 import { useWalletMode } from '../hooks/useWalletMode.js';
 import { useFiatRate } from '../hooks/useFiatRate.js';
@@ -66,6 +68,7 @@ import { copyText } from '../clipboard.js';
 import { shareOrCopy, ShareOutcome } from '../share.js';
 import { explorerPageUrl } from '../utils/explorerLinks.js';
 import { transactionReceiptText } from '../utils/transactionReceipt.js';
+import { upperTicker } from '../utils/sendWire.js';
 import {
     formatDecimalAmount,
     formatDisplayAmount,
@@ -78,7 +81,7 @@ import { RelativeTime } from '../components/RelativeTime.jsx';
 import { useNetworkOffline } from '../hooks/useNetworkOffline.js';
 import styles from './History.module.css';
 import facts from './FactRows.module.css';
-import { NATIVE_TICKER_BY_COIN, OFFLINE_ACTION_REASON, PENDING_WARNING_STATES, chainRegistry, coinOfChainId, describePendingAction, formatTimestamp, historyAmountDirection, peerAddressOfEntry, pendingCopyFor, pendingStateOf } from './HistoryShared.jsx';
+import { NATIVE_TICKER_BY_COIN, OFFLINE_ACTION_REASON, PENDING_WARNING_STATES, chainRegistry, coinOfChainId, describePendingAction, formatTimestamp, historyAmountDirection, outputPaysEntry, peerAddressOfEntry, pendingCopyFor, pendingStateOf } from './HistoryShared.jsx';
 
 import { ExplorerFavicon } from '../components/ExplorerFavicon.jsx';
 
@@ -145,6 +148,10 @@ export function DetailCard({ entry, chainTip, walletId, showFiatInHistory, fiatC
     // desktop only; extension popup + web SPA have no equivalent
     // multi-window primitive.
     const isPending = !entry.blockIndex;
+    const contractOutcome = useContractOutcome({ entry, messaging, enabled: networkAvailable });
+    const minedMessage = recordedContractBlockLimitMessage(entry, {
+        coinTicker: nativeTickerForEntry(entry),
+    }) || contractOutcome;
     const detachAvailable = shell === 'desktop'
         && isPending
         && typeof globalThis.xchainWalletWindow?.openDetached === 'function';
@@ -338,6 +345,9 @@ export function DetailCard({ entry, chainTip, walletId, showFiatInHistory, fiatC
                     balancesHidden={balancesHidden}
                     onDismissFailed={onDismissFailed}
                 />
+            ) : null}
+            {minedMessage ? (
+                <StatusMessage variant="error">{minedMessage}</StatusMessage>
             ) : null}
 
             {/* Basic details hero: concise summary at the top of the
@@ -615,9 +625,10 @@ export function useRbfReplace({ entry, walletId, networkAvailable = true }) {
 function xchainCancelWarning(entry, fees) {
     const desc = describePendingAction(entry);
     const action = actionDisplayLabel(desc.action || entry?.action).toLocaleLowerCase();
-    const output = desc.outputs[0];
+    // One pair is not the whole send when there are more recipients.
+    const output = desc.outputs.length === 1 ? desc.outputs[0] : null;
     const amount = output?.amount == null ? '' : formatDisplayAmount(output.amount);
-    const tick = String(output?.tick || '').toUpperCase();
+    const tick = upperTicker(output?.tick);
     const destination = truncateAddress(String(output?.destination || ''));
     if (amount && tick && destination) {
         return t('screen.HistoryDetailCard.cancelDropsXChainActionTo', {
@@ -705,9 +716,14 @@ function PendingDetailPanel({ entry, balancesHidden = false, onDismissFailed, tr
     const meta = entry?.pending || null;
     const failure = failed ? failedReasonOf(meta?.error) : null;
     const desc = describePendingAction(entry);
-    const amountOf = (value) => (balancesHidden
+    const direction = historyAmountDirection(entry);
+    // On a payment to us, another recipient's line keeps its amount without a sign.
+    const amountOf = (output) => (balancesHidden
         ? '•••••'
-        : formatHistoryAmount(value, historyAmountDirection(entry)));
+        : formatHistoryAmount(
+            output.amount,
+            direction === 'in' && !outputPaysEntry(entry, output) ? null : direction,
+        ));
 
     return (
         <section
@@ -798,7 +814,7 @@ function PendingDetailPanel({ entry, balancesHidden = false, onDismissFailed, tr
                         <li key={`${o.destination}:${i}`}>
                             <PendingOutputLine
                                 text={t('pending.detail.sendOutput', {
-                                    amount: amountOf(o.amount),
+                                    amount: amountOf(o),
                                     tick: o.tick,
                                     destination: DESTINATION_SLOT,
                                 })}

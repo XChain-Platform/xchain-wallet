@@ -18,7 +18,9 @@
 //   stage = 'chunking'    at least one carrier broadcast; more to go.
 //   stage = 'assembling'  every carrier indexed valid; the assembling
 //                          DEPLOY v2/v3 still needs signing.
-//   stage = 'done'        assembling DEPLOY broadcast.
+//   stage = 'done'        assembling DEPLOY broadcast and contract resolved.
+//   stage = 'failed'      the final transaction cannot create a contract;
+//                         this saved run is terminal and cannot be resumed.
 //
 // Resume is safe because of two consensus rules (xchain-indexer
 // actions/deploy/index.js): the assembler gathers chunks from THIS deployer for
@@ -64,6 +66,7 @@ export const PENDING_DEPLOY_STAGES = /** @type {const} */ ([
     'chunking',
     'assembling',
     'done',
+    'failed',
 ]);
 
 /**
@@ -90,6 +93,11 @@ export const PENDING_DEPLOY_STAGES = /** @type {const} */ ([
  * @property {typeof PENDING_DEPLOY_STAGES[number]} stage
  * @property {string} createdAt
  * @property {string | null} name
+ * @property {string | null} failureCode  why the last final part created no
+ *   contract; a run that is not 'failed' can still be resumed
+ * @property {string | null} failureReason  the network's own words for it
+ * @property {boolean | null} [partsUsed]  whether the final part used up the parts, so
+ *   the same address cannot publish this code again; absent or null when not known
  */
 
 /**
@@ -102,12 +110,13 @@ export const PENDING_DEPLOY_STAGES = /** @type {const} */ ([
  * @param {number} input.totalChunks
  * @param {Record<string, string>} input.assembleParams
  * @param {string} [input.name]
+ * @param {string} [input.id]
  * @returns {PendingDeploy}
  */
 export function createPendingDeploy(input) {
     return {
         schemaVersion: CURRENT_VERSION,
-        id: randomUUID(),
+        id: input.id || randomUUID(),
         walletId: input.walletId,
         chainId: input.chainId,
         sourceAddress: input.sourceAddress,
@@ -125,6 +134,8 @@ export function createPendingDeploy(input) {
         stage: 'chunking',
         createdAt: new Date().toISOString(),
         name: input.name ?? null,
+        failureCode: null,
+        failureReason: null,
     };
 }
 
@@ -163,5 +174,11 @@ export function validatePendingDeploy(record) {
         `must be one of ${PENDING_DEPLOY_STAGES.join(', ')}`);
     check(errors, 'createdAt', isIsoTimestamp(r.createdAt), 'must be an ISO timestamp');
     check(errors, 'name', r.name === null || isString(r.name), 'must be null or a string');
+    check(errors, 'failureCode', r.failureCode === undefined || r.failureCode === null || isString(r.failureCode),
+        'must be null or a string');
+    check(errors, 'failureReason', r.failureReason === undefined || r.failureReason === null || isString(r.failureReason),
+        'must be null or a string');
+    check(errors, 'partsUsed', r.partsUsed === undefined || r.partsUsed === null || typeof r.partsUsed === 'boolean',
+        'must be null or a boolean');
     return result(errors);
 }

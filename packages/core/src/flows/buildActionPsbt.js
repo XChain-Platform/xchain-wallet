@@ -32,7 +32,8 @@
 
 import { normalizeSource } from './sendToken.js';
 import { logConsole } from '../shared/utils/logConsole.js';
-import { applyNativeFeePreflight } from '../sdk/nativeFeePreflight.js';
+import { applyNativeFeePreflight, quoteContractActionInXchain } from '../sdk/nativeFeePreflight.js';
+import { contractActionKind } from './feeQuoteRetry.js';
 import { annotateEncoderFeeRequirement } from '../sdk/encoderErrors.js';
 import { applyOracleFeePreflight } from '../sdk/oracleFeePreflight.js';
 import { isChunkEncoding } from './nativeFeeLane.js';
@@ -46,6 +47,7 @@ import { assertRevealSpendsCommitLegs } from '../sdk/p2shRevealInputs.js';
 import { assertRevealPaysApprovedOutputs } from '../sdk/p2shRevealOutputs.js';
 import { watcherBundleFromParts } from './watcherPsbtBundle.js';
 import { exactNetworkFeeSats, sumExactSats } from './psbtNetworkFee.js';
+import { applyWalletPreflightPolicy } from './walletPreflightPolicy.js';
 
 /**
  * Thrown when a watcher-composed action needs a second, revealing transaction
@@ -145,6 +147,34 @@ export async function buildActionPsbt(opts) {
     });
 
     const createResult = sdk.actions.createAction(opts.actionData);
+
+    // A watch-only export is signed somewhere else, so its last wallet screen
+    // still needs the same local findings as an in-wallet confirm page. Stay in
+    // local mode here: exporting must not override the user's pre-flight privacy
+    // setting by making a new network request behind a different UI path.
+    let preflightReport = null;
+    if (typeof sdk.preflight === 'function') {
+        try {
+            preflightReport = await sdk.preflight(createResult.actionString, {
+                source: source.address,
+                chain: opts.chainId,
+                preflight: 'local',
+            });
+        } catch { /* wallet-owned findings below still run */ }
+    }
+    preflightReport = await applyWalletPreflightPolicy({
+        sdk,
+        chainId: opts.chainId,
+        actionString: createResult.actionString,
+        report: preflightReport,
+        allowHeightRequest: false,
+    });
+
+    // A contract action paid in XCHAIN gets the same final-refusal check as the
+    // confirm page. Paid in coin, the fee pre-flight below asks the same question.
+    if (!requestedEncoderOpts.payFeeInNativeCoin && contractActionKind(opts.actionData)) {
+        await quoteContractActionInXchain({ sdk, actionData: opts.actionData, source: source.address });
+    }
 
     // Native-coin fee pre-flight: size the FEE_DESTINATION output and refuse a doomed
     // (unpriceable) native-fee tx. No-op unless encoderOpts.payFeeInNativeCoin is set.
@@ -292,6 +322,7 @@ export async function buildActionPsbt(opts) {
             chainId: opts.chainId,
             fromAddress: source.address,
             nativeFeeQuote: preflight.quote,
+            preflightReport,
             bundle,
             commitPsbtHex: encoded.psbt,
             commitTxid,
@@ -310,5 +341,6 @@ export async function buildActionPsbt(opts) {
         chainId: opts.chainId,
         fromAddress: source.address,
         nativeFeeQuote: preflight.quote,
+        preflightReport,
     };
 }
