@@ -1743,7 +1743,7 @@ describe('closing the last window and restarting to update', { timeout: 90_000 }
 
     it.each(['open', 'closed'])('reports a failed fetch with the window %s, and the next close ends the app', async (window) => {
         const { native, win } = await boot();
-        updater.attachUpdater.mock.calls[0][0].onEvent({ type: 'ready', info: { version: '1.0.2' } });
+        updater.attachUpdater.mock.calls[0][0].onEvent({ type: 'ready', info: { version: '9.9.9' } });
         await startFetch();
         if (window === 'closed') {
             native.close(win);
