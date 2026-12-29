@@ -7,7 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-29
+
+### Changed
+- This release brings everything listed under 1.0.0 below.
+- The wallet works the same as in 1.0.0.
+- Release checks and tests are updated.
+
 ## [1.0.0] - 2026-12-28
+
+Version 1.0.0 was not published, and its changes are part of 1.0.1.
 
 ### Added
 - Website requests show their protocol fee on Litecoin and Dogecoin before approval and will not sign for more than the amount shown.
