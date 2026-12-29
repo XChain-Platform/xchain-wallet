@@ -271,7 +271,9 @@ function laneScopeRefused(output, lane) {
 // through to the conservative answer rather than silently claiming depth: an
 // unrecognised failure reports the step BEFORE the shallowest thing it could
 // be, never a deeper one.
-export function classify(output, { lane = null } = {}) {
+export function classify(raw, { lane = null } = {}) {
+    // The launch probe echoes a failed app's own words behind this mark. They are not sign.sh's.
+    const output = raw.replace(/^ {2}app\| .*$/gm, '');
     // Match the pristine-clone and ceremony-record refusals first: they run after the GPG key is named and
     // before the dev-mock gate, sign.sh exits right after each, and the free text they echo (absent-field
     // 'missing', marker bodies, porcelain paths) is indented, so only sign.sh itself can start these lines.

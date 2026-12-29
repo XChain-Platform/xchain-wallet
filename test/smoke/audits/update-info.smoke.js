@@ -302,7 +302,7 @@ assert.deepEqual(
         'the resolved dep tree is identified in the run record (§8)');
 
     // The barrier: the record job cannot run until every lane is green.
-    assert.ok(/needs: \[verify-tag, build-unsigned, desktop-linux, desktop-macos, desktop-windows\]/
+    assert.ok(/needs: \[verify-tag, build-unsigned, desktop-linux, desktop-macos, launch-macos-x64, desktop-windows\]/
         .test(wf),
     'the release record waits on every lane (no partial release)');
 }

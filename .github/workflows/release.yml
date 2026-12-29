@@ -824,24 +824,21 @@ jobs:
       # AFTER the upload, so a build that will not start is still collectable
       # for diagnosis while the job goes red.
       #
-      # WHAT IT COVERS AND WHAT IT DOES NOT. It probes the mac zip, which
-      # holds the same .app the dmg wraps, so both are answered. The native
-      # zip runs natively, while the x64 zip runs under Rosetta 2 and its pass
-      # is labelled translated. That distinction is measured rather than
-      # theoretical:
-      # the v0.338.0 x64 bundle starts perfectly under Rosetta on Apple
-      # silicon while its arm64 twin dies, because hardened-runtime JIT
-      # restrictions bite per architecture, so translated evidence is weaker.
-      # Rosetta 2 is required here: without it the x64 zip is blocked and the
-      # step fails before `--require-probed` is checked. The minimum prevents
-      # probing nothing; it never waives a missing host facility.
+      # WHAT IT COVERS AND WHAT IT DOES NOT. It probes the arm64 zip, which
+      # holds the same .app the arm64 dmg wraps, so both are answered. The x64
+      # zip is reported NOT PROBED here and launched by the next job,
+      # launch-macos-x64, on an Intel runner. A launch under Rosetta 2
+      # would say less: the v0.338.0 x64 bundle starts perfectly that way
+      # while its arm64 twin dies, because hardened-runtime JIT restrictions
+      # bite per architecture. `--require-native arm64` fails this step unless
+      # the arm64 app itself was launched, untranslated.
       #
       # It needs a macOS GUI session (launchctl managername = Aqua). If a
       # runner image ever stops providing one, the probe reports NOT PROBED
       # naming exactly that and this step fails, rather than reporting a
       # release it never ran as fine.
       - name: Launch probe - the packaged app must actually start (§7, row 144)
-        run: node tools/release/launch-probe.mjs packages/desktop/dist --require-probed 1 --timeout 45
+        run: node tools/release/launch-probe.mjs packages/desktop/dist --require-probed 1 --require-native arm64 --timeout 45
 
       # ---- §7.5 rehearsal variant -------------------------------------
       #
@@ -885,6 +882,35 @@ jobs:
             packages/desktop/dist-staging/*mac*.zip
             packages/desktop/dist-staging/*.yml
           if-no-files-found: error
+
+  # The signed x64 zip of this run, launched on a real Intel Mac.
+  #
+  # It downloads the artifact desktop-macos uploaded, so what is launched here
+  # is what the maintainer collects and signs. It holds no secret and no
+  # environment. It has no `if:` of its own: it is skipped only when
+  # desktop-macos did not succeed, and release-record needs both, so a run
+  # that never opened the x64 app does not end in a release record.
+  #
+  # `--require-native x64` fails the step when no x64 app was launched, and
+  # when this process is itself translated, so a runner label that stops
+  # meaning Intel hardware turns the job red. A runner without a desktop
+  # session does too. The limit is the one the probe gives a translated x64
+  # app; the log says after how many seconds the window came.
+  launch-macos-x64:
+    needs: [verify-tag, desktop-macos]
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.2
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-macos
+          path: desktop-macos
+      - name: Launch probe - the signed x64 app must open its window on Intel (§7, row 144)
+        run: node tools/release/launch-probe.mjs desktop-macos --require-native x64 --timeout 120
 
   desktop-windows:
     needs: verify-tag
@@ -1246,7 +1272,7 @@ jobs:
   # Tells the maintainer, in the run's own output, exactly what §6 asks
   # them to record. A checklist nobody can find is one nobody follows.
   release-record:
-    needs: [verify-tag, build-unsigned, desktop-linux, desktop-macos, desktop-windows]
+    needs: [verify-tag, build-unsigned, desktop-linux, desktop-macos, launch-macos-x64, desktop-windows]
     runs-on: ubuntu-24.04
     steps:
       - name: What to record, and what happens next

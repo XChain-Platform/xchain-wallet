@@ -733,6 +733,95 @@ if (process.platform === 'darwin') {
         'the probe runs after the artifacts are uploaded, so a red probe still leaves them collectable');
 }
 
+// --- each mac zip is launched on its own CPU, and the release waits ------
+
+/** The jobs of a workflow by name, with comment lines dropped. */
+function workflowJobs(text) {
+    const jobs = new Map();
+    let lines = null;
+    for (const line of text.slice(text.indexOf('\njobs:\n') + 7).split('\n')) {
+        const name = /^ {2}([a-z][a-z0-9-]*):\s*$/.exec(line)?.[1];
+        if (name) jobs.set(name, lines = []);
+        else if (lines && !/^\s*#/.test(line)) lines.push(line);
+    }
+    return new Map([...jobs].map(([name, body]) => [name, body.join('\n')]));
+}
+
+const needsOf = (block) => (/^ {4}needs:\s*\[?([^\]\n]*)\]?\s*$/m.exec(block)?.[1] ?? '')
+    .split(',').map((name) => name.trim()).filter(Boolean);
+
+/** Why a release run could look complete although a mac zip was never launched on its own CPU. */
+function nativeMacLaunchGaps(text) {
+    const gaps = [];
+    const jobs = workflowJobs(text);
+    const waitedFor = needsOf(jobs.get('release-record') ?? '');
+    for (const [arch, runner] of [['arm64', 'macos-latest'], ['x64', 'macos-15-intel']]) {
+        const command = new RegExp('^ {8}run: node tools/release/launch-probe\\.mjs (\\S+)(?: --\\S+| \\d+)*'
+            + ` --require-native ${arch}(?: --\\S+| \\d+)*$`, 'm');
+        const found = [...jobs].find(([, block]) => command.test(block));
+        if (!found) {
+            gaps.push(`no job launches the ${arch} zip natively`);
+            continue;
+        }
+        const [name, block] = found;
+        const step = block.split(/^ {6}- /m).find((candidate) => command.test(candidate));
+        if (!new RegExp(`^ {4}runs-on: ${runner}$`, 'm').test(block)) gaps.push(`${name} does not run on ${runner}`);
+        if (!waitedFor.includes(name)) gaps.push(`release-record does not need ${name}`);
+        if (/^ {4}continue-on-error:/m.test(block) || /^ {8}(continue-on-error|if):/m.test(step)) {
+            gaps.push(`${name} can pass without its launch`);
+        }
+        if (name === 'desktop-macos') continue;
+
+        // A job of its own has to launch the signed zips this run built, and
+        // may not be skippable while the job that built them is green.
+        const download = block.split(/^ {6}- /m).find((candidate) => /actions\/download-artifact@/.test(candidate)) ?? '';
+        if (!needsOf(block).includes('desktop-macos')) gaps.push(`${name} does not wait for the signed zips`);
+        if (!/^ {10}name: desktop-macos$/m.test(download)
+            || /^ {10}path: (\S+)$/m.exec(download)?.[1] !== command.exec(block)[1]
+            || /^ {10}(run-id|repository|github-token):/m.test(download)) {
+            gaps.push(`${name} does not launch the desktop-macos artifact of this run`);
+        }
+        if (/^ {4}if:/m.test(block)) gaps.push(`${name} can be skipped`);
+        if (/secrets\./.test(block)) gaps.push(`${name} reads a secret`);
+    }
+    return gaps;
+}
+
+{
+    const wf = readFileSync(join(root, '.github/workflows/release.yml'), 'utf8');
+    assert.deepEqual(nativeMacLaunchGaps(wf), [],
+        'release.yml must launch both mac zips on their own CPU, and release-record must wait for both');
+
+    // The same workflow with one thing broken at a time.
+    const intel = 'launch-macos-x64';
+    const start = wf.indexOf(`\n  ${intel}:\n`);
+    const end = wf.indexOf('\n  desktop-windows:\n');
+    assert.ok(start !== -1 && start < end, `release.yml keeps ${intel} before desktop-windows`);
+    const inJob = (from, to) => {
+        const job = wf.slice(start, end);
+        assert.ok(job.includes(from), `the ${intel} job holds: ${from}`);
+        return wf.slice(0, start) + job.replace(from, to) + wf.slice(end);
+    };
+    for (const [what, broken, gap] of [
+        ['the job is gone', wf.slice(0, start) + wf.slice(end), /no job launches the x64 zip natively/],
+        ['the record does not wait for it', wf.replace(`desktop-macos, ${intel},`, 'desktop-macos,'), /release-record does not need/],
+        ['it moved to an Apple-chip runner', inJob('macos-15-intel', 'macos-latest'), /does not run on macos-15-intel/],
+        ['it launches any one artifact', inJob('--require-native x64', '--require-probed 1'), /no job launches the x64 zip natively/],
+        ['its failure is swallowed', inJob('--require-native x64', '--require-native x64 || true'), /no job launches the x64 zip natively/],
+        ['its red is ignored', inJob('    runs-on:', '    continue-on-error: true\n    runs-on:'), /can pass without its launch/],
+        ['it can be skipped', inJob('    runs-on:', '    if: vars.INTEL\n    runs-on:'), /can be skipped/],
+        ['it launches another artifact', inJob('name: desktop-macos\n', 'name: desktop-macos-rehearsal\n'), /does not launch the desktop-macos artifact/],
+    ]) {
+        assert.notEqual(broken, wf, `the case "${what}" changes the workflow`);
+        assert.match(nativeMacLaunchGaps(broken).join('; '), gap, `a workflow where ${what} must be refused`);
+    }
+
+    // The release Mac keeps the full check: no flag that leaves a zip to another host.
+    const sign = readFileSync(join(root, 'tools/release/sign.sh'), 'utf8');
+    assert.match(sign, /^node "\$LAUNCH_PROBE" "\$INPUT_DIR" "\$RELEASE_SET"$/m,
+        'sign.sh must launch every mac zip it can, the translated x64 one included');
+}
+
 // --- "I could not check" must never read as "no check was needed" ------
 //
 // sign.sh passes no --require-probed, because the release Mac legitimately

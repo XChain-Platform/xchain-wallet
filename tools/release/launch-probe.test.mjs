@@ -4,18 +4,24 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
 import {
+    appOutputTail,
     evaluate,
+    launchAndWatch,
+    macLaunchPlan,
     macWindowTimeoutMs,
     missingOnCleanDesktop,
     namedLibraries,
     neededLibraries,
     probeArtifact,
+    run,
     TRANSLATED_MAC_MIN_TIMEOUT_MS,
     watchForWindow,
 } from './launch-probe.mjs';
@@ -193,4 +199,122 @@ test('only x64 on arm64 receives the translated Mac window minimum', () => {
     assert.equal(macWindowTimeoutMs({ built: 'x64', hostArch: 'x64', requestedMs: 45000 }), 45000);
     assert.equal(macWindowTimeoutMs({ built: 'universal', hostArch: 'arm64', requestedMs: 45000 }), 45000);
     assert.equal(macWindowTimeoutMs({ built: 'x64', hostArch: 'arm64', requestedMs: 150000 }), 150000);
+});
+
+test('the verdict says when the window came, and how far a start without one got', () => {
+    const alive = { exited: false, exitCode: null, signal: null, output: '', waitedMs: 12200 };
+    assert.equal(evaluate({ ...alive, windowLoaded: true, windowMs: 7200 }).reason,
+        'window loaded after 7.2s and still running after 12.2s');
+    assert.match(evaluate({ ...alive, windowLoaded: false, startup: ['debugging port open at 1.2s'] }).reason,
+        /^NO WINDOW: .* \(debugging port open at 1\.2s\)$/);
+    assert.match(evaluate({ ...alive, windowLoaded: false, startup: [] }).reason, /\(its debugging port never opened\)$/);
+});
+
+test('an x64 app is translated only where nothing asked for a native launch', () => {
+    const plan = (built, hostArch, rest) => macLaunchPlan({ built, hostArch, rosetta: () => true, ...rest });
+    assert.deepEqual(plan('x64', 'arm64'), { launch: true, translated: true });
+    assert.deepEqual(plan('x64', 'x64', { nativeOnly: true }), { launch: true, translated: false, nativeArch: 'x64' });
+    assert.deepEqual(plan('arm64', 'arm64', { nativeOnly: true }), { launch: true, translated: false, nativeArch: 'arm64' });
+    assert.equal(plan('universal', 'x64').nativeArch, 'x64');
+    assert.equal(plan(null, 'x64').nativeArch, undefined, 'a file that names no CPU proves none');
+
+    const left = plan('x64', 'arm64', { nativeOnly: true });
+    assert.equal(left.launch, false);
+    assert.equal(left.blocked, false);
+    assert.match(left.reason, /^NOT PROBED: built for x64 .* Intel Mac/);
+
+    assert.equal(plan('x64', 'arm64', { rosetta: () => false }).blocked, true, 'a missing Rosetta 2 still refuses');
+    assert.equal(plan('arm64', 'x64').blocked, false);
+});
+
+test('--require-native passes only on an untranslated launch of that CPU\'s app', async (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'launch-probe-native-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    writeFileSync(join(dir, 'app-x64-mac.zip'), '');
+    const ok = { file: 'app-x64-mac.zip', class: 'mac-app-zip', state: 'ok', reason: 'window loaded' };
+    const status = (result, rest) => run(dir, {
+        requireNative: 'x64', translatedHost: () => false, probe: async () => ({ ...ok, ...result }), ...rest,
+    });
+
+    assert.equal(await status({ nativeArch: 'x64' }), 0);
+    assert.equal(await status({ nativeArch: 'arm64' }), 1, 'the other CPU was launched');
+    assert.equal(await status({}), 1, 'a translated launch names no native CPU');
+    assert.equal(await status({ state: 'recorded' }), 1, 'nothing was launched');
+    assert.equal(await status({ state: 'failed', nativeArch: 'x64' }), 1);
+    assert.equal(await status({ nativeArch: 'x64' }, { translatedHost: () => true }), 1, 'the probe itself is translated');
+    assert.equal(await status({}, { requireNative: undefined }), 0, 'nothing changes for a caller that does not ask');
+
+    const asked = [];
+    await status({ nativeArch: 'x64' }, { probe: async (path, options) => { asked.push(options.nativeOnly); return { ...ok, nativeArch: 'x64' }; } });
+    await status({}, { requireNative: undefined, probe: async (path, options) => { asked.push(options.nativeOnly); return ok; } });
+    assert.deepEqual(asked, [true, false]);
+});
+
+test('the echoed app output is short, marked, and free of the environment', () => {
+    const env = { SIGNING_PASSWORD: 'hunter2-hunter2', KEY_PEM: 'first-key-line\nsecond-key-line', SHORT: 'a' };
+    const lines = Array.from({ length: 60 }, (_, i) => `line ${i + 1}`);
+    const tail = appOutputTail([...lines, '::error::x', 'pw=hunter2-hunter2', 'k second-key-line', '\u001b[31mred\u001b[0m', ''].join('\n'), { env });
+
+    assert.doesNotMatch(tail, /hunter2|second-key-line|\u001b/);
+    assert.match(tail, /pw=\[SIGNING_PASSWORD\]/);
+    assert.match(tail, /k \[KEY_PEM\]/);
+    assert.match(tail, /app\| red\n/);
+    assert.match(tail, /line 60\n/);
+    assert.doesNotMatch(tail, /line 1\n/);
+    assert.ok(tail.trimEnd().split('\n').every((line) => line.startsWith('  app| ')),
+        'an unmarked line could be read as a command of the CI runner or as a verdict of this tool');
+    assert.match(appOutputTail('', { env }), /printed nothing/);
+});
+
+test('a failed launch reports its own output and a passed one does not', async (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'launch-probe-output-'));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    writeFileSync(join(dir, 'app-arm64-mac.zip'), '');
+    const written = [];
+    const write = t.mock.method(process.stdout, 'write', (text) => { written.push(String(text)); return true; });
+    const shown = async (state) => {
+        written.length = 0;
+        await run(dir, { probe: async () => ({ file: 'app', class: 'mac-app-zip', state, reason: 'r', output: 'cannot reach the display\n' }) });
+        return written.join('');
+    };
+    t.mock.method(process.stderr, 'write', () => true);
+    const failed = await shown('failed');
+    const passed = await shown('ok');
+    write.mock.restore();
+    assert.match(failed, /^ {2}app\| cannot reach the display$/m);
+    assert.doesNotMatch(passed, /app\|/);
+});
+
+test('a start that never shows a window says so and keeps what the app printed', { skip: process.platform === 'win32' }, async () => {
+    const seen = await launchAndWatch('/bin/sh', ['-c', 'echo starting; sleep 30'], { timeoutMs: 1500, requireWindow: true });
+    assert.equal(seen.windowLoaded, false);
+    assert.equal(seen.windowMs, undefined);
+    assert.deepEqual(seen.startup, []);
+    assert.match(seen.output, /starting/);
+});
+
+test('a page that draws late is timed from the launch to its first text', { skip: process.platform === 'win32' }, async (t) => {
+    // Stands in for the app's debugging port: one page, which has text after a second.
+    const opened = Date.now();
+    const server = createServer((req, res) => res.end(JSON.stringify([
+        { type: 'page', url: 'app://-/index.html', webSocketDebuggerUrl: `ws://127.0.0.1:${server.address().port}/page` },
+    ])));
+    server.on('upgrade', (req, socket) => {
+        const accept = createHash('sha1').update(`${req.headers['sec-websocket-key']}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64');
+        socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+        socket.on('error', () => {});
+        socket.once('data', () => {
+            const answer = JSON.stringify({ id: 1, result: { result: { value: Date.now() - opened > 1000 } } });
+            socket.write(Buffer.concat([Buffer.from([0x81, answer.length]), Buffer.from(answer)]));
+            socket.once('data', () => socket.end());
+        });
+    });
+    await new Promise((resolve) => { server.listen(0, '127.0.0.1', resolve); });
+    t.after(() => { server.closeAllConnections(); server.close(); });
+
+    const seen = await launchAndWatch('/bin/sh', ['-c', `echo "DevTools listening on ws://127.0.0.1:${server.address().port}/x"; sleep 60`],
+        { timeoutMs: 30000, requireWindow: true });
+    assert.equal(seen.windowLoaded, true);
+    assert.ok(seen.windowMs >= 900 && seen.windowMs <= seen.waitedMs - 4900, `${seen.windowMs} of ${seen.waitedMs}ms`);
+    assert.deepEqual(seen.startup.map((step) => step.replace(/ at [\d.]+s$/, '')), ['debugging port open', 'page open', 'page drawn']);
 });
