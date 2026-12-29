@@ -153,6 +153,40 @@ describe('desktop quit deferral clock', () => {
         expect(quit).toHaveBeenCalledOnce();
     });
 
+    it('waits again after a reset, whether the quit was pending or released', () => {
+        const { state, quit, deferral } = harness();
+        expect(deferral.request()).toBe('defer');
+        deferral.reset();
+        expect(state.cleared).toEqual([state.timers[0]]);
+        state.busy = false;
+        deferral.settle();
+        expect(quit).not.toHaveBeenCalled();
+
+        state.busy = true;
+        expect(deferral.request()).toBe('defer');
+        state.timers[1].fn();
+        expect(deferral.request()).toBeNull();
+        deferral.reset();
+        expect(deferral.request()).toBe('defer');
+    });
+
+    it('waits again for work that begins after the wait ended, but not longer for work that begins during it', () => {
+        const { state, quit, deferral } = harness();
+        expect(deferral.request()).toBe('defer');
+        deferral.begin();
+        expect(deferral.request()).toBe('wait');
+        expect(state.timers).toHaveLength(1);
+
+        state.timers[0].fn();
+        expect(quit).toHaveBeenCalledOnce();
+        expect(deferral.request()).toBeNull();
+        deferral.begin();
+        expect(deferral.request()).toBe('defer');
+        state.timers[1].fn();
+        expect(quit).toHaveBeenCalledTimes(2);
+        expect(deferral.request()).toBeNull();
+    });
+
     it('ignores settles when no quit is waiting', () => {
         const { quit, deferral } = harness({ busy: false });
         deferral.settle();

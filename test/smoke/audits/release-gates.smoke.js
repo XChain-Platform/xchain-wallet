@@ -43,7 +43,7 @@ if (docsAvailable()) {
         'Protected assets',
         'In scope',
         'Out of scope',
-        'Audit posture',
+        'Security and accessibility posture',
     ]) {
         assert.ok(
             security.includes(section),

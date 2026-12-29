@@ -8,12 +8,12 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
-// Window lifecycle in the real desktop app on the machine it runs on: close
-// keeps the app running, the dock (macOS) brings the window back, a second
-// window closes for real, quit with nothing pending exits, and quit while a
-// signing send is still pending waits, shows the window, and exits at the
-// 15 s deadline. Every launch goes through
-// fixtures/electron.js, which keeps the app off every non-local host.
+// Window lifecycle in the real desktop app on the machine it runs on: the dock
+// (macOS) brings a hidden window back, closing one of two windows closes only
+// that one, closing the last one exits, quit with nothing pending exits, and
+// quit while a signing send is still pending waits, shows the window, and exits
+// at the 15 s deadline. Every launch goes through fixtures/electron.js, which
+// keeps the app off every non-local host.
 //
 //     pnpm --filter @xchain-wallet/desktop build:renderer
 //     pnpm --dir test/e2e exec playwright test --config playwright.layout-desktop.config.js lifecycle
@@ -59,7 +59,30 @@ async function quitAndWait(app, timeout) {
     return closed;
 }
 
-test('close, reopen, a second window, and a quit with nothing pending', async () => {
+/** Close the only window on the app's next tick and report whether the app exited in time. */
+async function closeLastWindowAndWait(app, timeout) {
+    const closed = app.waitForEvent('close', { timeout }).then(() => true, () => false);
+    await app.evaluate(({ BrowserWindow }) => {
+        setTimeout(() => BrowserWindow.getAllWindows()[0].close(), 50);
+    }).catch(() => {});
+    return closed;
+}
+
+test('a quit with nothing pending ends the app', async () => {
+    test.setTimeout(3 * 60 * 1000);
+    const app = await launch();
+    let exited = false;
+    try {
+        await app.firstWindow();
+        await expect.poll(async () => (await windowState(app))[0]?.visible, { timeout: 30_000 }).toBe(true);
+        exited = await quitAndWait(app, 20_000);
+        expect(exited, 'quit with nothing pending exits').toBe(true);
+    } finally {
+        if (!exited) await closeElectron(app);
+    }
+});
+
+test('hide, reopen, a second window, and closing the last one ends the app', async () => {
     test.setTimeout(3 * 60 * 1000);
     const app = await launch();
     let exited = false;
@@ -68,8 +91,7 @@ test('close, reopen, a second window, and a quit with nothing pending', async ()
         await expect.poll(async () => (await windowState(app))[0]?.visible, { timeout: 30_000 }).toBe(true);
         const [first] = await windowState(app);
 
-        // The close button on the last window keeps the app and its window.
-        await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close());
+        await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].hide());
         await expect.poll(() => windowState(app)).toEqual([{ ...first, visible: false }]);
 
         // A dock click reaches the app as 'activate'.
@@ -95,8 +117,8 @@ test('close, reopen, a second window, and a quit with nothing pending', async ()
         });
         await expect.poll(() => windowState(app), { timeout: 15_000 }).toEqual([first]);
 
-        exited = await quitAndWait(app, 20_000);
-        expect(exited, 'quit with nothing pending exits').toBe(true);
+        exited = await closeLastWindowAndWait(app, 20_000);
+        expect(exited, 'closing the last window ends the app').toBe(true);
     } finally {
         if (!exited) await closeElectron(app);
     }

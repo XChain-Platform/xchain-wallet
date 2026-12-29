@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-30
+
+### Changed
+- Closing the last window now ends the desktop app on Mac, Windows, and Linux.
+- The desktop app waits a short time for a send in progress before it ends.
+- Alerts, auto pay, and a running Large Send stop when the desktop app ends.
+
+### Fixed
+- "Restart to Update" on a Mac now finishes by itself.
+- When you update a Mac from 1.0.1 or older, you may still have to quit the app once.
+
 ## [1.0.1] - 2026-12-29
 
 ### Changed
