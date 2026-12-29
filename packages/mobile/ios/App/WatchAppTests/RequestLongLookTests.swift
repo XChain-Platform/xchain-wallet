@@ -69,9 +69,14 @@ final class RequestLongLookTests: XCTestCase {
         }
     }
 
+    // The long look shows its text and button through a child view, so continue in its body.
+    @MainActor
     private func descendant(in value: Any, matching predicate: (Any) -> Bool) -> Any? {
         if predicate(value) {
             return value
+        }
+        if let content = value as? RequestLongLookContent {
+            return descendant(in: content.body, matching: predicate)
         }
         for child in Mirror(reflecting: value).children {
             if let match = descendant(in: child.value, matching: predicate) {

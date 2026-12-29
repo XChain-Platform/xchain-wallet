@@ -1204,10 +1204,11 @@ jobs:
              -configuration Release
              -destination 'generic/platform=watchOS Simulator'
              CODE_SIGNING_ALLOWED=NO
+      # No paired phone: a phone without the app makes its watch uninstall WatchApp,
+      # which stops the tests partway through.
       - name: Test WatchApp on both watch sizes
         run: |
           set -euo pipefail
-          phone="$(xcrun simctl create 'XC Release iPhone' com.apple.CoreSimulator.SimDeviceType.iPhone-17)"
           for watch_spec in \
             '41mm:Apple-Watch-Series-9-41mm' \
             '49mm:Apple-Watch-Ultra-4-49mm'
@@ -1216,10 +1217,9 @@ jobs:
             device_type="${watch_spec#*:}"
             watch="$(xcrun simctl create "XC Release Watch ${size}" \
               "com.apple.CoreSimulator.SimDeviceType.${device_type}")"
-            xcrun simctl pair "$watch" "$phone"
             xcodebuild test -scheme WatchApp \
               -project packages/mobile/ios/App/App.xcodeproj \
-              -configuration Release \
+              -configuration Debug \
               -destination "platform=watchOS Simulator,id=${watch}" \
               CODE_SIGNING_ALLOWED=NO
           done
