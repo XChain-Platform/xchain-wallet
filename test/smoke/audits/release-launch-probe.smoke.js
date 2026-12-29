@@ -39,6 +39,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 
+import yaml from 'js-yaml';
+
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..', '..');
 
@@ -731,6 +733,127 @@ if (process.platform === 'darwin') {
     const mac = jobs.find((b) => b.startsWith('desktop-macos:'));
     assert.ok(mac.indexOf('name: desktop-macos') < mac.indexOf('launch-probe.mjs'),
         'the probe runs after the artifacts are uploaded, so a red probe still leaves them collectable');
+}
+
+// --- each mac zip is launched on its own CPU, and the release waits ------
+
+/** The condition the job that builds the mac zips has: it signs, so only a pushed tag runs it. */
+const SIGNING_CONDITION = "github.event_name == 'push'";
+
+/**
+ * Why a release run could look complete although a mac zip was never launched on its own CPU.
+ *
+ * Read as YAML, because one key can be written in many ways. Keys count by
+ * being there: `if: false` and an empty `if:` are conditions too.
+ */
+function nativeMacLaunchGaps(text) {
+    let workflow;
+    try {
+        workflow = yaml.load(text);
+    } catch (error) {
+        return [`the workflow cannot be read: ${error.message}`];
+    }
+    const gaps = [];
+    const { jobs } = workflow;
+    const has = (node, key) => Object.hasOwn(node ?? {}, key);
+    const needsOf = (job) => [job?.needs ?? []].flat();
+    const record = jobs['release-record'];
+    // Without a condition a job runs only when every job it needs was green.
+    if (has(record, 'if')) gaps.push('release-record has a condition, so it can run after a red or skipped job');
+    const allSteps = Object.entries(jobs).flatMap(([name, job]) => (job.steps ?? []).map((step) => ({ name, job, step })));
+    for (const [arch, runner] of [['arm64', 'macos-latest'], ['x64', 'macos-15-intel']]) {
+        const command = new RegExp('^node tools/release/launch-probe\\.mjs (\\S+)(?: --\\S+| \\d+)*'
+            + ` --require-native ${arch}(?: --\\S+| \\d+)*$`);
+        const found = allSteps.find(({ step }) => command.test(step.run));
+        if (!found) {
+            gaps.push(`no job launches the ${arch} zip natively`);
+            continue;
+        }
+        const { name, job, step } = found;
+        const builds = name === 'desktop-macos';
+        if (job['runs-on'] !== runner) gaps.push(`${name} does not run on ${runner}`);
+        if (!needsOf(record).includes(name)) gaps.push(`release-record does not need ${name}`);
+        if (has(step, 'if') || has(step, 'continue-on-error') || has(job, 'continue-on-error')) {
+            gaps.push(`${name} can pass without its launch`);
+        }
+        if (has(step, 'shell') || has(job.defaults?.run, 'shell') || has(workflow.defaults?.run, 'shell')) {
+            gaps.push(`${name} sets a shell, which can drop the result of its launch`);
+        }
+        if (builds ? job.if !== SIGNING_CONDITION : has(job, 'if')) gaps.push(`${name} can be skipped`);
+        if (builds) continue;
+
+        // A job of its own has to launch the signed zips this run built.
+        const download = job.steps.find(({ uses }) => /^actions\/download-artifact@/.test(uses))?.with;
+        if (!needsOf(job).includes('desktop-macos')) gaps.push(`${name} does not wait for the signed zips`);
+        if (download?.name !== 'desktop-macos' || download.path !== command.exec(step.run)[1]
+            || ['run-id', 'repository', 'github-token'].some((key) => has(download, key))) {
+            gaps.push(`${name} does not launch the desktop-macos artifact of this run`);
+        }
+        if (/secrets\./.test(JSON.stringify(job))) gaps.push(`${name} reads a secret`);
+    }
+    return gaps;
+}
+
+{
+    const wf = readFileSync(join(root, '.github/workflows/release.yml'), 'utf8');
+    assert.deepEqual(nativeMacLaunchGaps(wf), [],
+        'release.yml must launch both mac zips on their own CPU, and release-record must wait for both');
+
+    // The same workflow with one thing broken at a time.
+    const intel = 'launch-macos-x64';
+    const start = wf.indexOf(`\n  ${intel}:\n`);
+    const end = wf.indexOf('\n  desktop-windows:\n');
+    assert.ok(start !== -1 && start < end, `release.yml keeps ${intel} before desktop-windows`);
+    const inJob = (from, to) => {
+        const job = wf.slice(start, end);
+        assert.ok(job.includes(from), `the ${intel} job holds: ${from}`);
+        return wf.slice(0, start) + job.replace(from, to) + wf.slice(end);
+    };
+    // A line put into the launch step of either CPU, as its first key or a later one.
+    const firstInStep = (line) => inJob('      - name: Launch probe', `      - ${line}\n        name: Launch probe`);
+    const inStep = (line, arch = 'x64') => wf.replace(new RegExp(`^ {8}run: node .* --require-native ${arch} `, 'm'), `        ${line}\n$&`);
+    const inMacJob = (from, to) => wf.replace(/^ {2}desktop-macos:\n[^]*?^ {4}steps:\n/m, (job) => job.replace(from, to));
+    const swallow = 'shell: bash -c "bash {0} || true"';
+    const recordIf = (condition) => wf.replace('\n  release-record:\n', `\n  release-record:\n    ${condition}\n`);
+    for (const [what, broken, gap] of [
+        ['the record always runs', recordIf('if: always()'), /release-record has a condition/],
+        ['the record runs unless cancelled', recordIf('if: ${{ !cancelled() }}'), /release-record has a condition/],
+        ['the record runs after a red job', recordIf('"if": >-\n      success() || failure()'), /release-record has a condition/],
+        ...["'if': always()", 'if : always()', '? if\n    : always()', '!!str if: always()', '&a if: always()', '"\\x69f": always()', 'if:']
+            .map((line) => [`the record has the condition ${line}`, recordIf(line), /release-record has a condition/]),
+        ['the record has its condition last', wf.replace(/(\n {2}release-record:\n {4}needs:[^\n]*\n)/, '$1    if: ${{ always() }}\n'), /release-record has a condition/],
+        ...['if: false', 'continue-on-error: true']
+            .map((line) => [`the launch step starts with ${line}`, firstInStep(line), /launch-macos-x64 can pass without its launch/]),
+        ...['if: false', '"if": false', '"continue-on-error": true', 'continue-on-error : true'].flatMap((line) => [
+            [`the x64 launch step has ${line}`, inStep(line), /launch-macos-x64 can pass without its launch/],
+            [`the arm64 launch step has ${line}`, inStep(line, 'arm64'), /desktop-macos can pass without its launch/],
+        ]),
+        ...['"continue-on-error": true', 'continue-on-error : true']
+            .map((line) => [`the job has ${line}`, inJob('    runs-on:', `    ${line}\n    runs-on:`), /can pass without its launch/]),
+        ['the x64 launch step has its own shell', inStep(swallow), /launch-macos-x64 sets a shell/],
+        ['the arm64 launch step has its own shell', inStep(swallow, 'arm64'), /desktop-macos sets a shell/],
+        ['the job has its own shell', inJob('    runs-on:', `    defaults:\n      run:\n        ${swallow}\n    runs-on:`), /launch-macos-x64 sets a shell/],
+        ['the workflow has its own shell', wf.replace('\njobs:\n', `\ndefaults:\n  run:\n    ${swallow}\njobs:\n`), /launch-macos-x64 sets a shell/],
+        ['the build job ignores its red', inMacJob('    runs-on:', '    continue-on-error: true\n    runs-on:'), /desktop-macos can pass without its launch/],
+        ['the build job has another condition', inMacJob("if: github.event_name == 'push'", 'if: vars.MAC'), /desktop-macos can be skipped/],
+        ['the workflow is not valid YAML', wf.replace('\njobs:\n', '\njobs:\n\t- x\n'), /cannot be read/],
+        ['the job is gone', wf.slice(0, start) + wf.slice(end), /no job launches the x64 zip natively/],
+        ['the record does not wait for it', wf.replace(`desktop-macos, ${intel},`, 'desktop-macos,'), /release-record does not need/],
+        ['it moved to an Apple-chip runner', inJob('macos-15-intel', 'macos-latest'), /does not run on macos-15-intel/],
+        ['it launches any one artifact', inJob('--require-native x64', '--require-probed 1'), /no job launches the x64 zip natively/],
+        ['its failure is swallowed', inJob('--require-native x64', '--require-native x64 || true'), /no job launches the x64 zip natively/],
+        ['its red is ignored', inJob('    runs-on:', '    continue-on-error: true\n    runs-on:'), /can pass without its launch/],
+        ['it can be skipped', inJob('    runs-on:', '    if: vars.INTEL\n    runs-on:'), /can be skipped/],
+        ['it launches another artifact', inJob('name: desktop-macos\n', 'name: desktop-macos-rehearsal\n'), /does not launch the desktop-macos artifact/],
+    ]) {
+        assert.notEqual(broken, wf, `the case "${what}" changes the workflow`);
+        assert.match(nativeMacLaunchGaps(broken).join('; '), gap, `a workflow where ${what} must be refused`);
+    }
+
+    // The release Mac keeps the full check: no flag that leaves a zip to another host.
+    const sign = readFileSync(join(root, 'tools/release/sign.sh'), 'utf8');
+    assert.match(sign, /^node "\$LAUNCH_PROBE" "\$INPUT_DIR" "\$RELEASE_SET"$/m,
+        'sign.sh must launch every mac zip it can, the translated x64 one included');
 }
 
 // --- "I could not check" must never read as "no check was needed" ------

@@ -86,10 +86,13 @@ final class RenderAllFixturesTests: XCTestCase {
                 )
                 for (row, line) in zip(fixture.value.rows, display.lines) {
                     guard let name = line.name else { continue }
+                    // The coin moves with the amount height and its glow reaches the measured area,
+                    // so the plain disc keeps every measured pixel part of the amount.
                     let icon = BalanceRowIcon(
                         chainId: row.chainId,
                         tick: row.tick,
-                        tickerColor: row.tickerColor
+                        tickerColor: row.tickerColor,
+                        rendering: .discOnly
                     )
                     if let amount = line.primary?.text {
                         if try assertRenderedBalanceAmountFits(
@@ -97,7 +100,8 @@ final class RenderAllFixturesTests: XCTestCase {
                             secondary: line.secondary == nil ? nil : "",
                             name: name,
                             icon: icon,
-                            font: .body,
+                            font: .system(size: 13, weight: .bold, design: .rounded)
+                                .monospacedDigit(),
                             fixture: fixture.name,
                             size: size
                         ) {
@@ -284,16 +288,29 @@ final class RenderAllFixturesTests: XCTestCase {
 
     private func renderStatus(_ snapshots: [Named<Snapshot>], size: CGSize) {
         for fixture in snapshots {
+            let screen = StatusScreen(
+                reachable: true,
+                balancesAt: fixture.value.balancesAt,
+                session: fixture.value.session,
+                hideAmounts: fixture.value.hidden,
+                appVersion: "1.0.0",
+                onToggleHideAmounts: { _ in }
+            )
+            // ImageRenderer leaves a ScrollView blank, so the pixels are checked on its content.
             assertOutput(
-                StatusScreen(
-                    reachable: true,
-                    balancesAt: fixture.value.balancesAt,
-                    session: fixture.value.session,
-                    hideAmounts: fixture.value.hidden,
-                    appVersion: "1.0.0",
-                    onToggleHideAmounts: { _ in }
-                ),
+                screen,
                 screen: "W8",
+                fixture: fixture.name,
+                size: size,
+                checkBlank: false
+            )
+            XCTAssertTrue(
+                WatchRender.strings(in: screen.body).contains(StatusScreen.logoName),
+                "W8 \(fixture.name) does not show its content"
+            )
+            assertOutput(
+                screen.content,
+                screen: "W8 content",
                 fixture: fixture.name,
                 size: size
             )
@@ -341,6 +358,7 @@ final class RenderAllFixturesTests: XCTestCase {
         screen: String,
         fixture: String,
         size: CGSize,
+        checkBlank: Bool = true,
         file: StaticString = #filePath,
         line: UInt = #line
     ) {
@@ -368,6 +386,7 @@ final class RenderAllFixturesTests: XCTestCase {
             file: file,
             line: line
         )
+        guard checkBlank else { return }
         XCTAssertFalse(
             WatchRender.isBlank(image),
             "\(context) rendered blank",

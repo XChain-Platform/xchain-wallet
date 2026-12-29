@@ -121,10 +121,22 @@ final class WatchScreenGalleryTests: XCTestCase {
     }
 
     func testWritesGallery() throws {
-        let fixtures = try XCTUnwrap(WatchFixtureFiles.directory())
-        let output = try galleryDirectory()
         let size = WatchRender.screenSize()
         let device = size.width < 190 ? "41mm" : "49mm"
+        let output = try galleryDirectory()
+        // A requested gallery always runs, so a missing or damaged capture fails instead of skipping.
+        let hasCapture = Self.applicationScreens.contains { number, name in
+            FileManager.default.fileExists(atPath: screenURL(
+                number: number, name: name, device: device, output: output
+            ).path)
+        }
+        try XCTSkipIf(
+            configuredGalleryPath() == nil && !hasCapture,
+            "No \(device) screen captures in \(output.path). "
+                + "Run packages/mobile/scripts/watch-gallery.sh to capture the screens and write the gallery."
+        )
+
+        let fixtures = try XCTUnwrap(WatchFixtureFiles.directory())
         let snapshot = try decode(Snapshot.self, named: "snapshot-rows50", in: fixtures)
         let alerts = try decode([SnapshotInboxItem].self, named: "inbox-alerts", in: fixtures)
         let alert = try XCTUnwrap(alerts.first)
@@ -254,10 +266,15 @@ final class WatchScreenGalleryTests: XCTestCase {
         return "Design \(number)"
     }
 
-    private func galleryDirectory() throws -> URL {
+    private func configuredGalleryPath() -> String? {
         let environment = ProcessInfo.processInfo.environment
-        if let configured = environment["WATCH_GALLERY_DIR"]
-            ?? environment["TEST_RUNNER_WATCH_GALLERY_DIR"], !configured.isEmpty {
+        guard let configured = environment["WATCH_GALLERY_DIR"]
+            ?? environment["TEST_RUNNER_WATCH_GALLERY_DIR"], !configured.isEmpty else { return nil }
+        return configured
+    }
+
+    private func galleryDirectory() throws -> URL {
+        if let configured = configuredGalleryPath() {
             let url = URL(fileURLWithPath: configured, isDirectory: true)
             try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
             return url

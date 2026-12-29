@@ -4,7 +4,7 @@
 # XChain Platform Wallet
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.0.0-blue" alt="Version">
+  <img src="https://img.shields.io/badge/version-1.0.1-blue" alt="Version">
   <img src="https://img.shields.io/badge/tests-471%20smokes%20%2B%20Playwright%20E2E-brightgreen" alt="Tests">
   <img src="https://img.shields.io/badge/node-%3E%3D22-green" alt="Node">
   <img src="https://img.shields.io/badge/license-AGPL--3.0--or--later-blue" alt="License">
@@ -74,7 +74,7 @@ Full wallet documentation lives in the [xchain-documentation](https://github.com
 
 ## Status
 
-Release status (current version: `1.0.0`): all four implementation phases (Phase 1: framework; Phase 2: issuance + hardware; Phase 3: DEX + messaging; Phase 4: contracts + staking + cross-chain + multisig) are closed. The Chrome Web Store listing is live.
+Release status (current version: `1.0.1`): all four implementation phases (Phase 1: framework; Phase 2: issuance + hardware; Phase 3: DEX + messaging; Phase 4: contracts + staking + cross-chain + multisig) are closed. The Chrome Web Store listing is live.
 
 ## Quick Start
 
@@ -241,7 +241,7 @@ Per-package scripts (run with `pnpm --filter <pkg> <script>`):
 
 Every shipping wallet package under `packages/` **ships at the same version number** as the root. The root `package.json` version is the single source of truth; each wallet sub-package's `package.json` tracks it in lockstep, and so does `packages/extension/manifest.json`, which is the copy the Chrome Web Store reads. `CHANGELOG.md` at the repo root is authoritative; sub-packages do not maintain their own changelogs.
 
-**`packages/connect` is exempt.** It is a separately published integration package with its own semantic version, currently 1.0.0.
+**`packages/connect` is exempt.** It is a separately published integration package with its own semantic version, currently 1.0.1.
 
 **`test/e2e` is exempt.** It is a private test harness that is never published or installed by a user, so its version identifies nothing and tracking the root would be ceremony. It carries its own version deliberately.
 

@@ -119,6 +119,7 @@ final class TokenDetailScreenTests: XCTestCase {
         XCTAssertNotNil(render(screen, width: 176, height: 215))
     }
 
+    // The screen shows its rows through a child view, so each walk continues in that view's body.
     private func renderedContent(in value: Any) -> (strings: Set<String>, types: Set<String>) {
         var strings = Set<String>()
         var types = Set<String>()
@@ -126,6 +127,10 @@ final class TokenDetailScreenTests: XCTestCase {
 
         func visit(_ value: Any, depth: Int) {
             guard depth < 40 else { return }
+            if let content = value as? TokenDetailContent {
+                visit(content.body, depth: 0)
+                return
+            }
             if let string = value as? String {
                 strings.insert(string)
                 return
@@ -156,6 +161,10 @@ final class TokenDetailScreenTests: XCTestCase {
         var buttons: [Any] = []
 
         func visit(_ value: Any) {
+            if let content = value as? TokenDetailContent {
+                visit(content.body)
+                return
+            }
             if String(reflecting: type(of: value)).hasPrefix("SwiftUI.Button<") {
                 buttons.append(value)
                 return
@@ -186,6 +195,9 @@ final class TokenDetailScreenTests: XCTestCase {
     private func descendant(in value: Any, matching predicate: (Any) -> Bool) -> Any? {
         if predicate(value) {
             return value
+        }
+        if let content = value as? TokenDetailContent {
+            return descendant(in: content.body, matching: predicate)
         }
         for child in Mirror(reflecting: value).children {
             if let match = descendant(in: child.value, matching: predicate) {

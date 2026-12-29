@@ -202,10 +202,113 @@ export const HOST_LIMITATION_PATTERNS = [
 /** Longest crash-shaped excerpt worth putting in a one-line report. */
 const EXCERPT = 200;
 
-/** Collapse captured output to a single readable line. */
+/** Stands where launchAndWatch dropped the middle of a very long output. */
+const OUTPUT_CUT = '(the middle of the output was dropped here)';
+
+/** Colour codes, window titles, links and the other terminal escape sequences. */
+const ESCAPE_SEQUENCE = /\x1b[\]PX^_][^\x07\x1b\r\n]*(?:\x07|\x1b\\)?|(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]|\x1b[ -/]*[0-~]/g;
+
+/** All that may stand between two characters of a value: escape sequences, whitespace, invisible characters. */
+const VALUE_BREAK = new RegExp(`${ESCAPE_SEQUENCE.source}|[\\s\\p{Cc}\\p{Cf}]`, 'gu');
+
+/** Text without escape sequences, control characters and invisible characters. Line breaks stay. */
+function plainText(text) {
+    return text.replace(ESCAPE_SEQUENCE, '').replace(/\t/g, ' ').replace(/(?![\r\n])[\p{Cc}\p{Cf}]/gu, '');
+}
+
+/** The environment values to hide as [name, value]: each one whole and by line, without its whitespace. */
+function environmentValues(env) {
+    return Object.entries(env).flatMap(([name, value]) => {
+        const whole = plainText(String(value));
+        return [...new Set([whole, ...whole.split(/[\r\n]+/)].map((part) => part.replace(/\s+/g, '')))]
+            .filter((part) => part.length >= 6)
+            .map((part) => [name, part]);
+    });
+}
+
+/** What is left of the values when an unfinished escape sequence in front of them takes their first characters. */
+function valuesWithoutStart(values) {
+    return values.flatMap(([name, value]) => [/^[ -/]*[0-~]/, /^[0-?]*[ -/]*[@-~]/]
+        .map((start) => [name, value.replace(start, '')])
+        .filter(([, rest]) => rest.length >= 6 && rest !== value));
+}
+
+/** Where the text repeats one of the values, whatever `breaks` matches inside it: [from, to, name]. */
+function findValues(text, values, breaks = /\s+/g) {
+    const at = [];
+    let next = 0;
+    for (const { 0: skipped, index } of [...text.matchAll(breaks), { 0: '', index: text.length }]) {
+        while (next < index) at.push(next++);
+        next += skipped.length;
+    }
+    const flat = text.replace(breaks, '');
+    const spans = [];
+    for (const [name, value] of values) {
+        for (let i = flat.indexOf(value); i !== -1; i = flat.indexOf(value, i + 1)) {
+            spans.push([at[i], at[i + value.length - 1] + 1, name]);
+        }
+    }
+    return spans;
+}
+
+/**
+ * Put `[NAME]` where the text repeats a value, as printed or without its escape
+ * sequences. Values that overlap are hidden together.
+ */
+function maskValues(text, values) {
+    let masked = '';
+    let end = 0;
+    const spans = [...findValues(text, values), ...findValues(text, values, VALUE_BREAK)];
+    for (const [from, to, name] of spans.sort((a, b) => a[0] - b[0] || b[1] - a[1])) {
+        if (from >= end) masked += `${text.slice(end, from)}[${name}]`;
+        end = Math.max(end, to);
+    }
+    return masked + text.slice(end);
+}
+
+/**
+ * What an app printed, as text that is safe to put in a log.
+ *
+ * The values are masked before the escape sequences go, since an unfinished one
+ * in front of a value takes its first characters along, and once more after.
+ * The masked lines are then checked again. The lines on both sides of a cut may
+ * hold a part of a value and are left out. `##[` is broken up because the CI
+ * runner reads it as a command anywhere in a line; its other form, `::`, counts
+ * only at the start of a line, where callers put their own text.
+ */
+function safeAppText(text, env = process.env) {
+    const values = environmentValues(env);
+    if (/[\x1b\x9b]/.test(text)) values.push(...valuesWithoutStart(values));
+    // Piece by piece, so that a value like "output" leaves the mark of the cut as it is.
+    const raw = text.split(OUTPUT_CUT).map((piece) => maskValues(piece, values)).join(OUTPUT_CUT);
+    const lines = plainText(raw).split(/[\r\n]+/).map((line) => line.trimEnd()).filter(Boolean);
+    const whole = lines.filter((_, i) => lines[i - 1] !== OUTPUT_CUT && lines[i + 1] !== OUTPUT_CUT).join('\n');
+    return maskValues(whole, values).split('\n')
+        .map((line) => (findValues(line, values).length ? '(a line was left out here)' : line.replaceAll('##[', '## [')))
+        .join('\n');
+}
+
+/** Collapse captured output to a single readable line: what `rx` finds, or else the last line. */
 function excerpt(text, rx) {
-    const line = (text.match(rx)?.[0] || text.trim().split('\n').pop() || '').trim();
-    return line.replace(/\s+/g, ' ').slice(0, EXCERPT);
+    const safe = safeAppText(text);
+    const line = (rx && safe.match(rx)?.[0]) || safe.split('\n').pop();
+    return line.replace(/\s+/g, ' ').trim().slice(0, EXCERPT);
+}
+
+/** How much of a failed app's own output the log shows. */
+const OUTPUT_TAIL_LINES = 40;
+
+/**
+ * The last lines an app printed, for the log of a failed launch.
+ *
+ * Every line carries a mark, so nothing the app prints can be read as this
+ * tool's verdict or, with safeAppText, as a command of the CI runner. The
+ * values of environment variables are masked.
+ */
+export function appOutputTail(output, { env = process.env } = {}) {
+    const lines = safeAppText(output, env).split('\n').filter(Boolean).map((line) => line.slice(0, EXCERPT * 2));
+    const shown = lines.length ? lines.slice(-OUTPUT_TAIL_LINES) : ['(the app printed nothing)'];
+    return shown.map((line) => `  app| ${line}\n`).join('');
 }
 
 /** First FATAL_PATTERNS entry present in the captured output, or null. */
@@ -233,12 +336,13 @@ export function findHostLimitation(output) {
  * - and it must be drivable in both directions without a 130MB artifact.
  *
  * @param {{exited: boolean, exitCode: number|null, signal: string|null,
- *          output: string, waitedMs: number}} observation
+ *          output: string, waitedMs: number, windowLoaded?: boolean,
+ *          windowMs?: number, startup?: string[]}} observation
  * @param {{expect?: RegExp[]}} options
  * @returns {{state: 'ok'|'failed'|'recorded', reason: string}}
  */
 export function evaluate(observation, { expect = [] } = {}) {
-    const { exited, exitCode, signal, output = '', waitedMs = 0, windowLoaded } = observation;
+    const { exited, exitCode, signal, output = '', waitedMs = 0, windowLoaded, windowMs, startup } = observation;
     const secs = (waitedMs / 1000).toFixed(1);
 
     // Crash output first, before anything can excuse it, and before the
@@ -264,7 +368,7 @@ export function evaluate(observation, { expect = [] } = {}) {
         // exit 0. Presence is the property, the same way presence is the
         // property in verify-signatures.mjs.
         const how = signal ? `killed by ${signal}` : `exited with code ${exitCode}`;
-        const tail = output.trim() ? ` last output: ${excerpt(output, /[^\n]+$/)}` : ' it printed nothing.';
+        const tail = output.trim() ? ` last output: ${excerpt(output)}` : ' it printed nothing.';
         return {
             state: 'failed',
             reason: `DIED: the app ${how} after ${secs}s instead of staying up.${tail}`,
@@ -273,7 +377,8 @@ export function evaluate(observation, { expect = [] } = {}) {
 
     // Alive with no window is the error-dialog case, so it is never a pass.
     if (windowLoaded === false) {
-        return { state: 'failed', reason: `NO WINDOW: still running after ${secs}s but no app window loaded` };
+        const reached = startup ? ` (${startup.join(', ') || 'its debugging port never opened'})` : '';
+        return { state: 'failed', reason: `NO WINDOW: still running after ${secs}s but no app window loaded${reached}` };
     }
 
     // Alive. An expected pattern is the caller's extra requirement on top
@@ -286,7 +391,8 @@ export function evaluate(observation, { expect = [] } = {}) {
         };
     }
     const also = expect.length ? `, printed ${expect.length} expected pattern(s)` : '';
-    const how = windowLoaded ? 'window loaded' : 'launched';
+    const after = windowMs === undefined ? '' : ` after ${(windowMs / 1000).toFixed(1)}s`;
+    const how = windowLoaded ? `window loaded${after}` : 'launched';
     return { state: 'ok', reason: `${how} and still running after ${secs}s${also}` };
 }
 
@@ -298,13 +404,18 @@ function delay(ms) {
     return p;
 }
 
-/** Ask the app's debugging port whether its own page has loaded and drawn text. */
-async function pageHasText(output) {
+/**
+ * Ask the app's debugging port whether its own page has loaded and drawn text.
+ * `reached` is told each step of the start-up that was seen.
+ */
+async function pageHasText(output, reached) {
     const port = output.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\//)?.[1];
     if (!port) return false;
+    reached('debugging port open');
     const targets = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(2000) }).then((r) => r.json());
     const page = targets.find((t) => t.type === 'page' && /^(file|app):.*\/index\.html([?#]|$)/.test(t.url));
     if (!page) return false;
+    reached('page open');
     const ws = new WebSocket(page.webSocketDebuggerUrl);
     try {
         return await new Promise((resolve, reject) => {
@@ -367,8 +478,12 @@ async function stopProcessGroup(child, closed, streamsClosed) {
  * with a bound, so crash output is collected and pipe-holding helpers are
  * stopped with the rest of the process group.
  *
+ * With `requireWindow`, `windowMs` is when the page first had text, before the
+ * wait that proves it stays, and `startup` names the steps seen on the way.
+ *
  * @returns {Promise<{exited: boolean, exitCode: number|null, signal: string|null,
- *                    output: string, waitedMs: number, spawnError: string|null}>}
+ *                    output: string, waitedMs: number, spawnError: string|null,
+ *                    windowLoaded?: boolean, windowMs?: number, startup?: string[]}>}
  */
 export async function launchAndWatch(cmd, args, { timeoutMs = 8000, env = process.env, cwd, requireWindow = false } = {}) {
     const started = Date.now();
@@ -387,7 +502,7 @@ export async function launchAndWatch(cmd, args, { timeoutMs = 8000, env = proces
         // A crashing Electron can emit a long native stack; keep the tail,
         // which is where the trace is, and the head, which is where the
         // banner is. 64KB of each is far more than any report needs.
-        if (output.length > 131072) output = `${output.slice(0, 65536)}\n...\n${output.slice(-65536)}`;
+        if (output.length > 131072) output = `${output.slice(0, 65536)}\n${OUTPUT_CUT}\n${output.slice(-65536)}`;
     };
     child.stdout?.on('data', capture);
     child.stderr?.on('data', capture);
@@ -414,12 +529,24 @@ export async function launchAndWatch(cmd, args, { timeoutMs = 8000, env = proces
     const window = delay(timeoutMs);
     let observed;
     let windowLoaded = requireWindow ? false : undefined;
+    let windowMs;
+    const startup = new Map();
+    const reached = (step) => {
+        if (!startup.has(step)) startup.set(step, `${step} at ${((Date.now() - started) / 1000).toFixed(1)}s`);
+    };
+    const hasText = async (text) => {
+        const shown = await pageHasText(text, reached).catch(() => false);
+        if (shown) reached('page drawn');
+        windowMs = shown ? windowMs ?? Date.now() - started : undefined;
+        return shown;
+    };
     const ready = requireWindow
-        ? watchForWindow(() => output, () => exited || observed).then((loaded) => { windowLoaded = loaded; })
+        ? watchForWindow(() => output, () => exited || observed, { hasText }).then((loaded) => { windowLoaded = loaded; })
         : gone;
     try {
         await Promise.race([gone, window, ready]);
         observed = { exited, exitCode, signal, waitedMs: Date.now() - started, windowLoaded };
+        if (requireWindow) Object.assign(observed, { windowMs, startup: [...startup.values()] });
     } finally {
         window.cancel();
         if (!exited || !streamsClosed) {
@@ -714,6 +841,45 @@ function haveRosetta() {
     return spawnSync('arch', ['-x86_64', '/usr/bin/true'], { encoding: 'utf8' }).status === 0;
 }
 
+/** Is this process itself an x64 one that Rosetta 2 translates? */
+function isTranslated() {
+    const res = spawnSync('sysctl', ['-n', 'sysctl.proc_translated'], { encoding: 'utf8' });
+    return (res.stdout || '').trim() === '1';
+}
+
+/**
+ * Whether and how this Mac launches an app built for `built`.
+ *
+ * An x64 bundle on Apple silicon runs only under Rosetta 2, which is not
+ * installed by default. Without it the artifact is not marked failed, but the
+ * result is BLOCKED and the run refuses: the host is missing a facility, it
+ * is not the wrong platform. With `nativeOnly` the caller has said that a Mac
+ * of the other kind launches that app, so it is left to it, by name.
+ *
+ * `nativeArch` is the CPU an untranslated launch proves, taken from the
+ * file's own header. A translated launch, or a file that names no CPU, has none.
+ */
+export function macLaunchPlan({ built, hostArch, nativeOnly = false, rosetta = haveRosetta }) {
+    if (!built) return { launch: true, translated: false };
+    if (built === 'universal' || built === hostArch) return { launch: true, translated: false, nativeArch: hostArch };
+    const translatable = built === 'x64' && hostArch === 'arm64';
+    if (translatable && nativeOnly) {
+        return {
+            launch: false,
+            blocked: false,
+            reason: 'NOT PROBED: built for x64 and this run launches only native apps;'
+                + ' an Intel Mac has to launch this one with --require-native x64',
+        };
+    }
+    if (translatable && rosetta()) return { launch: true, translated: true };
+    return {
+        launch: false,
+        blocked: translatable,
+        reason: `NOT PROBED: built for ${built} and this host is ${hostArch}`
+            + (built === 'x64' ? ' with no Rosetta 2 installed (softwareupdate --install-rosetta)' : ''),
+    };
+}
+
 /**
  * Minimum observation window for an x64 app translated on an arm64 Mac.
  *
@@ -789,33 +955,16 @@ async function probeMacZip(path, ctx) {
         return { state: 'recorded', reason: `NOT PROBED: the bundle names an executable that is not there (${basename(exe)})` };
     }
 
-    // Cross-architecture: an x64 bundle on Apple silicon runs only under
-    // Rosetta 2, which is not installed by default. Without it the artifact
-    // is not marked failed, but the result is BLOCKED and the run refuses:
-    // the host is missing a facility, it is not the wrong platform.
     const built = machoArch(exe);
     const hostArch = ctx.arch === 'arm64' ? 'arm64' : 'x64';
-    let cmd = exe;
-    let args = [];
-    let translated = false;
-    if (built && built !== 'universal' && built !== hostArch) {
-        if (built === 'x64' && hostArch === 'arm64' && haveRosetta()) {
-            cmd = 'arch';
-            args = ['-x86_64', exe];
-            translated = true;
-        } else {
-            return {
-                state: 'recorded',
-                blocked: built === 'x64' && hostArch === 'arm64',
-                reason: `NOT PROBED: built for ${built} and this host is ${hostArch}`
-                    + (built === 'x64' ? ' with no Rosetta 2 installed (softwareupdate --install-rosetta)' : ''),
-            };
-        }
-    }
+    const { launch, translated, nativeArch, blocked, reason: skipped } = macLaunchPlan({ built, hostArch, nativeOnly: ctx.nativeOnly });
+    if (!launch) return { state: 'recorded', blocked, reason: skipped };
+    const cmd = translated ? 'arch' : exe;
+    const args = translated ? ['-x86_64', exe] : [];
     const timeoutMs = macWindowTimeoutMs({ built, hostArch, requestedMs: ctx.timeoutMs });
     const obs = await launchAndWatch(cmd, [...args, ...ctx.appArgs], { timeoutMs, requireWindow: ctx.requireWindow });
     if (obs.spawnError) return { state: 'failed', reason: `could not execute the bundle: ${obs.spawnError}` };
-    const res = evaluate(obs, { expect: ctx.expect });
+    const res = { ...evaluate(obs, { expect: ctx.expect }), output: obs.output, nativeArch };
     // A TRANSLATED PASS IS WEAKER EVIDENCE THAN A NATIVE ONE, and this is
     // measured, not cautious: the v0.338.0 x64 bundle - the same build,
     // from the same allow-jit defect - starts perfectly well under Rosetta
@@ -889,7 +1038,7 @@ async function probeAppImage(path, ctx) {
     }
     const obs = await launchAndWatch(cmd, args, { timeoutMs: ctx.timeoutMs, env, requireWindow: ctx.requireWindow });
     if (obs.spawnError) return { state: 'failed', reason: `could not execute the AppImage: ${obs.spawnError}` };
-    return evaluate(obs, { expect: ctx.expect });
+    return { ...evaluate(obs, { expect: ctx.expect }), output: obs.output };
 }
 
 /**
@@ -897,7 +1046,9 @@ async function probeAppImage(path, ctx) {
  * launch it, launch it in a throwaway profile, and clean up.
  *
  * Returns { file, class, state, reason } with the same three states
- * verify-signatures.mjs uses, so the two gates' output reads the same way.
+ * verify-signatures.mjs uses, so the two gates' output reads the same way. A
+ * launched app adds its `output`, and a mac app launched without translation
+ * the `nativeArch` it ran as.
  */
 export async function probeArtifact(path, {
     platform = process.platform,
@@ -906,6 +1057,7 @@ export async function probeArtifact(path, {
     expect = [],
     session,
     requireWindow = false,
+    nativeOnly = false,
 } = {}) {
     const file = basename(path);
     const cls = classifyArtifact(file);
@@ -964,6 +1116,7 @@ export async function probeArtifact(path, {
         timeoutMs,
         expect,
         requireWindow,
+        nativeOnly,
         needsXvfb: Boolean(sess.note),
         // THE ISOLATION. Electron reads this before the app's own code runs,
         // so the wallet's vault, settings and single-instance lock all land
@@ -1030,8 +1183,26 @@ export function summarise(results) {
  * against a set containing Linux artifacts no Mac can launch; there, the
  * banner covers wrong-platform skips, and the blocked-facility refusal
  * covers a host that could not run what it should have (no Aqua session).
+ *
+ * `requireNative` is for the CI jobs that share the mac zips between an
+ * Apple-chip and an Intel runner. It launches nothing under Rosetta 2 and
+ * passes only when an app built for that CPU was launched without it, so each
+ * job answers for its own zip. sign.sh does not set it: the release Mac still
+ * has to launch both.
  */
-export async function run(dir, { releaseSet = 'release', timeoutMs = 45000, expect = [], requireProbed = 0 } = {}) {
+export async function run(dir, {
+    releaseSet = 'release',
+    timeoutMs = 45000,
+    expect = [],
+    requireProbed = 0,
+    requireNative,
+    probe = probeArtifact,
+    translatedHost = isTranslated,
+} = {}) {
+    if (requireNative && translatedHost()) {
+        process.stderr.write(`launch-probe: --require-native ${requireNative}, and this process itself runs under Rosetta 2.\n`);
+        return 1;
+    }
     let names;
     try {
         names = readdirSync(dir, { withFileTypes: true }).filter((d) => d.isFile()).map((d) => d.name);
@@ -1045,13 +1216,16 @@ export async function run(dir, { releaseSet = 'release', timeoutMs = 45000, expe
 
     const results = [];
     for (const name of names.sort()) {
-        results.push(await probeArtifact(join(dir, name), { timeoutMs, expect, requireWindow: true }));
+        results.push(await probe(join(dir, name), {
+            timeoutMs, expect, requireWindow: true, nativeOnly: Boolean(requireNative),
+        }));
     }
 
     // Everything that is not a plain pass is printed, failures and skips
     // alike, with the skips reading unmistakably as skips.
     for (const r of results.filter((x) => x.state !== 'ok' && x.class !== 'not-an-app')) {
         process.stdout.write(`${r.state === 'failed' ? '✗' : '·'} ${r.file}: ${r.reason}\n`);
+        if (r.output !== undefined) process.stdout.write(appOutputTail(r.output));
     }
     for (const r of results.filter((x) => x.state === 'ok')) {
         process.stdout.write(`✓ ${r.file}: ${r.reason}\n`);
@@ -1094,6 +1268,10 @@ export async function run(dir, { releaseSet = 'release', timeoutMs = 45000, expe
             + '  This flag is set where the host and the lane match by construction, so\n'
             + '  too few launches here is a broken venue, not an honest host limit:\n'
             + '  the lane built these artifacts on this very platform.\n');
+        return 1;
+    }
+    if (requireNative && !results.some((r) => r.state === 'ok' && r.nativeArch === requireNative)) {
+        process.stderr.write(`\nlaunch-probe: --require-native ${requireNative}, and no mac app built for ${requireNative} was launched natively.\n`);
         return 1;
     }
     if (sum.ok === 0) {
@@ -1145,6 +1323,11 @@ Options:
                         match by construction (CI), not for the release
                         machine, which holds artifacts for platforms it
                         cannot execute.
+  --require-native <arm64|x64>
+                        launch nothing under Rosetta 2, and fail unless a mac
+                        app built for this CPU was launched. For the CI jobs
+                        that split the mac zips between an Apple-chip and an
+                        Intel runner, not for the release machine.
   -h, --help            print this and exit 0
 
 A host missing a facility the probe needed refuses with exit 1: a macOS
@@ -1159,7 +1342,8 @@ and it was fine".
 Exit codes:
   0  every artifact this host could launch loaded its window
   1  an artifact died, crashed, or lacked a required pattern; this host is
-     missing a facility it needed; or --require-probed was not met
+     missing a facility it needed; or --require-probed or --require-native
+     was not met
   2  the arguments are unusable
 `;
 
@@ -1174,6 +1358,7 @@ if (invokedDirectly) {
     const expect = [];
     let timeoutMs = 45000;
     let requireProbed = 0;
+    let requireNative;
     for (let i = 0; i < argv.length; i += 1) {
         const a = argv[i];
         if (a === '--timeout') {
@@ -1204,6 +1389,12 @@ if (invokedDirectly) {
             // Optional count: `--require-probed` alone means one.
             const next = argv[i + 1];
             if (next !== undefined && /^\d+$/.test(next)) { requireProbed = Number(next); i += 1; } else { requireProbed = 1; }
+        } else if (a === '--require-native') {
+            requireNative = argv[i += 1];
+            if (!['arm64', 'x64'].includes(requireNative)) {
+                process.stderr.write(`launch-probe: --require-native wants arm64 or x64, got '${requireNative}'\n`);
+                process.exit(2);
+            }
         } else if (a.startsWith('-')) {
             process.stderr.write(`launch-probe: unknown option '${a}'\n`);
             process.exit(2);
@@ -1213,12 +1404,12 @@ if (invokedDirectly) {
     }
     const [dir, releaseSet = 'release'] = positional;
     if (!dir) {
-        process.stderr.write('usage: launch-probe.mjs <artifact-dir> [release-set] [--timeout s] [--expect-log rx] [--require-probed]\n');
+        process.stderr.write('usage: launch-probe.mjs <artifact-dir> [release-set] [--timeout s] [--expect-log rx] [--require-probed] [--require-native arch]\n');
         process.exit(2);
     }
     if (!['release', 'staging'].includes(releaseSet)) {
         process.stderr.write(`launch-probe: unknown release set '${releaseSet}'\n`);
         process.exit(2);
     }
-    process.exit(await run(dir, { releaseSet, timeoutMs, expect, requireProbed }));
+    process.exit(await run(dir, { releaseSet, timeoutMs, expect, requireProbed, requireNative }));
 }
