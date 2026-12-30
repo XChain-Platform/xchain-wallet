@@ -325,6 +325,7 @@ const messages = {
     "screen.submitFailureMessage.networkFeeTooLow": "网络拒绝了此交易，因为网络费用过低。",
     "screen.submitFailureMessage.reviewForm": "{message}请检查表单后重试。",
     "screen.submitFailureMessage.signedFeeRate": "此操作的第二笔交易支付的费率低于您选择的费率。未发送任何内容。请选择其他费率或重试。",
+    "screen.submitFailureMessage.envelopeRecoveryUnsaved": "钱包无法保存此交易的恢复信息，因此未发送任何内容。请确认此设备有可用存储空间后重试；如果表单提供其他上传方式，也可以选择其他方式。",
     "screen.submitFailureMessage.signedNotBroadcastTitle": "已签名，尚未广播。",
     "screen.submitFailureMessage.signingCancelled": "签名已取消。没有任何内容被签名。请检查详情，准备好后重试。",
     "screen.submitFailureMessage.unreadableNestedVersion": "此批处理中的一个 {action} 步骤没有可读取的版本。请检查该步骤参数中的 VERSION 值。",

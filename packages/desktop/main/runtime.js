@@ -105,6 +105,9 @@ export const AUTO_LOCK_REPORT_TYPE = 'session.autolock';
  *        the shell default when this dependency is absent.
  * @property {{ list: () => Promise<string[] | null>, add: (id: string) => Promise<void>, remove: (ids: string[]) => Promise<void>, clear?: () => Promise<void> } | null} [broadcastQueuePrunedLedger]
  *        Desktop supplies a file ledger so removals survive queue IO failures.
+ * @property {import('@xchain-wallet/core/shared/utils/envelopeRecoveryMemory.js').EnvelopeRecoveryStorage & { clear: () => Promise<void> }} [envelopeRecoveryStore]
+ *        Taproot commit-recovery records (main/envelopeRecoveryStore.js).
+ *        Without it main refuses every Taproot publish before sending anything.
  * @property {import('@xchain-wallet/core').registry.ChainRegistry} chainRegistry
  * @property {import('@xchain-wallet/core').sdk.SDKRegistry} sdkRegistry
  * @property {() => object|null} [loadAmountRules]
@@ -173,6 +176,7 @@ export function createRuntime(deps) {
         panicModeStore: deps.panicModeStore || null,
         broadcastQueueStorage,
         broadcastQueuePrunedLedger: deps.broadcastQueuePrunedLedger,
+        envelopeRecoveryStore: deps.envelopeRecoveryStore,
         chainRegistry: deps.chainRegistry,
         sdkRegistry: deps.sdkRegistry,
         loadAmountRules: deps.loadAmountRules || null,
@@ -538,6 +542,7 @@ async function buildHost(runtime) {
                 sessionBackend: runtime.sessionBackend,
             }),
             broadcastQueueStore: runtime.broadcastQueueStore,
+            envelopeRecoveryStorage: runtime.envelopeRecoveryStore,
             getDiagnosticContext: runtime.getDiagnosticContext,
             // Re-applies routing on any settings.update touching `privacy`,
             // so the toggle takes effect on the next request.
@@ -874,6 +879,8 @@ export async function captureLockedAutopay(runtime) {
  *                                           for an explicit retry
  *   - broadcastQueuePruned                    wallet removals that must
  *                                           survive a queue IO failure
+ *   - envelopeRecovery `envelope-recovery.json` Taproot commits the erased
+ *                                           wallet could still cancel
  *
  * The throttle is cleared deliberately. It exists to slow password
  * guessing against a vault; once that vault is gone there is nothing
@@ -958,6 +965,7 @@ async function clearRuntimeStores(runtime) {
         ['session', runtime.sessionBackend],
         ['broadcastQueue', runtime.broadcastQueueStorage],
         ['broadcastQueuePruned', runtime.broadcastQueuePrunedLedger],
+        ['envelopeRecovery', runtime.envelopeRecoveryStore],
         ['unlockThrottle', runtime.unlockThrottleStore],
         // The auto-lock stamp describes a session that no longer exists
         // after a wipe; carrying it into the next wallet would hand that

@@ -231,6 +231,19 @@ describe('Send Max', () => {
         expect(screen.getByRole('button', { name: /^Send$/ })).toBeEnabled();
     });
 
+    it('names the unfinished large send that set the coins aside', async () => {
+        mount({
+            quote: vi.fn().mockResolvedValue({
+                maxSats: '0', feeSats: '0', inputSats: '0', otherOutputSats: '0',
+                source: 'encoder-quote', coinsHeld: true, heldForLargeSend: true,
+            }),
+        });
+        await prepareNativeMax();
+
+        await screen.findByText(/set aside for an unfinished large send, so Max has no coins to use\. Open Large Send/);
+        expect(screen.getByLabelText(/^Amount \(/)).toHaveValue('');
+    });
+
     it('says other sends hold every coin when held coins leave the available line at zero', async () => {
         // The available line leaves held coins out, so a queued send that
         // holds every coin reads as a zero balance. The note still names

@@ -41,6 +41,7 @@ beforeEach(() => {
         largeMultiSendStart: vi.fn(),
         largeMultiSendStatus: vi.fn(),
         largeMultiSendResume: vi.fn(),
+        largeMultiSendEnd: vi.fn().mockResolvedValue({ jobId: 'job-a' }),
         largeMultiSendList: vi.fn().mockResolvedValue({ jobs: [] }),
     };
 });
@@ -74,6 +75,50 @@ describe('useLargeMultiSend list loading', () => {
 
         await waitFor(() => expect(mocked.messaging.largeMultiSendList).toHaveBeenCalledTimes(2));
         expect(mocked.messaging.largeMultiSendList).toHaveBeenLastCalledWith({ walletId: 'wallet-b' });
+    });
+});
+
+describe('useLargeMultiSend for a paused job', () => {
+    const paused = { state: 'running', running: false, batchIndex: 0, batchCount: 1, batches: [] };
+
+    async function openPaused() {
+        mocked.messaging.largeMultiSendStatus.mockResolvedValue(paused);
+        const view = renderHook(() => useLargeMultiSend('wallet-a', { intervalMs: 60_000 }));
+        await waitFor(() => expect(view.result.current.busy).toBe(false));
+        await act(async () => { await view.result.current.open('job-a'); });
+        return view;
+    }
+
+    it('asks the host once whether the coins of the job are still there', async () => {
+        const { rerender } = await openPaused();
+        rerender();
+        const checks = () => mocked.messaging.largeMultiSendStatus.mock.calls.filter(([request]) => request.check);
+        await waitFor(() => expect(checks()).toEqual([[{ walletId: 'wallet-a', jobId: 'job-a', check: true }]]));
+    });
+
+    it('does not ask about the coins of a job that is running', async () => {
+        mocked.messaging.largeMultiSendStatus.mockResolvedValue({ ...paused, running: true });
+        const { result } = renderHook(() => useLargeMultiSend('wallet-a', { intervalMs: 60_000 }));
+        await waitFor(() => expect(result.current.busy).toBe(false));
+        await act(async () => { await result.current.open('job-a'); });
+        expect(mocked.messaging.largeMultiSendStatus.mock.calls.some(([request]) => request.check)).toBe(false);
+    });
+
+    it('sends the answer about payments of other jobs with Resume', async () => {
+        const { result } = await openPaused();
+        const answer = { id: 'found', choice: 'leaveOut' };
+        await act(async () => { await result.current.resume(undefined, answer); });
+        expect(mocked.messaging.largeMultiSendResume).toHaveBeenCalledWith({ walletId: 'wallet-a', jobId: 'job-a', answer });
+    });
+
+    it('ends the job and reads the list again', async () => {
+        const { result } = await openPaused();
+        mocked.messaging.largeMultiSendList.mockClear();
+        let ended;
+        await act(async () => { ended = await result.current.end(); });
+        expect(ended).toBe('job-a');
+        expect(mocked.messaging.largeMultiSendEnd).toHaveBeenCalledWith({ walletId: 'wallet-a', jobId: 'job-a' });
+        expect(mocked.messaging.largeMultiSendList).toHaveBeenCalledOnce();
     });
 });
 
@@ -329,6 +374,30 @@ describe('useLargeMultiSend polling', () => {
             await vi.advanceTimersByTimeAsync(5000);
         });
         expect(mocked.messaging.largeMultiSendStatus).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps reading an ended job until no other job has its people waiting', async () => {
+        vi.useFakeTimers();
+        const ended = (coming, unpaid) => ({ state: 'stopped', left: { own: 1, paid: 0, coming, unclear: 0, unpaid } });
+        const answers = [ended(3, 0), ended(3, 0), ended(0, 3)];
+        const followed = [];
+        mocked.messaging.largeMultiSendStatus.mockImplementation(async ({ check }) => {
+            if (check) return null;
+            followed.push(true);
+            return answers.shift();
+        });
+        const { result } = renderHook(() => useLargeMultiSend('wallet-a', { intervalMs: 1000 }));
+        await act(async () => {});
+        await act(async () => {
+            await result.current.open('job-a');
+        });
+        for (let second = 0; second < 5; second += 1) {
+            await act(async () => {
+                await vi.advanceTimersByTimeAsync(1000);
+            });
+        }
+        expect(followed).toHaveLength(3);
+        expect(result.current.job.left).toMatchObject({ coming: 0, unpaid: 3 });
     });
 
     it('stops polling when another job is opened', async () => {

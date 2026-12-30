@@ -10,6 +10,9 @@
 
 const messages = {
     'flows.broadcastQueue.unavailable': "대기 중인 전송을 확인할 수 없습니다. 아무것도 서명되지 않았습니다. 다시 시도해 보세요.",
+    'flows.coinsSetAside.all': '이 주소의 모든 코인이 완료되지 않은 대량 보내기를 위해 따로 보관되어 있습니다. 대량 보내기를 열어 완료하거나 종료한 다음 다시 시도하세요.',
+    'flows.coinsSetAside.chosen': '이 거래에 필요한 코인이 완료되지 않은 대량 보내기를 위해 따로 보관되어 있습니다. 다른 코인을 선택하거나 대량 보내기를 열어 완료하거나 종료하세요.',
+    'flows.coinsSetAside.rest': '이 주소에서 사용할 수 있는 코인으로는 충분하지 않습니다. 나머지 코인은 완료되지 않은 대량 보내기를 위해 따로 보관되어 있습니다. 대량 보내기를 열어 완료하거나 종료한 다음 다시 시도하세요.',
     'flows.nameSale.alreadyListed': "{tick}는 이미 이 지갑에서 판매 목록에 등록되어 있습니다.",
     'flows.dispenserAddress.self':
         "이는 소스 주소 자체이므로 항상 자체 디스펜서를 호스팅할 수 있습니다.",

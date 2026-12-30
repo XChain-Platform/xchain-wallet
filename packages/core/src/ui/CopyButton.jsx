@@ -37,8 +37,9 @@ import '../i18n/locales/en/ui.js';
  * @param {boolean} [props.sensitive]     seed words, private keys: never to a synced or unmarked clipboard (SSC-4)
  * @param {() => void} [props.onCopied]   fires after a successful copy
  * @param {boolean} [props.iconOnly]      shows only the copy-state icon while the label remains its accessible name and title
- * @param {'filled' | 'outlined'} [props.appearance]  outlined for a per-row action
- *   repeated down a list (each message in a thread); filled everywhere else
+ * @param {'filled' | 'outlined' | 'secondary'} [props.appearance]  outlined for a per-row action
+ *   repeated down a list (each message in a thread); secondary beside another full-size
+ *   button; filled everywhere else
  */
 export function CopyButton({ value, label = t('ui.copyButton.copyValue'), ariaLabel, feedbackMs = 1500, sensitive = false, onCopied, appearance = 'filled', iconOnly = false }) {
     const [state, setState] = useState(/** @type {'idle'|'copied'|'failed'} */ ('idle'));
@@ -50,6 +51,7 @@ export function CopyButton({ value, label = t('ui.copyButton.copyValue'), ariaLa
         error: false,
         parentOwns: false,
     });
+    const fullSize = appearance === 'secondary' && !iconOnly;
     const buttonRef = useRef(null);
     // The pending reset to idle. It is cleared on unmount so it never runs
     // against a component (or, in a test, a torn-down document) that is gone,
@@ -112,11 +114,11 @@ export function CopyButton({ value, label = t('ui.copyButton.copyValue'), ariaLa
         <>
             <Button
                 ref={buttonRef}
-                size="sm"
-                variant={iconOnly ? 'ghost' : undefined}
+                size={fullSize ? 'md' : 'sm'}
+                variant={iconOnly ? 'ghost' : fullSize ? 'secondary' : undefined}
                 className={iconOnly
                     ? styles.iconOnly
-                    : appearance === 'outlined' ? `${styles.btn} ${styles.outlined}` : styles.btn}
+                    : fullSize ? undefined : appearance === 'outlined' ? `${styles.btn} ${styles.outlined}` : styles.btn}
                 onClick={handleCopy}
                 icon={icon}
                 aria-label={iconOnly ? accessibleLabel : state === 'copied' ? text : accessibleLabel}

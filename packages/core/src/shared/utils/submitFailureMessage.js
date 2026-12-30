@@ -56,6 +56,7 @@ import { groupRuleApplies } from '../../flows/deployOutcome.js';
 import { isNativeFeeMandatory } from '../../registry/nativeFee.js';
 import {
     BROADCAST_QUEUE_UNAVAILABLE_NAME,
+    COINS_HELD_NAME,
     INPUTS_ALREADY_SPENT_NAME,
     NAME_SALE_IN_FLIGHT_NAME,
     broadcastQueueUnavailableMessage,
@@ -107,6 +108,15 @@ function signedFeeRateMessage(err) {
         'screen.submitFailureMessage.signedFeeRate',
         {},
         'The second transaction for this action would pay less than the fee rate you chose. Nothing was sent. Choose another fee rate or try again.',
+    );
+}
+
+function envelopeRecoveryUnsavedMessage(err) {
+    if (!err || typeof err !== 'object' || /** @type {any} */ (err).name !== 'EnvelopeRecoveryUnsavedError') return '';
+    return t(
+        'screen.submitFailureMessage.envelopeRecoveryUnsaved',
+        {},
+        "Nothing was sent, because the wallet couldn't save the recovery details for this transaction. Check that this device has free storage space and try again, or choose another upload method if the form offers one.",
     );
 }
 
@@ -625,6 +635,8 @@ export function submitFailureMessage(
     if (composedRateCopy) return composedRateCopy;
     const signedRateCopy = signedFeeRateMessage(err);
     if (signedRateCopy) return signedRateCopy;
+    const recoveryUnsavedCopy = envelopeRecoveryUnsavedMessage(err);
+    if (recoveryUnsavedCopy) return recoveryUnsavedCopy;
     // Errors the wallet raises with a sentence written for the user (a stale
     // donation, a changed fee, spent inputs, a refused cosigner reply) carry a
     // code the tail would otherwise reduce to the generic line.
@@ -686,10 +698,11 @@ export function submitFailureMessage(
     if (/** @type {any} */ (err)?.name === BROADCAST_QUEUE_UNAVAILABLE_NAME) {
         return userFacingMessage(broadcastQueueUnavailableMessage(), generic);
     }
-    // Another send from this wallet is spending these inputs, so the background
-    // refused this one before signing. The sentence is the wallet's own and
-    // names the way forward; the tail would read it as wire text.
+    // Another send from this wallet is spending or holding these inputs, so the
+    // background refused this one before signing. The sentence is the wallet's own
+    // and names the way forward; the tail would read it as wire text.
     if (/** @type {any} */ (err)?.name === INPUTS_ALREADY_SPENT_NAME
+        || /** @type {any} */ (err)?.name === COINS_HELD_NAME
         || /** @type {any} */ (err)?.name === NAME_SALE_IN_FLIGHT_NAME) {
         const nothingSigned = t('flows.submit.nothingSigned');
         return userFacingMessage(`${String(/** @type {any} */ (err).message || '').trim()} ${nothingSigned}`, generic);
@@ -749,7 +762,7 @@ export function submitFailureMessage(
  * @returns {string}
  */
 export function submitFailureDetails(err, message) {
-    if (composedFeeRateMessage(err) || signedFeeRateMessage(err)) return '';
+    if (composedFeeRateMessage(err) || signedFeeRateMessage(err) || envelopeRecoveryUnsavedMessage(err)) return '';
     const unknownCode = unknownSdkErrorCode(err);
     if (unknownCode) return unknownCode;
     if (knownSdkErrorMessage(err)) return '';

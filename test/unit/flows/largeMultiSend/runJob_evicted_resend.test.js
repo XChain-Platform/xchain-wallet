@@ -67,6 +67,7 @@ function world({ actions = ['SEND|1|DANK|recipient-a|1'], txStatus = true } = {}
     let journal = structuredClone(plan(actions));
     let crashWhen = null;
     let controller = null;
+    let last = null;
     const relayed = [];
     const progress = [];
     const signSpy = vi.spyOn(chain.signer, 'signPsbt');
@@ -96,7 +97,7 @@ function world({ actions = ['SEND|1|DANK|recipient-a|1'], txStatus = true } = {}
             signal: controller.signal,
             encoderPacer: unbudgeted,
             onProgress: (phase, data) => { progress.push({ phase, ...data }); },
-        }).then((result) => result.status, (error) => (
+        }).then((result) => { last = result; return result.status; }, (error) => (
             controller.signal.reason instanceof Crash || error instanceof Crash ? 'crashed' : `threw: ${error.message}`
         ));
     }
@@ -107,6 +108,7 @@ function world({ actions = ['SEND|1|DANK|recipient-a|1'], txStatus = true } = {}
         progress,
         phases: () => progress.map(({ phase }) => phase),
         signSpy,
+        last: () => last,
         start,
         stop: () => controller?.abort(new Crash('test over')),
         crashOnWrite: (predicate) => { crashWhen = predicate; },
@@ -330,6 +332,24 @@ describe('large multi-send resend of an evicted carrier', () => {
         expect(minedPerAction(w.chain)).toEqual({ 'SEND|1|DANK|recipient-a|1': 1 });
     });
 
+    it('goes on with the others when the lost funding was only for a group left out', async () => {
+        const w = world({ actions: ['SEND|1|DANK|recipient-a|1', 'SEND|1|DANK|recipient-b|1'] });
+        w.crashOnWrite((journal) => journal.batches[0].fundingState === 'broadcast');
+        expect(await w.start()).toBe('crashed');
+        w.chain.evict(w.batch().fundingTxid);
+        w.edit((batch) => { batch.state = 'skipped'; });
+        w.edit((batch) => {
+            for (const name of ['fundingOutpoint', 'fundingState', 'fundingTxHex', 'fundingTxid']) delete batch[name];
+        }, 1);
+
+        const run = w.start();
+        await until(() => w.batch(1).state === 'broadcast', 'the other group sent');
+        w.chain.mineAll();
+        await vi.advanceTimersByTimeAsync(POLL_MS);
+        expect(await outcome(w, run)).toBe('complete');
+        expect(minedPerAction(w.chain)).toEqual({ 'SEND|1|DANK|recipient-b|1': 1 });
+    });
+
     it('waits for a readable answer about lost funding and leaves the job able to go on', async () => {
         const w = world();
         w.crashOnWrite((journal) => journal.batches[0].fundingState === 'broadcast');
@@ -342,6 +362,7 @@ describe('large multi-send resend of an evicted carrier', () => {
         const run = w.start();
         await vi.advanceTimersByTimeAsync(BOUND_MS + 2 * POLL_MS);
         expect(await outcome(w, run)).toBe('waiting');
+        expect(w.last()).toMatchObject({ setupLost: true });
         expect(w.relayed.slice(before)).toEqual([]);
         expect(w.batch()).not.toHaveProperty('stopReason');
 

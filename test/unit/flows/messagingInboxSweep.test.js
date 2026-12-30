@@ -12,6 +12,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { getMessagingInboxSweep } from '../../../packages/core/src/flows/messagingInbox.js';
+import { encodeWif } from '../../../packages/core/src/crypto/wif.js';
 
 // Address records keyed by id. All HD on one chain for simplicity, in an
 // account of wallet w1, the wallet every sweep below runs for.
@@ -105,7 +106,10 @@ describe('getMessagingInboxSweep', () => {
             b1: { address: 'ADDR_BTC', chain: 'bitcoin', network: 'regtest', derivationPath: "m/84'/0'/0'/0/0", source: 'hd', accountId: 'acct-1' },
         };
         const vault = walletVault(addrs);
-        const chainRegistry = { chainIdFor: (chain) => chain };
+        const chainRegistry = {
+            chainIdFor: (chain) => chain,
+            get: () => ({ wifVersionByte: 0xef }),
+        };
         const sdkRegistry = {
             get: (chainId) => ({
                 getMessagesForAddress: async (address) => {
@@ -121,8 +125,8 @@ describe('getMessagingInboxSweep', () => {
         };
         const signer = {
             id: 'w1',
-            exportWifForPath: () => 'WIF',
-            exportWifForAddressId: () => 'WIF',
+            exportWifForPath: () => encodeWif(new Uint8Array(32).fill(7), 0xef),
+            exportWifForAddressId: () => encodeWif(new Uint8Array(32).fill(7), 0xef),
         };
         const res = await getMessagingInboxSweep({
             vault, walletId: 'w1', chainRegistry, sdkRegistry, signer,

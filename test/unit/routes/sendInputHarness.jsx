@@ -17,7 +17,7 @@ export const CHAIN = 'bitcoin-mainnet';
 export const FROM = 'bc1qsendersendersendersendersendersendersa';
 export const TO = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4';
 
-export function mountSend() {
+export function mountSend(overrides = {}) {
     const base = {
         getAddressesByChain: vi.fn().mockResolvedValue({
             [CHAIN]: [
@@ -49,6 +49,7 @@ export function mountSend() {
             decoded: { summary: 'Send', details: [], warnings: [] },
         }),
         preflight: vi.fn().mockResolvedValue({ verdict: 'pass', findings: [] }),
+        ...overrides,
     };
     const messaging = new Proxy(base, {
         get(target, prop) {

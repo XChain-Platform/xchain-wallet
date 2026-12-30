@@ -318,6 +318,7 @@ const messages = {
     'screen.submitFailureMessage.networkFeeTooLow': 'ネットワーク手数料が低すぎるため、ネットワークがこのトランザクションを拒否しました。',
     'screen.submitFailureMessage.reviewForm': '{message} フォームを確認して、もう一度お試しください。',
     'screen.submitFailureMessage.signedFeeRate': 'この操作の2件目のトランザクションの手数料率が、選択したレートを下回ります。何も送信されていません。別の手数料率を選ぶか、もう一度お試しください。',
+    'screen.submitFailureMessage.envelopeRecoveryUnsaved': 'ウォレットがこのトランザクションの復旧情報を保存できなかったため、何も送信されていません。このデバイスに空き容量があることを確認してもう一度試すか、フォームで選べる場合は別のアップロード方法を選んでください。',
     'screen.submitFailureMessage.signedNotBroadcastTitle': '署名済み。まだブロードキャストされていません。',
     'screen.submitFailureMessage.signingCancelled': '署名がキャンセルされました。何も署名されていません。詳細を確認し、準備ができたらもう一度お試しください。',
     'screen.submitFailureMessage.unreadableNestedVersion': 'このバッチ内の{action}ステップには読取り可能なバージョンがありません。そのステップのパラメーターにあるVERSIONの値を確認してください。',

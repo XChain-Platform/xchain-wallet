@@ -186,6 +186,7 @@ export function insufficientFundsQuote(err) {
  * @property {string} leftBehindSats  uneconomical input value intentionally left at the address
  * @property {'encoder-quote'} source
  * @property {boolean} [coinsHeld]  every coin at the address is held by another send from this wallet
+ * @property {boolean} [heldForLargeSend]  with `coinsHeld`: an unfinished large send set them aside
  */
 
 /**

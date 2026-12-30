@@ -93,7 +93,7 @@ const handlerIdx = hostSrc.indexOf("host.register('action.psbt'");
 assert.notEqual(handlerIdx, -1, 'action.psbt handler registered');
 const handlerBlock = hostSrc.slice(handlerIdx, handlerIdx + 320);
 assert.match(handlerBlock, /chainRegistry, sdkRegistry/, 'handler uses chainRegistry + sdkRegistry deps only');
-assert.match(handlerBlock, /buildActionPsbt\(\{ \.\.\.req, chainRegistry, sdkRegistry \}\)/, 'handler forwards to buildActionPsbt');
+assert.match(handlerBlock, /buildActionPsbt\(\{ \.\.\.req, chainRegistry, sdkRegistry: exportSdkRegistry\(sdkRegistry\) \}\)/, 'handler forwards to buildActionPsbt');
 assert.doesNotMatch(handlerBlock, /\bvault\b/, 'handler does not require vault: no unlock');
 
 // ─── 4. Three messaging shims -------------------------------------

@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     AddressText,
     Button,
+    CopyButton,
     Icon,
     NetworkField,
     NoticeList,
@@ -20,12 +21,13 @@ import { defaultRegistry } from '../../registry/index.js';
 import { formatNativeBaseUnits, tickerForDescriptor } from '../../registry/coinTicker.js';
 import { protocolCoinTickerFor } from '../../registry/nativeFee.js';
 import { isTrackerCatchingUp } from '../../sdk/encoderErrorCode.js';
-import { parseSendCsv, mergeDuplicates } from '../../flows/largeMultiSend/parseSendCsv.js';
+import { parseSendCsv, mergeDuplicates, paymentsCsv } from '../../flows/largeMultiSend/parseSendCsv.js';
 import { reviewSendList, sendListPage } from '../../flows/largeMultiSend/reviewSendList.js';
 import { jobConfirmSummary } from '../../flows/largeMultiSend/jobConfirmSummary.js';
 import { jobProgressView, resumeBannerJob } from '../../flows/largeMultiSend/jobProgressView.js';
 import { sendListBalances } from '../../flows/largeMultiSend/sendListBalances.js';
 import { filterChainIdsByActiveNetwork } from '../../flows/effectiveNetwork.js';
+import { COINS_HELD_NAME } from '../../flows/inputLiveness.js';
 import {
     customFeeReviewStop,
     displayRateToPerByte,
@@ -60,6 +62,7 @@ import { FormAction } from '../components/formStandard/FormAction.jsx';
 import { ListFilterMenu } from '../components/ListFilterMenu.jsx';
 import { TickerIcon } from '../components/TickerIcon.jsx';
 import { formatWithThousands, sumDecimalStrings } from '../utils/amountFormat.js';
+import { downloadText } from '../utils/contactsFileSave.js';
 import { trackerCatchingUpMessage } from '../utils/userFacingMessage.js';
 import styles from './LargeMultiSend.module.css';
 
@@ -325,11 +328,21 @@ function invalidReason(row) {
     }
 }
 
+const JOB_GROUP_TITLES = {
+    own: 'screen.LargeMultiSend.groupTitle.own',
+    paid: 'screen.LargeMultiSend.groupTitle.paid',
+    coming: 'screen.LargeMultiSend.groupTitle.coming',
+    unclear: 'screen.LargeMultiSend.group.unclear',
+    unpaid: 'screen.LargeMultiSend.groupTitle.unpaid',
+    leftOut: 'screen.LargeMultiSend.transactionState.leftOut',
+};
+
 function errorStatus(error) {
     if (!error) return null;
     const text = typeof error === 'string' ? error
         : isTrackerCatchingUp(error) ? trackerCatchingUpMessage()
-            : error.name === 'RuntimeConnectionError' ? error.message : t('screen.LargeMultiSend.error.request');
+            : error.name === 'RuntimeConnectionError' || error.name === COINS_HELD_NAME
+                ? error.message : t('screen.LargeMultiSend.error.request');
     return <StatusMessage variant="error">{text}</StatusMessage>;
 }
 
@@ -375,6 +388,23 @@ export function LargeMultiSendResumeBanner({ walletId, onOpen }) {
                 onOpen?.();
             }}
         />
+    );
+}
+
+function UnpaidListActions({ rows }) {
+    const csv = useMemo(() => paymentsCsv(rows), [rows]);
+    return (
+        <div className={styles.jobActions}>
+            <CopyButton value={csv} label={t('screen.LargeMultiSend.copyList')} appearance="secondary" />
+            <Button
+                type="button"
+                variant="secondary"
+                icon={<Icon.SaveIcon />}
+                onClick={() => downloadText('large-send-not-paid.csv', csv, 'text/csv;charset=utf-8')}
+            >
+                {t('screen.LargeMultiSend.saveList')}
+            </Button>
+        </div>
     );
 }
 
@@ -461,6 +491,7 @@ export function LargeMultiSend({
     const jobs = useLargeMultiSend(walletId);
     const { settings } = useSettings();
     const [stage, setStage] = useState('upload');
+    const [jobGroup, setJobGroup] = useState(null);
     const [configuration, setConfiguration] = useState(null);
     const [sources, setSources] = useState(null);
     const [sourceChainId, setSourceChainId] = useState('');
@@ -483,6 +514,7 @@ export function LargeMultiSend({
     const [jobVsize, setJobVsize] = useState(null);
     const [refusalTick, setRefusalTick] = useState(0);
     const [confirmOpen, setConfirmOpen] = useState(false);
+    const [endOpen, setEndOpen] = useState(false);
     const [peopleQuery, setPeopleQuery] = useState('');
     const startRef = useRef(false);
     const fileRevisionRef = useRef(0);
@@ -896,6 +928,7 @@ export function LargeMultiSend({
         [parsed, review],
     );
     const people = useMemo(() => peopleFromRows(rowsThatCanBePaid), [rowsThatCanBePaid]);
+    const jobPeople = useMemo(() => peopleFromRows(jobGroup?.rows ?? []), [jobGroup]);
     const payableTotals = review && !review.feeLine?.over
         ? review.lines.filter(({ over }) => !over)
         : [];
@@ -1197,14 +1230,25 @@ export function LargeMultiSend({
     const handleContinue = () => {
         if (feeChoiceIsReady()) setConfirmOpen(true);
     };
-    const handleResume = async () => {
+    const handleResume = async (answer) => {
         if (!ratelessJob) {
-            await jobs.resume();
+            await jobs.resume(undefined, answer);
             return;
         }
         if (!feeChoiceIsReady()) return;
-        await jobs.resume(feeRate);
+        await jobs.resume(feeRate, answer);
         feeRateSettledRef.current = false;
+    };
+    const handleEnd = async () => {
+        await jobs.end();
+        setEndOpen(false);
+    };
+    const openJobPeople = async (group) => {
+        const people = await jobs.people();
+        if (!people) return;
+        setPeopleQuery('');
+        setJobGroup({ group, rows: people[group] ?? [] });
+        setStage('jobPeople');
     };
     const cancelConfirm = () => {
         setConfirmOpen(false);
@@ -1215,7 +1259,15 @@ export function LargeMultiSend({
         setFeeTiers(pending.tiers);
         if (!feeChoiceTouchedRef.current) setFeePick(pending.pick);
     };
-    const peoplePage = stage === 'people';
+    const jobPeoplePage = stage === 'jobPeople' && Boolean(jobGroup);
+    const peoplePage = stage === 'people' || jobPeoplePage;
+    const backStage = jobPeoplePage ? 'job' : { people: 'review', review: 'upload' }[stage];
+    const peopleTitle = t(jobPeoplePage
+        ? JOB_GROUP_TITLES[jobGroup.group]
+        : 'screen.LargeMultiSend.peopleTitle');
+    // A list for paying people elsewhere is only offered once this job cannot pay them.
+    const jobGoesOn = jobs.job?.state === 'running' && !jobs.job.coinTaken
+        && jobs.job.paidElsewhere?.canSplit !== false;
     const feeSection = (
         <FeeSection
             chainId={payChainId}
@@ -1243,10 +1295,8 @@ export function LargeMultiSend({
             header={(
                 <PageHeader
                     nested
-                    onBack={peoplePage
-                        ? () => setStage('review')
-                        : stage === 'review' ? () => setStage('upload') : onBack}
-                    title={peoplePage ? t('screen.LargeMultiSend.peopleTitle') : title}
+                    onBack={backStage ? () => setStage(backStage) : onBack}
+                    title={peoplePage ? peopleTitle : title}
                     trailing={peoplePage ? (
                         <ListFilterMenu
                             query={peopleQuery}
@@ -1267,6 +1317,8 @@ export function LargeMultiSend({
                 <FormAction type="button" icon={<Icon.ArrowRightIcon />} onClick={() => setStage('review')}>
                     {t('adsNotice.continue')}
                 </FormAction>
+            ) : jobPeoplePage && jobGroup.group === 'unpaid' && !jobGoesOn ? (
+                <UnpaidListActions rows={jobGroup.rows} />
             ) : undefined}
         >
             {stage === 'job' && jobs.job ? (
@@ -1275,6 +1327,8 @@ export function LargeMultiSend({
                     busy={jobs.busy}
                     status={errorStatus(jobs.error)}
                     onResume={handleResume}
+                    onEnd={() => setEndOpen(true)}
+                    onPeople={openJobPeople}
                     onDone={reset}
                 >
                     {ratelessJob ? (
@@ -1288,6 +1342,20 @@ export function LargeMultiSend({
                         </>
                     ) : null}
                 </LargeMultiSendJobPanel>
+            ) : null}
+
+            {endOpen && stage === 'job' && jobs.job ? (
+                <ConfirmModal
+                    title={t('screen.LargeMultiSend.endTitle')}
+                    message={t('screen.LargeMultiSend.endMessage')}
+                    detail={t('screen.LargeMultiSend.endDetail')}
+                    confirmLabel={t('screen.LargeMultiSend.endConfirm')}
+                    confirmIcon={<Icon.BanIcon />}
+                    danger
+                    busy={jobs.busy}
+                    onConfirm={handleEnd}
+                    onCancel={() => setEndOpen(false)}
+                />
             ) : null}
 
             {stage === 'upload' ? (
@@ -1341,7 +1409,9 @@ export function LargeMultiSend({
                 </FormPage>
             ) : null}
 
-            {peoplePage ? (
+            {jobPeoplePage ? (
+                <PeoplePage people={jobPeople} showToken query={peopleQuery} />
+            ) : peoplePage ? (
                 <PeoplePage people={people} showToken={showTokenInPeople} query={peopleQuery} />
             ) : null}
 
@@ -1359,9 +1429,10 @@ export function LargeMultiSend({
                             {matchingUnfinished ? (
                                 <StatusMessage
                                     variant="warning"
-                                    title={matchingProgress.onlyChecks
-                                        ? t('screen.LargeMultiSend.resumeTitle')
-                                        : undefined}
+                                    title={matchingProgress.stopped ? t('screen.LargeMultiSend.stoppedTitle')
+                                        : matchingProgress.onlyChecks
+                                            ? t('screen.LargeMultiSend.resumeTitle')
+                                            : undefined}
                                     action={{
                                         label: t('screen.LargeMultiSend.openJob'),
                                         icon: <Icon.ArrowRightIcon />,
@@ -1374,7 +1445,9 @@ export function LargeMultiSend({
                                             <p>{checkMessage(matchingProgress, !matchingUnfinished.running)}</p>
                                             <p>{t('screen.LargeMultiSend.stopNext.mayBePaid')}</p>
                                         </>
-                                    ) : t('screen.LargeMultiSend.sameListWarning')}
+                                    ) : t(matchingProgress.stopped
+                                        ? 'screen.LargeMultiSend.stopNext.checkFirst'
+                                        : 'screen.LargeMultiSend.sameListWarning')}
                                 </StatusMessage>
                             ) : null}
                             {review.invalidCount > 0 ? (

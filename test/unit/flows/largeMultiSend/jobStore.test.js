@@ -93,7 +93,7 @@ describe('large multi-send job storage', () => {
         expect(new Set(job.batches.map((batch) => batch.state))).toEqual(new Set(['confirmed', 'stopped']));
         expect(LARGE_MULTI_SEND_BATCH_STATES).toEqual([
             'planned', 'signed', 'broadcast', 'confirmed', 'stopped', 'failed',
-            'needs-attention',
+            'needs-attention', 'skipped',
         ]);
     });
 

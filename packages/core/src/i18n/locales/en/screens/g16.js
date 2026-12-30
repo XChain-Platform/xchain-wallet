@@ -320,6 +320,7 @@ const messages = {
     "screen.submitFailureMessage.networkFeeTooLow": "The network rejected this transaction because its fee is too low.",
     "screen.submitFailureMessage.reviewForm": "{message} Review the form and try again.",
     "screen.submitFailureMessage.signedFeeRate": "The second transaction for this action would pay less than the fee rate you chose. Nothing was sent. Choose another fee rate or try again.",
+    "screen.submitFailureMessage.envelopeRecoveryUnsaved": "Nothing was sent, because the wallet couldn't save the recovery details for this transaction. Check that this device has free storage space and try again, or choose another upload method if the form offers one.",
     "screen.submitFailureMessage.signedNotBroadcastTitle": "Signed. Not broadcast yet.",
     "screen.submitFailureMessage.signingCancelled": "Signing was cancelled. Nothing was signed. Review the details and try again when you are ready.",
     "screen.submitFailureMessage.unreadableNestedVersion": "A {action} step in this batch has no readable version. Check the VERSION value in that step's parameters.",

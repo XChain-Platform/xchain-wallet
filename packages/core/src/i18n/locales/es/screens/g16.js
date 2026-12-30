@@ -320,6 +320,7 @@ const messages = {
     'screen.submitFailureMessage.networkFeeTooLow': 'La red rechazó esta transacción porque su comisión es demasiado baja.',
     'screen.submitFailureMessage.reviewForm': '{message} Revisa el formulario e inténtalo de nuevo.',
     'screen.submitFailureMessage.signedFeeRate': 'La segunda transacción de esta acción pagaría menos que la tarifa que elegiste. No se envió nada. Elige otra tarifa o inténtalo de nuevo.',
+    'screen.submitFailureMessage.envelopeRecoveryUnsaved': 'No se envió nada porque la cartera no pudo guardar los datos de recuperación de esta transacción. Comprueba que este dispositivo tenga espacio de almacenamiento libre e inténtalo de nuevo, o elige otro método de subida si el formulario lo ofrece.',
     'screen.submitFailureMessage.signedNotBroadcastTitle': 'Firmada. Aún no se ha transmitido.',
     'screen.submitFailureMessage.signingCancelled': 'Se canceló la firma. No se firmó nada. Revisa los detalles e inténtalo de nuevo cuando estés listo.',
     'screen.submitFailureMessage.unreadableNestedVersion': 'Un paso {action} de este lote no tiene una versión legible. Comprueba el valor VERSION en los parámetros de ese paso.',

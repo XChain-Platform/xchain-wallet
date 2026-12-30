@@ -58,8 +58,12 @@ import {
     BROADCAST_QUEUE_UNAVAILABLE_NAME,
     broadcastQueueUnavailableMessage,
     checkInputLiveness,
+    COINS_HELD_NAME,
+    coinsSetAsideMessage,
     inputAddresses,
 } from '@xchain-wallet/core/flows/inputLiveness.js';
+import { LARGE_MULTI_SEND_JOB_KIND, setAsideCoins } from '@xchain-wallet/core/flows/largeMultiSend/jobStore.js';
+import { insufficientFundsQuote } from '@xchain-wallet/core/flows/maxSendable.js';
 import { unconfirmedPendingDeltas } from '@xchain-wallet/core/flows/pendingDeltas.js';
 import { awaitsRevealOfMinedCommit } from '@xchain-wallet/core/flows/twoPartConfirmation.js';
 import { assertSigningAllowed } from '@xchain-wallet/core/flows/panicMode.js';
@@ -154,6 +158,7 @@ import { assertRevealSpendsCommitLegs } from '../../../core/src/sdk/p2shRevealIn
 import { broadcastWatcherBundle } from '@xchain-wallet/core/flows/broadcastWatcherBundle.js';
 import { spentInputsVerdict } from '@xchain-wallet/core/flows/deployLegWait.js';
 import { MAYBE_LANDED_MESSAGE, isOnNetwork } from '@xchain-wallet/core/flows/landedLookup.js';
+import { configureEnvelopeRecoveryStorage } from '@xchain-wallet/core/shared/utils/envelopeRecoveryMemory.js';
 import { MessageHost } from './MessageHost.js';
 import { registerBridgeHandlers } from '../bridge/handlers.js';
 import {
@@ -164,6 +169,7 @@ import {
 import { AUTO_LOCK_UNSAVED, applyAutoLockSignal } from './autoLockState.js';
 import * as signerBridge from './signerBridge.js';
 import { createBroadcastQueueStorage } from './broadcastQueueStorage.js';
+import { createEnvelopeRecoveryStorage } from './envelopeRecoveryStorage.js';
 import { createBroadcastQueueStore } from './broadcastQueueStore.js';
 import { createBroadcastQueueEngine } from './broadcastQueueEngine.js';
 import {
@@ -1763,6 +1769,9 @@ export function createBackgroundHost(deps) {
         // bridge: never `console`) so arbitrary console.* args from
         // third-party content-script code can't reach disk.
         logConsoleStorage = createLogConsoleStorage(),
+        // Where Taproot commit-recovery records go: chrome.storage.local where there
+        // is one, else core's localStorage. Desktop main has neither and passes a file.
+        envelopeRecoveryStorage = createEnvelopeRecoveryStorage(),
         // One host-level send hold shared by beforeBroadcast and the cancel route.
         // Injectable so timer and cancellation behavior can be tested without delays.
         sendHold: injectedSendHold,
@@ -1784,6 +1793,7 @@ export function createBackgroundHost(deps) {
         ? createFileRefResolver({ blobStore: fileBlobs })
         : injectedResolveFileRef;
     const host = new MessageHost(hostDeps);
+    configureEnvelopeRecoveryStorage(envelopeRecoveryStorage);
     if (hostDeps.vault && !Object.prototype.hasOwnProperty.call(hostDeps.vault, 'pendingFileBlobs')) {
         Object.defineProperty(hostDeps.vault, 'pendingFileBlobs', {
             value: fileBlobs,
@@ -2033,6 +2043,7 @@ export function createBackgroundHost(deps) {
                 sdkRegistry: claimingSdkRegistry(deps.sdkRegistry, {
                     onBuilt: (builtChain, builtSdk, psbtHex) => route.claim(builtChain, psbtOutpoints(builtSdk, psbtHex)),
                     onSent: (sentChain, txHex) => route.sent(sentChain, rawTxOutpoints(txHex), txidOfRaw(txHex)),
+                    withFreeCoins: withoutLargeSendCoins,
                 }),
             } : {}),
         };
@@ -2044,7 +2055,7 @@ export function createBackgroundHost(deps) {
         } catch (err) {
             // A refused envelope reveal or second-phase spend follows a commit that did go out.
             wentOut = /^broadcast failed \((?:phase2|envelope_reveal)\)/i.test(String(err?.message || '').trim());
-            throw err;
+            throw await namingSetAsideCoins(err, chainId, req ?? {}, deps?.sdkRegistry);
         } finally {
             await route.settle(wentOut);
             if (nameClaim) {
@@ -2116,11 +2127,41 @@ export function createBackgroundHost(deps) {
             .flatMap((record) => rawTxOutpoints(record?.txHex));
     }
 
+    // The wallets still in the vault, or null when they cannot be read.
+    async function knownWalletIds() {
+        try { return new Set((await hostDeps.vault.wallets.list()).map((wallet) => wallet.id)); } catch { return null; }
+    }
+
+    // The coins every unfinished large send still plans to use, for every wallet.
+    // The stored job is the record of that plan, so they are free again the moment
+    // the job ends or stops needing them. A job whose wallet was removed can never
+    // go on, so it holds nothing.
+    async function largeSendOutpoints(chainId, exceptTxid = '') {
+        const pendingTxs = hostDeps.vault?.pendingTxs;
+        if (typeof pendingTxs?.list !== 'function') return [];
+        let records;
+        try { records = await pendingTxs.list(); } catch (cause) {
+            throw Object.assign(new Error('Queued transactions could not be checked. Try again.'), {
+                name: 'QueuedSendCheckFailedError',
+                cause,
+            });
+        }
+        const jobs = (Array.isArray(records) ? records : [])
+            .filter((record) => record?.params?.[LARGE_MULTI_SEND_JOB_KIND] && durableRecordChainId(record) === chainId)
+            .map((record) => record.params[LARGE_MULTI_SEND_JOB_KIND]);
+        if (jobs.length === 0) return [];
+        const wallets = await knownWalletIds();
+        return jobs
+            .filter((job) => !wallets || wallets.has(job.walletId))
+            .flatMap((job) => setAsideCoins(job, rawTxOutpoints, { exceptTxid }))
+            .map((coin) => ({ ...coin, largeSend: true }));
+    }
+
     async function queuedOutpoints(chainId, exceptTxid = '') {
         await loadedQueueInventory();
         const live = liveQueuedOutpoints(chainId, exceptTxid);
         const durable = await durableQueuedOutpoints(chainId, exceptTxid);
-        return [...live, ...durable];
+        return [...live, ...durable, ...await largeSendOutpoints(chainId, exceptTxid)];
     }
 
     async function enqueueQueuedOutpoints(chainId, exceptTxid = '') {
@@ -2129,6 +2170,7 @@ export function createBackgroundHost(deps) {
         return [
             ...liveQueuedOutpoints(chainId, exceptTxid),
             ...await durableQueuedOutpoints(chainId, exceptTxid),
+            ...await largeSendOutpoints(chainId, exceptTxid),
         ];
     }
 
@@ -4094,7 +4136,7 @@ export function createBackgroundHost(deps) {
     // compose a valid gated send; no unlock or signing happens here.
     host.register('action.send.psbt', async (req, { vault, chainRegistry, sdkRegistry }) => {
         await assertActiveSendNetwork({ ...req, vault, chainRegistry });
-        return buildSendPsbt({ ...req, vault, chainRegistry, sdkRegistry });
+        return buildSendPsbt({ ...req, vault, chainRegistry, sdkRegistry: exportSdkRegistry(sdkRegistry) });
     });
 
     // §20 / Cluster W FOLLOWUP 5: generic watcher-mode helper for the
@@ -4102,7 +4144,7 @@ export function createBackgroundHost(deps) {
     // Same encode-only contract as `action.send.psbt`: no vault unlock,
     // no signer, no broadcast: caller supplies `actionData` + `encoderOpts`.
     host.register('action.psbt', async (req, { chainRegistry, sdkRegistry }) => {
-        return buildActionPsbt({ ...req, chainRegistry, sdkRegistry });
+        return buildActionPsbt({ ...req, chainRegistry, sdkRegistry: exportSdkRegistry(sdkRegistry) });
     });
 
     // The HOST half of the single-encode pipeline. Compose the
@@ -4239,8 +4281,11 @@ export function createBackgroundHost(deps) {
         try {
             encoderOpts = await withoutHeldCoins(chainId, source.address, encoderOpts, sdkRegistry);
         } catch (err) {
-            if (err?.name !== 'CoinsHeldError') throw err;
-            return { maxSats: '0', feeSats: '0', inputSats: '0', otherOutputSats: '0', source: 'encoder-quote', coinsHeld: true };
+            if (err?.name !== COINS_HELD_NAME) throw err;
+            return {
+                maxSats: '0', feeSats: '0', inputSats: '0', otherOutputSats: '0', source: 'encoder-quote', coinsHeld: true,
+                ...(err.largeSend ? { heldForLargeSend: true } : {}),
+            };
         }
 
         return flows.quoteMaxSendable({
@@ -4249,22 +4294,104 @@ export function createBackgroundHost(deps) {
         });
     });
 
-    // The address's spendable outputs minus the coins a claim or a queued send
-    // holds, or null when nothing is held there (the encoder then selects as usual).
-    async function unclaimedUtxos(chainId, address, sdkRegistry) {
-        const held = [...await ownSpends.heldOutpoints(chainId), ...await queuedOutpoints(chainId)];
+    const coinKey = (coin) => `${String(coin?.txid ?? '').toLowerCase()}:${Number(coin?.vout)}`;
+
+    function sdkOf(sdkRegistry, chainId) {
+        try { return sdkRegistry?.get?.(chainId) ?? null; } catch { return null; }
+    }
+
+    // Split an address's spendable outputs into the free ones and the ones `held`
+    // names, or null when none is held there or the list cannot be read.
+    async function splitCoins(held, address, sdk) {
         if (held.length === 0) return null;
-        const taken = new Set(held.map((o) => `${String(o.txid).toLowerCase()}:${Number(o.vout)}`));
+        const taken = new Set(held.map(coinKey));
         let rows;
         try {
-            const res = await sdkRegistry.get(chainId)?.encoder?.getUTXOs?.(address);
+            const res = await sdk?.encoder?.getUTXOs?.(address);
             rows = Array.isArray(res) ? res : res?.utxos;
         } catch {
             return null;
         }
         if (!Array.isArray(rows)) return null;
-        const free = rows.filter((row) => !taken.has(`${String(row?.txid ?? '').toLowerCase()}:${Number(row?.vout)}`));
-        return free.length === rows.length ? null : free;
+        const free = rows.filter((row) => !taken.has(coinKey(row)));
+        if (free.length === rows.length) return null;
+        const largeSend = new Set(held.filter((coin) => coin.largeSend).map(coinKey));
+        return { free, setAside: rows.filter((row) => largeSend.has(coinKey(row))) };
+    }
+
+    // The address's spendable outputs split by whether a claim, a queued send or an
+    // unfinished large send holds them, or null when nothing is held there (the
+    // encoder then selects as usual).
+    async function heldCoinsAt(chainId, address, sdkRegistry) {
+        const held = [...await ownSpends.heldOutpoints(chainId), ...await queuedOutpoints(chainId)];
+        return held.length === 0 ? null : splitCoins(held, address, sdkOf(sdkRegistry, chainId));
+    }
+
+    function coinsSetAsideError(which) {
+        return Object.assign(new Error(coinsSetAsideMessage(which)), { name: COINS_HELD_NAME, largeSend: true });
+    }
+
+    // Leave the coins an unfinished large send set aside out of a build that lets
+    // the encoder choose its coins. A build that names its coins stays as it is.
+    async function withoutLargeSendCoins(chainId, sdk, params) {
+        const address = params?.sourceAddress ?? params?.pubkey;
+        if (!address || Array.isArray(params.utxos) || params.options?.envelopeCommitHex) return params;
+        const held = (await largeSendOutpoints(chainId)).filter((coin) => coin.address === address);
+        const coins = await splitCoins(held, address, sdk);
+        if (!coins) return params;
+        if (coins.free.length === 0) throw coinsSetAsideError('all');
+        return { ...params, utxos: coins.free };
+    }
+
+    // An unsigned transaction made here is signed elsewhere, so nothing claims its
+    // coins later. Keep the ones an unfinished large send set aside out of it.
+    function exportSdkRegistry(sdkRegistry) {
+        return claimingSdkRegistry(sdkRegistry, {
+            onBuilt: async () => {},
+            onSent: async () => {},
+            withFreeCoins: async (chainId, sdk, params) => {
+                if (Array.isArray(params?.utxos)) {
+                    const setAside = new Set((await largeSendOutpoints(chainId)).map(coinKey));
+                    if (params.utxos.some((coin) => setAside.has(coinKey(coin)))) throw coinsSetAsideError('chosen');
+                }
+                return withoutLargeSendCoins(chainId, sdk, params);
+            },
+        });
+    }
+
+    // Name the unfinished large send when the coins it set aside are what an
+    // action is short of. Every other refusal keeps its own words, and so does one
+    // for coins the person chose: the free ones were not all counted.
+    async function namingSetAsideCoins(err, chainId, { from, utxos }, sdkRegistry) {
+        const address = typeof from === 'string' ? from : from?.address;
+        const quote = insufficientFundsQuote(err);
+        if (!quote || !address || utxos?.length > 0) return err;
+        try {
+            const held = (await largeSendOutpoints(chainId)).filter((coin) => coin.address === address);
+            const setAside = (await splitCoins(held, address, sdkOf(sdkRegistry, chainId)))?.setAside ?? [];
+            const sats = setAside.reduce((sum, row) => sum + BigInt(row.value), 0n);
+            return sats > 0n && quote.available + sats >= quote.outputs + quote.fee ? coinsSetAsideError('rest') : err;
+        } catch {
+            return err;
+        }
+    }
+
+    // The coins one large send may take: the free ones, held from the moment a
+    // build picks them until the stored job holds them itself.
+    function largeSendCoins(sdkRegistry) {
+        return (chainId) => ({
+            free: async (address) => {
+                const coins = await heldCoinsAt(chainId, address, sdkRegistry);
+                if (coins?.free.length === 0) throw heldCoinsError(coins);
+                return coins?.free ?? null;
+            },
+            claim: async (psbtHex) => {
+                const claim = await ownSpends.claim(chainId, psbtOutpoints(sdkRegistry.get(chainId), psbtHex), {
+                    queued: await queuedOutpoints(chainId),
+                });
+                return () => ownSpends.release(claim);
+            },
+        });
     }
 
     // Apply the Advanced section's spend and encoding choices to routes that
@@ -4284,17 +4411,24 @@ export function createBackgroundHost(deps) {
         return next;
     }
 
+    function heldCoinsError({ setAside }) {
+        if (setAside.length > 0) return coinsSetAsideError('all');
+        return Object.assign(
+            new Error('Every coin at this address is held by another send. Wait for it to broadcast or discard it, then try again.'),
+            { name: COINS_HELD_NAME },
+        );
+    }
+
     async function withoutHeldCoins(chainId, address, encoderOpts, sdkRegistry) {
-        if (Array.isArray(encoderOpts.utxos)) return encoderOpts;
-        const free = await unclaimedUtxos(chainId, address, sdkRegistry);
-        if (free === null) return encoderOpts;
-        if (free.length === 0) {
-            throw Object.assign(
-                new Error('Every coin at this address is held by another send. Wait for it to broadcast or discard it, then try again.'),
-                { name: 'CoinsHeldError' },
-            );
+        if (Array.isArray(encoderOpts.utxos)) {
+            const setAside = new Set((await largeSendOutpoints(chainId)).map(coinKey));
+            if (encoderOpts.utxos.some((coin) => setAside.has(coinKey(coin)))) throw coinsSetAsideError('chosen');
+            return encoderOpts;
         }
-        return { ...encoderOpts, utxos: free };
+        const coins = await heldCoinsAt(chainId, address, sdkRegistry);
+        if (coins === null) return encoderOpts;
+        if (coins.free.length === 0) throw heldCoinsError(coins);
+        return { ...encoderOpts, utxos: coins.free };
     }
 
     // VOTE's wire params are built by sdk.voting.*Params, which lives
@@ -7593,7 +7727,7 @@ export function createBackgroundHost(deps) {
     // re-verified against the on-chain obligation before the output is built,
     // and that check has no business living in a generic PSBT builder.
     host.register('action.coinpay.psbt', async (req, { chainRegistry, sdkRegistry }) => {
-        return buildCoinpayPsbtRequest({ ...req, chainRegistry, sdkRegistry });
+        return buildCoinpayPsbtRequest({ ...req, chainRegistry, sdkRegistry: exportSdkRegistry(sdkRegistry) });
     });
     host.register('coinpays.obligationsForAddress', async (req, { sdkRegistry }) => {
         return getCoinpayObligationsForAddress({ ...req, sdkRegistry });
@@ -7680,12 +7814,15 @@ export function createBackgroundHost(deps) {
     });
 
     host.register('largeMultiSend.estimate', async (req, { vault, chainRegistry, signerPool }) => {
-        const { handleLargeMultiSendEstimate } = await loadLargeMultiSendRoutes();
-        return handleLargeMultiSendEstimate(req, {
+        const { handleLargeMultiSendEstimate, largeMultiSendStartId } = await loadLargeMultiSendRoutes();
+        const estimate = await handleLargeMultiSendEstimate(req, {
             signer: await sessionSigner(req, vault, signerPool),
             vault,
             chainRegistry,
         });
+        if (req?.jobId != null) return estimate;
+        // Name the job this list would start, so its page can follow it.
+        return { ...estimate, jobId: await largeMultiSendStartId(vault, req.walletId, estimate.jobId) };
     });
     host.register('largeMultiSend.start', async (req, { vault, chainRegistry, sdkRegistry, signerPool }) => {
         const { handleLargeMultiSendStart, largeMultiSendSigningSource } = await loadLargeMultiSendRoutes();
@@ -7696,10 +7833,12 @@ export function createBackgroundHost(deps) {
             vault,
             chainRegistry,
             sdkRegistry,
+            coins: largeSendCoins(sdkRegistry),
         });
     });
-    host.register('largeMultiSend.status', async (req, { vault }) => {
-        return loadLargeMultiSendRoutes().then((module) => module.handleLargeMultiSendStatus(req, { vault }));
+    host.register('largeMultiSend.status', async (req, { vault, sdkRegistry }) => {
+        return loadLargeMultiSendRoutes()
+            .then((module) => module.handleLargeMultiSendStatus(req, { vault, sdkRegistry }));
     });
     host.register('largeMultiSend.resume', async (req, {
         vault, chainRegistry, sdkRegistry, signerPool,
@@ -7712,7 +7851,11 @@ export function createBackgroundHost(deps) {
             vault,
             chainRegistry,
             sdkRegistry,
+            coins: largeSendCoins(sdkRegistry),
         });
+    });
+    host.register('largeMultiSend.end', async (req, { vault }) => {
+        return loadLargeMultiSendRoutes().then((module) => module.handleLargeMultiSendEnd(req, { vault }));
     });
     host.register('largeMultiSend.list', async (req, { vault }) => {
         return loadLargeMultiSendRoutes().then((module) => module.handleLargeMultiSendList(req, { vault }));
@@ -7781,7 +7924,7 @@ export function createBackgroundHost(deps) {
         });
     });
     host.register('action.gatedPublish.psbt', async (req, { vault, chainRegistry, sdkRegistry }) => {
-        return buildGatedPublishPsbtRequest({ ...req, vault, chainRegistry, sdkRegistry });
+        return buildGatedPublishPsbtRequest({ ...req, vault, chainRegistry, sdkRegistry: exportSdkRegistry(sdkRegistry) });
     });
 
     // PC-25 pack listing for the publish form: METADATA ONLY. The raw
@@ -8164,6 +8307,7 @@ export function createBackgroundHost(deps) {
         deviceHardenedEncoderOpts,
         withCallerSpendChoices,
         withoutHeldCoins,
+        exportSdkRegistry,
         composeActionForConfirm,
         envelopeSignerOf,
     });
@@ -8758,13 +8902,14 @@ export function createBackgroundHost(deps) {
     // The coin balance a form offers, without the coins another send from this
     // wallet holds. A send that is signing or waiting in the queue has spent
     // them, and the change the netted balance counts does not exist until it
-    // goes out. Max prices the same coins (see unclaimedUtxos), so the
+    // goes out. Max prices the same coins (see heldCoinsAt), so the
     // available line and Max agree. Nothing is read when nothing is held.
     async function withHeldCoinsAside(shape, chainId, address, sdkRegistry) {
         const native = shape?.native;
         if (!native || typeof chainId !== 'string' || typeof address !== 'string') return shape;
-        const free = await unclaimedUtxos(chainId, address, sdkRegistry);
-        if (!free) return shape;
+        const coins = await heldCoinsAt(chainId, address, sdkRegistry);
+        if (!coins) return shape;
+        const { free, setAside } = coins;
         let freeSats = 0n;
         let offered;
         try {
@@ -8785,7 +8930,14 @@ export function createBackgroundHost(deps) {
             return shape;
         }
         if (freeSats >= offered) return shape;
-        return { ...shape, native: { ...native, quantity: freeSats.toString() } };
+        return {
+            ...shape,
+            native: {
+                ...native,
+                quantity: freeSats.toString(),
+                ...(setAside.length > 0 ? { heldForLargeSend: true } : {}),
+            },
+        };
     }
 
     host.register('utxos.address', async (req, { sdkRegistry }) => {
@@ -8801,8 +8953,21 @@ export function createBackgroundHost(deps) {
         if (typeof sdk?.getUTXOs !== 'function') {
             throw new Error(`utxos.address: SDK unavailable for "${chainId}"`);
         }
-        return sdk.getUTXOs(address);
+        return markingSetAsideCoins(await sdk.getUTXOs(address), chainId);
     });
+
+    // Name the coins an unfinished large send set aside, so coin control does not
+    // offer them. Without that record the list stays as it is: the build still
+    // refuses such a coin.
+    async function markingSetAsideCoins(answer, chainId) {
+        const rows = Array.isArray(answer) ? answer : answer?.utxos;
+        if (!Array.isArray(rows)) return answer;
+        let setAside;
+        try { setAside = new Set((await largeSendOutpoints(chainId)).map(coinKey)); } catch { return answer; }
+        if (setAside.size === 0) return answer;
+        const marked = rows.map((row) => (setAside.has(coinKey(row)) ? { ...row, setAside: true } : row));
+        return Array.isArray(answer) ? marked : { ...answer, utxos: marked };
+    }
 
     host.register('history.address', async (req, { sdkRegistry }) => {
         return addressHistory({ ...req, sdkRegistry });
@@ -9056,6 +9221,9 @@ export function createBackgroundHost(deps) {
                 const result = await handler(request, routeDeps);
                 composed = type !== 'action.quoteMaxSendable';
                 return result;
+            } catch (err) {
+                const chainId = request.broadcastChainId || request.chainId;
+                throw await namingSetAsideCoins(err, chainId, request, routeDeps.sdkRegistry);
             } finally {
                 const record = composed ? null : recordedChange.get(request);
                 // Whatever happens to the record, the refusal is what the caller gets.

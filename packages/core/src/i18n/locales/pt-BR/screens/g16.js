@@ -318,6 +318,7 @@ const messages = {
     "screen.submitFailureMessage.networkFeeTooLow": "A rede rejeitou esta transação porque a taxa está baixa demais.",
     "screen.submitFailureMessage.reviewForm": "{message} Revise o formulário e tente novamente.",
     "screen.submitFailureMessage.signedFeeRate": "A segunda transação desta ação pagaria menos que a taxa que você escolheu. Nada foi enviado. Escolha outra taxa ou tente novamente.",
+    "screen.submitFailureMessage.envelopeRecoveryUnsaved": "Nada foi enviado porque a carteira não conseguiu salvar os dados de recuperação desta transação. Verifique se este dispositivo tem espaço de armazenamento livre e tente novamente ou escolha outro método de envio, se o formulário oferecer.",
     "screen.submitFailureMessage.signedNotBroadcastTitle": "Assinada. Ainda não transmitida.",
     "screen.submitFailureMessage.signingCancelled": "A assinatura foi cancelada. Nada foi assinado. Revise os detalhes e tente novamente quando estiver pronto.",
     "screen.submitFailureMessage.unreadableNestedVersion": "Uma etapa {action} deste lote não tem uma versão legível. Verifique o valor VERSION nos parâmetros dessa etapa.",

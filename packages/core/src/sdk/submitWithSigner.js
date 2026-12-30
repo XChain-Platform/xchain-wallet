@@ -201,6 +201,21 @@ export class EnvelopeConfirmLaneError extends Error {
     }
 }
 
+/**
+ * Thrown after signing and BEFORE anything is broadcast when the recovery
+ * record of an envelope commit could not be saved: a commit that goes out
+ * unrecorded cannot be cancelled. Only the name crosses to the page, which
+ * words the refusal from it (submitFailureMessage.js).
+ */
+export class EnvelopeRecoveryUnsavedError extends Error {
+    /** @param {unknown} cause  what the store answered */
+    constructor(cause) {
+        super('The recovery record for this transaction could not be saved, so nothing was sent.');
+        this.name = 'EnvelopeRecoveryUnsavedError';
+        this.cause = cause;
+    }
+}
+
 // A TAPROOT label in any case marks a pair, so a label the completeness gate
 // below would not accept as written is refused there rather than signed as a
 // plain transaction with no reveal. Completeness itself keeps the exact label.
@@ -888,15 +903,19 @@ export async function submitWithSigner({
     // cannot persist, and a throw here means we never broadcast: an unrecorded
     // commit is an unrecoverable one.
     if (envelopePair && encoded.envelope) {
-        recordPendingCommit({
-            commitTxid:      encoded.envelope.commitTxid,
-            commitVout:      encoded.envelope.commitVout,
-            commitValue:     encoded.envelope.commitValue,
-            commitAddress:   encoded.envelope.commitAddress,
-            internalKeyPath: signingPaths?.[0]?.path || encoded.envelope.internalPubkey,
-            tapleafHash:     encoded.envelope.tapleafHash,
-            coin:            chainId,
-        });
+        try {
+            await recordPendingCommit({
+                commitTxid:      encoded.envelope.commitTxid,
+                commitVout:      encoded.envelope.commitVout,
+                commitValue:     encoded.envelope.commitValue,
+                commitAddress:   encoded.envelope.commitAddress,
+                internalKeyPath: signingPaths?.[0]?.path || encoded.envelope.internalPubkey,
+                tapleafHash:     encoded.envelope.tapleafHash,
+                coin:            chainId,
+            });
+        } catch (err) {
+            throw new EnvelopeRecoveryUnsavedError(err);
+        }
     }
 
     // Step 4: broadcast phase-1 tx. Wrap rejections so submitAction
@@ -966,7 +985,7 @@ export async function submitWithSigner({
         finalSigned = envelopeRevealSigned;
         // The reveal is on the network: nothing after it may turn the outcome into a failure.
         try {
-            clearPendingCommit(encoded.envelope?.commitTxid, encoded.envelope?.commitVout);
+            await clearPendingCommit(encoded.envelope?.commitTxid, encoded.envelope?.commitVout);
         } catch { /* the stale recovery record is harmless once the reveal landed */ }
         try {
             await onProgress('envelope_revealed', { txid: finalTxid, commitTxid: signed.txid });
