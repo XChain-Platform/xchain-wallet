@@ -53,6 +53,7 @@ import { assertDestroyAllowedOnChain } from '../registry/destroyPolicy.js';
  * @property {(transactions: { signed: object, revealSigned: object | null, psbtHex?: string, finalPsbtHex?: string }) => void | Promise<void>} [beforeBroadcast] awaited after signing and before any broadcast
  * @property {() => void | Promise<void>} [assertBroadcastAllowed] side-effect-free final check after the durable broadcast checkpoint
  * @property {boolean} [adsPayout]                    false when the approving screen cannot name an automatic donation
+ * @property {string} [approvedActionString]         the action string an approval showed; any other is refused unsigned
  * @property {boolean} [trackPendingTx]
  * @property {string} [actionSummary]                    PendingTx label in place of the action's plain-language name (a controller bind is an ADDRESS or ISSUE on the wire)
  */
@@ -133,5 +134,6 @@ export async function advancedAction(opts) {
         ...(typeof opts.assertBroadcastAllowed === 'function' && { assertBroadcastAllowed: opts.assertBroadcastAllowed }),
         ...(opts.adsPayout !== undefined && { adsPayout: opts.adsPayout }),
         verifyBuiltTx: true,
+        approvedActionString: opts.approvedActionString,
     });
 }

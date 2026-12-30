@@ -29,7 +29,6 @@ const messages = {
     'extension.sign.providerSignInAs': 'Iniciar sesión como',
     'extension.sign.providerNoSignInAddress': 'Este sitio no tiene ninguna dirección con la que pueda firmar el inicio de sesión.',
     'extension.sign.passwordHint': 'Obligatoria para firmar. Tu contraseña permanece en esta ventana.',
-    'extension.sign.feeSetBySite': 'Definida por el sitio{rate}',
     'extension.sign.protocolFeeUnavailable': 'No se pudo comprobar la comisión del protocolo. Inténtalo de nuevo.',
     'extension.sign.protocolFeeChecking': 'La cartera aún está comprobando la comisión del protocolo. Inténtalo de nuevo cuando termine la comprobación.',
     'extension.sign.retry': 'Comprobar de nuevo',

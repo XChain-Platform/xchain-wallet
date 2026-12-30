@@ -74,9 +74,8 @@ import {
     confirmWarning,
     decodedFacts,
 } from '@xchain-wallet/core/shared/utils/confirmStandardModel.js';
-import { resolveFeeUnit, settingsCustomToDisplayRate } from '@xchain-wallet/core/flows/feeEstimate.js';
 import { exactNetworkFeeSats } from '@xchain-wallet/core/flows/psbtNetworkFee.js';
-import { isBareNativePayment } from '@xchain-wallet/core/flows/nativePayment.js';
+import { isBareNativePayment, nativeSendOutput } from '@xchain-wallet/core/flows/nativePayment.js';
 import {
     contractActionKind, feeQuoteIsBusy, feeQuoteIsDefiniteRefusal, retryFeeQuoteAfterBusy, SDK_QUOTE_CALLS,
 } from '@xchain-wallet/core/flows/feeQuoteRetry.js';
@@ -86,7 +85,7 @@ import { actionWarningIds, withoutCoveredWarnings } from '@xchain-wallet/core/fl
 import { isNativeFeeMandatory } from '../../registry/nativeFee.js';
 import { WATCH_ONLY_SIGNING_MESSAGE } from '@xchain-wallet/core/shared/addressSelection.js';
 import { ApprovalHeader } from './ApprovalHeader.jsx';
-import { formatNativeBaseUnits, tickerForDescriptor } from '../../registry/coinTicker.js';
+import { formatNativeBaseUnits, tickerForCoin, tickerForDescriptor } from '../../registry/coinTicker.js';
 import { walletModeOf } from '../../schemas/wallet.js';
 import {
     listWallets,
@@ -105,6 +104,11 @@ import { getDispenserDestinationMessaging } from './adapter.js';
 import { useDispenserDestinationReview } from '../hooks/useDispenserDestination.js';
 import { signingPathLines } from './signingPathLines.js';
 import { explainedOutputAddresses } from './psbtOutputExplain.js';
+import { isServiceFeeOutput, unexplainedScriptOutput } from './psbtOutputCheck.js';
+import { coSignFeeText, coSignPaymentFacts } from './coSignCoinFacts.js';
+import { withReadableFlags } from '../../site_request/yesNoFields.js';
+import { isShownWhole } from '../../site_request/receiverDescription.js';
+import { namesEveryBatchStep, withOwnershipDescription } from '../../site_request/ownershipDescription.js';
 import shared from './approval.module.css';
 import styles from './SignApproval.module.css';
 
@@ -163,7 +167,8 @@ const KIND_TITLE = {
  * @param {any} props.payload  The bridge-level request
  * @param {() => void} props.onReject
  */
-export function SignApproval({ id, kind, payload, onReject }) {
+export function SignApproval({ id, kind, payload: request, onReject }) {
+    const payload = useMemo(() => withCoinOutput(kind, request), [kind, request]);
     const approvalDispenserMessaging = useMemo(
         () => getDispenserDestinationMessaging(),
         [],
@@ -215,7 +220,6 @@ export function SignApproval({ id, kind, payload, onReject }) {
         /** @type {{ address: string | null, promise: Promise<string | null> | null }} */
         ({ address: null, promise: null }),
     );
-    const requestedFee = approvalFeeRequest(payload, descriptor);
     const nativeTicker = tickerForDescriptor(descriptor);
 
     const walletSigningTargets = useMemo(() => {
@@ -580,7 +584,7 @@ export function SignApproval({ id, kind, payload, onReject }) {
                         );
                     } catch { /* leave ownAddresses empty */ }
                 }
-                const res = await parsePsbt({ chainId, psbtHex: psbtHexForSign });
+                const res = withReadableFlags(await parsePsbt({ chainId, psbtHex: psbtHexForSign }));
                 const sender = res?.decomposed?.inputs?.[0]?.address || null;
                 let feeMode = null;
                 let feeDestination = null;
@@ -603,8 +607,9 @@ export function SignApproval({ id, kind, payload, onReject }) {
                     ownAddresses,
                     // The XChain action carried inside, when it
                     // decodes. A punt is a state to render, not a parse failure.
-                    action: res?.action || null,
-                    actionDecodeReason: res?.actionDecodeReason || null,
+                    // This window describes an action in an output.
+                    action: (!res?.inputAction && res?.action) || null,
+                    actionDecodeReason: res?.inputAction ? 'TAPROOT_UNSUPPORTED' : res?.actionDecodeReason || null,
                     feeMode,
                     feeDestination,
                 });
@@ -673,7 +678,8 @@ export function SignApproval({ id, kind, payload, onReject }) {
     const [websiteDispenserChanged, setWebsiteDispenserChanged] = useState(null);
     const { formatNativeFee } = useFeeFiat({
         chainId,
-        chainCoin: requestedFee?.coinAmount ? descriptor?.coin : null,
+        // No coin price is loaded here: the fee rows show the coin amount alone.
+        chainCoin: null,
         nativeTicker,
         settings,
     });
@@ -967,7 +973,16 @@ export function SignApproval({ id, kind, payload, onReject }) {
             payload?.appName || payload?.payload?.appName || '',
             { maxLength: 80 },
         );
-    const formattedIntent = intent.decoded ? groupDecodedAmounts(intent.decoded) : null;
+    const signedActionString = candidatePreflightActionString ?? coSignPreview.preview?.actionString;
+    const formattedIntent = intent.decoded
+        ? withOwnershipDescription(groupDecodedAmounts(intent.decoded), signedActionString, {
+            source: kind === 'coSign' ? coSignPreview.preview?.account?.aggregateAddress : preflightSourceAddress,
+            ownAddresses: kind === 'signPsbt' ? psbtIntent.ownAddresses : approvalOwnAddresses,
+        })
+        : null;
+    // A BATCH is approved only when the screen has a row for each of its steps.
+    const batchStepUnnamed = describeAction_?.action === 'BATCH'
+        && !namesEveryBatchStep(formattedIntent, signedActionString);
     const barePaymentExpected = kind === 'signPsbt'
         && !psbtIntent.loading
         && !!psbtIntent.decomposed
@@ -994,7 +1009,7 @@ export function SignApproval({ id, kind, payload, onReject }) {
     const psbtDescriptionFailed = kind === 'signPsbt'
         && !!psbtIntent.action
         && !intent.loading
-        && !formattedIntent;
+        && (!formattedIntent || batchStepUnnamed);
     const psbtSigningPaths = Array.isArray(resolvedPayload?.payload?.signingPaths)
         ? resolvedPayload.payload.signingPaths
         : [];
@@ -1033,9 +1048,10 @@ export function SignApproval({ id, kind, payload, onReject }) {
             && !psbtIntent.ownAddresses.has(output.address)
             && output.address !== psbtIntent.feeDestination
             && !explainedAddresses.has(output.address)
-            && output.scriptType !== 'p2sh'
-            && output.scriptType !== 'p2wsh'
         )) || null
+        : null;
+    const unexplainedScript = kind === 'signPsbt' && psbtIntent.action
+        ? unexplainedScriptOutput(psbtIntent.decomposed?.outputs, psbtIntent.action, descriptor?.coin)
         : null;
     const psbtPresentationFailed = kind === 'signPsbt'
         && !psbtIntent.loading
@@ -1046,6 +1062,7 @@ export function SignApproval({ id, kind, payload, onReject }) {
             || (!!psbtIntent.decomposed && psbtFeeSats === null)
             || !!psbtSighashFailure
             || !!unexplainedOutput
+            || !!unexplainedScript
         );
     const unreadableWhy = describeUnreadableReason(psbtIntent.actionDecodeReason);
     const translatedUnreadableWhy = translateUnreadableReason(unreadableWhy);
@@ -1085,6 +1102,9 @@ export function SignApproval({ id, kind, payload, onReject }) {
                             : psbtSighashFailure
                                 || (unexplainedOutput
                                     ? t('screen.SignApproval.paymentAddressUnexplained', {}, "This transaction pays an address the decoded action doesn't explain.")
+                                    : null)
+                                || (unexplainedScript
+                                    ? t('screen.SignApproval.coinPaymentUnexplainedOutput', undefined, "This coin payment contains an output the wallet can't explain safely.")
                                     : null);
 
     // For a PSBT sign, block approval when the request has no usable payload
@@ -1178,6 +1198,9 @@ export function SignApproval({ id, kind, payload, onReject }) {
         if (linkMode && !answerOrigin) return { key: 'linkTargets', text: t('extension.approval.invalidLinkTargets') };
         if (psbtRefusal) return { key: 'refusal', text: String(psbtRefusal) };
         if (psbtFailureText) return { key: 'refusal', text: psbtFailureText };
+        if (batchStepUnnamed) return intent.loading
+            ? { key: 'checking', text: t('confirmStandard.blocked.checking') }
+            : { key: 'refusal', text: t('screen.SignApproval.actionNotExplained', {}, "The action inside this transaction couldn't be explained safely.") };
         if (websitePaymentError) return {
             key: 'refusal',
             text: userFacingMessage(
@@ -1364,20 +1387,23 @@ export function SignApproval({ id, kind, payload, onReject }) {
             sentence: `${t('extension.sign.signInTo')} ${requestingSite}`,
         };
     }
-    // The network fee the site asks for, as its own row in the facts card
-    // (no Total block, G127 revised 2026-11-16): the amount and its fiat value,
-    // or the site's rate when the amount is not known.
+    // The network fee as its own row in the facts card (no Total block).
+    // A transaction to sign carries its exact fee; an action is built after
+    // approval, so its fee is not known yet.
     const psbtFeeFiat = psbtFeeAmount === null ? ''
         : String(formatNativeFee(psbtFeeAmount) || '').replace(/^~/, '');
     const exactPsbtFeeText = psbtFeeText
         ? `${psbtFeeText}${psbtFeeFiat ? ` (${psbtFeeFiat})` : ''}`
         : null;
-    const approvalFeeText = formatApprovalFee(requestedFee, nativeTicker, formatNativeFee);
-    const protocolFeeText = signActionNativeFeeSats === null ? null : formatApprovalFee({
-        coinAmount: formatNativeBaseUnits(signActionNativeFeeSats, descriptor),
-        rateText: null,
-    }, nativeTicker, formatNativeFee);
-    const shownFeeText = kind === 'signPsbt' ? exactPsbtFeeText : approvalFeeText;
+    const protocolFeeText = signActionNativeFeeSats === null ? null : coinFeeText(
+        formatNativeBaseUnits(signActionNativeFeeSats, descriptor), nativeTicker, formatNativeFee,
+    );
+    const actionFeeText = kind === 'signAction'
+        && ['SEND', 'SWEEP'].includes(String(payload?.action || '').toUpperCase())
+        ? t('confirmStandard.feeNotKnown')
+        : null;
+    const shownFeeText = kind === 'signPsbt' ? exactPsbtFeeText
+        : kind === 'coSign' ? coSignFeeText(coSignPreview.preview, descriptor) : actionFeeText;
     const feeFactRows = [
         ...(shownFeeText ? [{
         key: 'fee-network',
@@ -1405,12 +1431,13 @@ export function SignApproval({ id, kind, payload, onReject }) {
                     || (xchainData ? 'XChain data output' : `unidentified script ${index + 1}`);
                 return {
                     key: `psbt-payment-${index}`,
-                    label: output?.address === psbtIntent.feeDestination
+                    label: isServiceFeeOutput(output, psbtIntent.feeDestination)
                         ? `Service fee to ${destination}`
                         : (xchainData ? destination : `Pays to ${destination}`),
                     value: output?.value === undefined || output?.value === null
                         ? 'Unknown amount'
                         : amountLabel(output.value, descriptor),
+                    wrap: true,
                 };
             })
         : [];
@@ -1430,9 +1457,13 @@ export function SignApproval({ id, kind, payload, onReject }) {
             sentence: confirmationHead.sentence,
             name: confirmationHead.name,
             address: confirmationHead.address,
-            kind: confirmationHead.kind,
+            // Every recipient a multi-send action names gets its own row.
+            kind: formattedIntent && confirmationHead.kind === 'multiSend' ? null : confirmationHead.kind,
             summary: confirmationSummary,
-        })
+        // A batch step and a row that names a receiver are shown whole.
+        }).map((fact) => (isShownWhole(fact.label) || fact.testId === 'confirm-raw-parameter'
+            ? { ...fact, wrap: true }
+            : fact))
         : [];
     // Message signing has one fixed information box: who signs, its network,
     // then the full address. Structured sign-in fields stay inside the signed
@@ -1502,6 +1533,7 @@ export function SignApproval({ id, kind, payload, onReject }) {
             value: t('extension.sign.confirmThreshold'),
         }] : []),
         ...psbtPaymentFacts,
+        ...(kind === 'coSign' ? coSignPaymentFacts(coSignPreview.preview, descriptor) : []),
         ...feeFactRows,
     ];
     const confirmationFacts = messageSigningFacts || generalConfirmationFacts;
@@ -1645,6 +1677,7 @@ export function SignApproval({ id, kind, payload, onReject }) {
                 ) : null}
                 <ConfirmStandard
                     label={title}
+                    wholeAddress
                     facts={confirmationFacts}
                     top={panicFrozen || shownBlock || websiteDispenserNotice || websiteDispenserChanged ? (
                         <>
@@ -1870,60 +1903,34 @@ function advisoryPreflightReport(report) {
     };
 }
 
-function firstApprovalField(payload, names) {
-    const inner = payload?.payload;
-    const sources = [inner, inner?.requested, payload];
-    for (const source of sources) {
-        if (!source || typeof source !== 'object') continue;
-        for (const name of names) {
-            if (Object.hasOwn(source, name)
-                && source[name] !== null
-                && source[name] !== '') {
-                return { name, value: source[name] };
-            }
-        }
+// A SEND of the chain's own coin is shown with the address and amount of the
+// output it pays.
+function withCoinOutput(kind, request) {
+    if (kind !== 'signAction' || !request?.chainId) return request;
+    const descriptor = chainRegistry.get(request.chainId);
+    let output = null;
+    try {
+        output = nativeSendOutput({ action: request.action, params: request.payload }, descriptor);
+    } catch {
+        // The amount has too many decimals; the screen names that itself.
     }
-    return null;
+    if (!output) return request;
+    return {
+        ...request,
+        payload: {
+            ...request.payload,
+            TICK: tickerForCoin(descriptor.coin),
+            AMOUNT: formatNativeBaseUnits(output.value, descriptor),
+            DESTINATION: output.address,
+        },
+    };
 }
 
-function approvalFeeRequest(payload, descriptor) {
-    const fee = firstApprovalField(payload, ['fee', 'networkFeeSats']);
-    const rate = firstApprovalField(payload, ['feeRate', 'feePerKb']);
-    const actionNeedsFeeSummary = ['SEND', 'SWEEP'].includes(
-        String(payload?.action || '').toUpperCase(),
-    );
-    if (!fee && !rate && !actionNeedsFeeSummary) return null;
-
-    const coinAmount = fee ? formatNativeBaseUnits(fee.value, descriptor) : null;
-    let rateText = null;
-    if (rate && (typeof rate.value === 'number' || typeof rate.value === 'string')) {
-        const unit = resolveFeeUnit(descriptor);
-        const raw = String(rate.value).trim();
-        if (rate.name === 'feePerKb') {
-            const feePerKb = Number(raw);
-            if (Number.isFinite(feePerKb) && feePerKb >= 0) {
-                rateText = `${settingsCustomToDisplayRate(unit, feePerKb)} ${unit}`;
-            }
-        } else if (/^[+]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(raw)) {
-            rateText = `${raw} ${unit}`;
-        } else if (raw) {
-            rateText = neutralizeControlText(raw, { maxLength: 80 });
-        }
-    }
-
-    return { coinAmount, rateText, baseUnits: exactBaseUnits(fee?.value) };
-}
-
-function formatApprovalFee(requestedFee, nativeTicker, formatNativeFee) {
-    if (!requestedFee) return null;
-    if (requestedFee.coinAmount !== null && nativeTicker) {
-        // The fee row reads like the in-wallet confirm's: "0.000015 BTC ($1.50)".
-        const fiat = String(formatNativeFee(requestedFee.coinAmount) || '').replace(/^~/, '');
-        return `${formatWithThousands(requestedFee.coinAmount) || requestedFee.coinAmount} ${nativeTicker}${fiat ? ` (${fiat})` : ''}`;
-    }
-    return t('extension.sign.feeSetBySite', {
-        rate: requestedFee.rateText ? ` (${requestedFee.rateText})` : '',
-    });
+// The fee row reads like the in-wallet confirm's: "0.000015 BTC ($1.50)".
+function coinFeeText(coinAmount, nativeTicker, formatNativeFee) {
+    if (coinAmount === null || !nativeTicker) return null;
+    const fiat = String(formatNativeFee(coinAmount) || '').replace(/^~/, '');
+    return `${formatWithThousands(coinAmount) || coinAmount} ${nativeTicker}${fiat ? ` (${fiat})` : ''}`;
 }
 
 function exactBaseUnits(value) {

@@ -192,7 +192,7 @@ describe('empty limits keep their meaning', () => {
         // The rule is still there, so an action whose amount cannot be read is still refused.
         const sweep = await openAccount({ allowedActions: ['SWEEP'], confirmAbove: { perTick: null } });
         const { address } = bitcoin.payments.p2wpkh({ pubkey: Buffer.from(AGENT, 'hex'), network: NETWORK });
-        await expectRefused(sweep, '', 'POLICY_UNBOUNDED_ACTION', { action: `SWEEP|0|${address}|1|memo` });
+        await expectRefused(sweep, '', 'POLICY_UNBOUNDED_ACTION', { action: `SWEEP|0|${address}|1|0|0|0|0|memo` });
     });
 
     it.each([

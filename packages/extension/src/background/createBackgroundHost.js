@@ -141,7 +141,7 @@ import { getSignerRecord } from '@xchain-wallet/core/flows/registerSigner.js';
 import { accountDeviceSignerId } from '@xchain-wallet/core/flows/addressCustody/accountCustody.js';
 import { mintedAmountForAddress } from '@xchain-wallet/core/flows/mintedAmount.js';
 import { capRbfToDescriptor } from '@xchain-wallet/core/flows/rbfCap.js';
-import { isBareOneOfThreeMultisigOutput } from '@xchain-wallet/core/flows/psbtCarrierOutput.js';
+import { dataOutputsNeeded, isBareOneOfThreeMultisigOutput } from '@xchain-wallet/core/flows/psbtCarrierOutput.js';
 import { assertWalletUnlockedForReveal } from '@xchain-wallet/core/flows/revealAccess.js';
 import { multipartPairSizes } from '@xchain-wallet/core/flows/uploadMethod.js';
 import { createFileRefResolver } from '@xchain-wallet/core/flows/fileRefSource.js';
@@ -7161,6 +7161,7 @@ export function createBackgroundHost(deps) {
             throw new Error(`psbt.parse: SDK for "${chainId}" lacks wallet.decomposePsbt`);
         }
         const decomposed = sdk.wallet.decomposePsbt(psbtHex);
+        const inputAction = await flows.psbtInputCarriesAction(psbtHex);
 
         // Decode the raw carrier for review. Co-signer policy intentionally
         // rejects valid multi-leg actions that this first-party signer must show.
@@ -7176,7 +7177,15 @@ export function createBackgroundHost(deps) {
                     : null;
                 if (!described?.ok) {
                     actionDecodeReason = described?.code || 'DECODE_FAILED';
-                    return { decomposed, action, actionDecodeReason };
+                    return { decomposed, action, actionDecodeReason, inputAction };
+                }
+                // The fields of the action string, every step included.
+                let params;
+                try {
+                    params = await flows.shownActionParams(await flows.readActionString(decoded.actionString));
+                } catch (err) {
+                    actionDecodeReason = err?.code || 'MALFORMED_ACTION_STRING';
+                    return { decomposed, action, actionDecodeReason, inputAction };
                 }
                 let presentation = null;
                 try {
@@ -7190,9 +7199,10 @@ export function createBackgroundHost(deps) {
                     actionString: decoded.actionString,
                     action: described?.action || decoded.action || null,
                     version: described?.version ?? null,
-                    params: described?.params || null,
+                    params,
                     carrier: decoded.carrier || null,
                     carrierOutputs: decoded.carrierOutputs ?? null,
+                    carrierOutputsNeeded: dataOutputsNeeded(decoded),
                     summary: presentation?.summary || null,
                     details: Array.isArray(presentation?.details) ? presentation.details : [],
                     warnings: Array.isArray(presentation?.warnings) ? presentation.warnings : [],
@@ -7203,7 +7213,7 @@ export function createBackgroundHost(deps) {
         } catch (err) {
             actionDecodeReason = err?.message || 'DECODE_FAILED';
         }
-        return { decomposed, action, actionDecodeReason };
+        return { decomposed, action, actionDecodeReason, inputAction };
     });
 
     // §22 / P4: read-only preview for the co-sign approval screen. Decodes the

@@ -22,6 +22,7 @@ import { __clearTokenInfoCache } from '../../../packages/core/src/shared/hooks/u
 import { BridgeMoveForm } from '../../../packages/core/src/shared/routes/BridgeMoveForm.jsx';
 import { requireSdkDeep, sdkInstalled } from '../../helpers/sdkDeepPaths.js';
 import { slowTimeout } from '../../helpers/testEnvSpeed.js';
+import { batchStepDetails } from '../../helpers/batchStepDetails.js';
 import { CLOSED, batchAnswer, refusedAlone, sdkFinding } from '../../helpers/bridgeOutReports.js';
 import { memCollection } from '../background/_addressesByChainFixture.js';
 
@@ -98,7 +99,7 @@ function openRequest(chainId, actionString, preflight, quote = { supported: true
         parsePsbt: async () => { throw new Error('not used'); },
         requoteNativeFee: async () => quote,
         preflight,
-        describeAction: async () => ({ summary: 'Bridge transfer.', details: [], warnings: [] }),
+        describeAction: async () => ({ summary: 'Bridge transfer.', details: batchStepDetails(actionString), warnings: [] }),
         parseCoSign: async () => { throw new Error('not used'); },
     });
     render(

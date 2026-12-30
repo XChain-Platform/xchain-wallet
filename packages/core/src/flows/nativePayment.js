@@ -18,6 +18,7 @@
 // correctly. Token sends are unaffected: this returns null and the caller
 // changes nothing.
 
+import numberFormat from 'xchain-sdk/src/utils/utility/number_format.js';
 import { tickerForCoin } from '../registry/coinTicker.js';
 
 export class NativeAmountPrecisionError extends Error {
@@ -57,6 +58,40 @@ function satsStringFromDecimal(raw) {
 }
 
 /**
+ * A SEND's fields as the SDK composes them: names in UPPER_SNAKE, the amount in
+ * its wire form. Null for any other action.
+ *
+ * @param {{ action?: string, params?: Record<string, any> } | null | undefined} actionData
+ * @returns {Record<string, any> | null}
+ */
+function composedSendFields(actionData) {
+    if (String(actionData?.action || '').toUpperCase() !== 'SEND') return null;
+    const params = actionData.params || {};
+    /** @type {Record<string, any>} */
+    const fields = {};
+    for (const name in params) {
+        fields[name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toUpperCase()] = params[name];
+    }
+    fields.AMOUNT = numberFormat.wireNumberString(fields.AMOUNT);
+    return fields;
+}
+
+/**
+ * The coin output of a SEND of the chain's own coin, or null.
+ *
+ * @param {{ action?: string, params?: Record<string, any> } | null | undefined} actionData
+ * @param {{ coin?: string } | null | undefined} descriptor
+ * @returns {{ address: string, value: string } | null}
+ */
+export function nativeSendOutput(actionData, descriptor) {
+    const fields = composedSendFields(actionData);
+    if (!fields) return null;
+    return nativePaymentOutput({
+        tick: fields.TICK, amount: fields.AMOUNT, destination: fields.DESTINATION, descriptor,
+    });
+}
+
+/**
  * When `tick` is the chain's native coin, return the destination payment output
  * to append to the encoder's customOutputs; otherwise null (a token send, which
  * settles via the OP_RETURN action and needs no native output).
@@ -90,23 +125,16 @@ function satsStringFromDecimal(raw) {
  * @returns {boolean}
  */
 export function isBareNativePayment(actionData, descriptor) {
-    if (!actionData || !descriptor?.coin) return false;
-    if (String(actionData.action || '').toUpperCase() !== 'SEND') return false;
+    const fields = composedSendFields(actionData);
+    if (!fields || !descriptor?.coin) return false;
     if (Array.isArray(actionData.rest) && actionData.rest.length) return false;
 
-    const params = actionData.params || {};
-    const nativeTicker = tickerForCoin(descriptor.coin);
-    if (!nativeTicker) return false;
-    if (String(params.TICK || '').trim().toUpperCase() !== nativeTicker) return false;
-
     // A memo is content, and content needs a carrier.
-    if (params.MEMO !== undefined && params.MEMO !== null && String(params.MEMO) !== '') return false;
+    if (fields.MEMO !== undefined && fields.MEMO !== null && String(fields.MEMO) !== '') return false;
 
     // The payment output has to be constructible, or dropping the action would
     // leave a transaction that says nothing AND pays no one.
-    return nativePaymentOutput({
-        tick: params.TICK, amount: params.AMOUNT, destination: params.DESTINATION, descriptor,
-    }) !== null;
+    return nativeSendOutput(actionData, descriptor) !== null;
 }
 
 export function nativePaymentOutput({ tick, amount, destination, descriptor }) {
@@ -160,10 +188,7 @@ function hasOutput(customOutputs, output) {
  * @returns {Object}   encoderOpts, unchanged unless an output was appended
  */
 export function withNativePaymentOutput({ actionData, descriptor, encoderOpts }) {
-    const params = actionData?.params || {};
-    const output = nativePaymentOutput({
-        tick: params.TICK, amount: params.AMOUNT, destination: params.DESTINATION, descriptor,
-    });
+    const output = nativeSendOutput(actionData, descriptor);
     if (!output) return encoderOpts;
     if (hasOutput(encoderOpts?.customOutputs, output)) return encoderOpts;
     return {
@@ -186,9 +211,6 @@ export function withNativePaymentOutput({ actionData, descriptor, encoderOpts })
  * @returns {boolean}
  */
 export function hasNativePaymentOutput(actionData, descriptor, encoderOpts) {
-    const params = actionData?.params || {};
-    const output = nativePaymentOutput({
-        tick: params.TICK, amount: params.AMOUNT, destination: params.DESTINATION, descriptor,
-    });
+    const output = nativeSendOutput(actionData, descriptor);
     return !!output && hasOutput(encoderOpts?.customOutputs, output);
 }

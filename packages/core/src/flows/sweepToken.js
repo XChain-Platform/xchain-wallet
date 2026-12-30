@@ -52,6 +52,7 @@ import { fundingEncoderOpts } from '../util/funding_encoder_opts.js';
  * @property {(transactions: object) => void | Promise<void>} [beforeBroadcast]
  * @property {() => void | Promise<void>} [assertBroadcastAllowed] side-effect-free final check after the durable broadcast checkpoint
  * @property {boolean} [verifyBuiltTx]                   check the built PSBT against this sweep before signing; set by the dApp bridge, whose approval precedes the build
+ * @property {string} [approvedActionString]             the action string that approval showed; any other is refused unsigned
  * @property {boolean} [adsPayout]                       false when the approving screen cannot name an automatic donation (the dApp bridge): accrue only (submitAction)
  */
 
@@ -139,6 +140,7 @@ export async function sweepToken(opts) {
         assertBroadcastAllowed: opts.assertBroadcastAllowed,
         onBroadcastFailure: opts.onBroadcastFailure,
         verifyBuiltTx: opts.verifyBuiltTx === true,
+        approvedActionString: opts.approvedActionString,
         adsPayout: opts.adsPayout !== false,
     });
 

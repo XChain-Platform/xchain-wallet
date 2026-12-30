@@ -35,7 +35,6 @@ const messages = {
     'extension.sign.providerSignInAs': 'تسجيل الدخول باسم',
     'extension.sign.providerNoSignInAddress': 'هذا الموقع ليس له عنوان يمكن تسجيل الدخول به.',
     'extension.sign.passwordHint': 'مطلوب للتوقيع. تبقى كلمة المرور الخاصة بك في هذه النافذة.',
-    'extension.sign.feeSetBySite': 'تم تعيينه بواسطة الموقع{rate}',
     'extension.sign.protocolFeeUnavailable': 'تعذر التحقق من رسوم البروتوكول. حاول مرة أخرى.',
     'extension.sign.protocolFeeChecking': 'لا تزال المحفظة تتحقق من رسوم البروتوكول. حاول مرة أخرى عند انتهاء التحقق.',
     'extension.sign.retry': 'التحقق مرة أخرى',

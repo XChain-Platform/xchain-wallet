@@ -360,7 +360,7 @@ describe('wallet CSS logical properties', () => {
         expect(shell).toMatch(/\.sidebarFrame:dir\(rtl\)[^{]*\{[^}]*box-shadow:\s*16px/s);
         expect(approval.match(/dir="ltr"/g)).toHaveLength(1);
         expect(approval).toMatch(/<ConfirmStandard[\s\S]*messageText=\{kind === 'signMessage' \? displayedSignedText : undefined\}/);
-        expect(confirm).toMatch(/<AddressText address=\{fact\.value\} \/>/);
+        expect(confirm).toMatch(/fact\.address \? <AddressText address=\{fact\.value\} truncate=\{!fact\.wrap\} \/> :/);
         expect(confirm).toMatch(/data-testid="confirm-message-text" dir="auto"/);
     });
 });

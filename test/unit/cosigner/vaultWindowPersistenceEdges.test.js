@@ -154,6 +154,7 @@ describe('buildAccountWindowStore edge cases', () => {
             },
         };
         const sdk = {
+            wallet: { decomposePsbt: () => ({ inputs: [{ value: 10000 }], outputs: [{ value: 9000 }] }) },
             coSigner: {
                 CoSigner: class {
                     process() { return { approved: true, signatures: [], action: 'SEND' }; }

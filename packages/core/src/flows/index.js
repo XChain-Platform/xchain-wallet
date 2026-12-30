@@ -74,6 +74,7 @@ export {
     NativeAmountPrecisionError,
     assertNativeAmountPrecision,
     nativePaymentOutput,
+    nativeSendOutput,
     isBareNativePayment,
     withNativePaymentOutput,
     hasNativePaymentOutput,
@@ -476,6 +477,7 @@ export {
     clearPendingAirdrop,
 } from './pendingAirdrops.js';
 export { advancedAction } from './advancedAction.js';
+export { composeTransferString, readActionString, assertReadsAs, shownActionParams } from './readBackAction.js';
 export {
     getMarkets,
     getMarket,
@@ -650,6 +652,7 @@ export {
 export { signMessageFlow, signSignInChallengeFlow, signPsbtFlow } from './signFlows.js';
 export { assertBatchExecuteGasSafe } from './batchExecuteGas.js';
 export { assertPsbtBatchExecuteGasSafe } from './psbtBatchExecuteGas.js';
+export { psbtInputCarriesAction } from './psbtInputAction.js';
 export { createDemoWallet } from './createDemoWallet.js';
 export {
     adsSettingsInForce,

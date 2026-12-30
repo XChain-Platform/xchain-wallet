@@ -7,6 +7,7 @@
 
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { batchStepDetails } from '../../helpers/batchStepDetails.js';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { XChainSDK } from 'xchain-sdk';
 import { createBackgroundHost } from '../../../packages/extension/src/background/createBackgroundHost.js';
@@ -83,7 +84,7 @@ function openRequest({ chainId, explorerCoin, action, actionString, verdict }) {
         parseCoSign: async () => { throw new Error('not used'); },
         requoteNativeFee: async () => ({ valid: true, requiredFeeSatsExact: '1000' }),
         preflight,
-        describeAction: async () => ({ summary: 'Trade.', details: [], warnings: [] }),
+        describeAction: async () => ({ summary: 'Trade.', details: batchStepDetails(actionString), warnings: [] }),
     });
     render(
         <SignApproval

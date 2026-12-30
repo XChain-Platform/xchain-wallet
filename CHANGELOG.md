@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Request links from other websites open their page in the web wallet again.
 - "Restart to Update" on a Mac finishes by itself from this version on.
 - When you update a Mac from 1.0.1 or older, you may still have to quit the app once.
+- The approval screen describes website requests more fully, and requests it cannot describe are refused.
 
 ## [1.0.2] - 2026-12-30
 

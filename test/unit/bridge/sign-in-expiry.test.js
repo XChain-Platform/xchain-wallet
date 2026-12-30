@@ -181,6 +181,21 @@ describe('bridge.signIn refuses an invalid appId before prompting', () => {
     });
 });
 
+describe('bridge.signIn shows the nonce it signs', () => {
+    it.each([
+        ['given', { nonce: 'page-nonce' }, /^page-nonce$/],
+        ['absent', {}, /^[0-9a-f]{32}$/],
+        ['empty', { nonce: '' }, /^[0-9a-f]{32}$/],
+    ])('prompts with the signed nonce when it is %s', async (_label, request, expected) => {
+        const signIn = approve();
+        const { result } = await call(signInHost(signIn), request);
+        const { nonce } = result.challengeParts;
+        expect(nonce).toMatch(expected);
+        expect(signIn.mock.calls[0][0].payload.nonce).toBe(nonce);
+        expect(parseSignInChallenge(flowMocks.signSignInChallengeFlow.mock.calls[0][0].message).nonce).toBe(nonce);
+    });
+});
+
 describe('bridge.signIn signs only challenges the published parser accepts', () => {
     it('an absent window signs with the published default', async () => {
         const host = signInHost(approve());

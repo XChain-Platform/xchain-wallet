@@ -41,6 +41,7 @@ import { isChunkEncoding } from './nativeFeeLane.js';
 import { compiledPayloadByteLen } from './envelopeSelection.js';
 import { checkEnvelopeReveal, envelopeRevealRefusalMessage } from './envelopeRevealCheck.js';
 import { carriedPayloadOf } from './carriedPayload.js';
+import { assertReadsAs, readActionString } from './readBackAction.js';
 
 const MISMATCH = 'The action encoded in the transaction does not match what you approved.';
 
@@ -57,6 +58,27 @@ function carriedOrRefuse(actionString, rawData, compression) {
     } catch {
         throw new TamperDetectedError(MISMATCH, { reason: 'compression-mismatch' });
     }
+}
+
+/**
+ * The action that is built is the one that was approved; anything else throws
+ * TamperDetectedError. A bare payment, which carries no string, is compared by
+ * its fields.
+ *
+ * @param {Object} args
+ * @param {string} args.approvedActionString
+ * @param {{ action: string, params: object }} args.actionData
+ * @param {string | null} args.actionString   what will be encoded; null for a bare payment
+ */
+export function assertActionWasApproved({ approvedActionString, actionData, actionString }) {
+    if (actionString === approvedActionString) return;
+    if (actionString === null) {
+        try {
+            assertReadsAs(readActionString(approvedActionString), actionData.action, actionData.params);
+            return;
+        } catch { /* refused below */ }
+    }
+    throw new TamperDetectedError(MISMATCH, { reason: 'not-the-approved-action' });
 }
 
 /**

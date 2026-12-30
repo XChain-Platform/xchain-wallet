@@ -29,7 +29,6 @@ const messages = {
     'extension.sign.providerSignInAs': '登录身份',
     'extension.sign.providerNoSignInAddress': '此网站没有可用于登录的地址。',
     'extension.sign.passwordHint': '签名时必填。您的密码只会保留在此窗口中。',
-    'extension.sign.feeSetBySite': '由网站设置{rate}',
     'extension.sign.protocolFeeUnavailable': '无法检查协议费。请重试。',
     'extension.sign.protocolFeeChecking': '钱包仍在检查协议费。检查完成后请重试。',
     'extension.sign.retry': '再次检查',

@@ -9,7 +9,12 @@
 // contact legal@dankest.llc.
 
 import { describe, expect, it } from 'vitest';
-import { screenSiteActionParams } from '../../../packages/extension/src/bridge/siteActionParams.js';
+import sdkModule from 'xchain-sdk';
+import {
+    normalizeSiteActionField,
+    screenSiteActionParams,
+    uniformSiteActionParams,
+} from '../../../packages/extension/src/bridge/siteActionParams.js';
 
 describe('screenSiteActionParams', () => {
     it.each([null, undefined, true, 42, 'params', Symbol('params'), () => ({})])(
@@ -116,5 +121,24 @@ describe('screenSiteActionParams', () => {
         expect(Object.hasOwn(result.params, '__proto__')).toBe(true);
         expect(result.params.__proto__).toEqual({ polluted: true });
         expect(result.params.polluted).toBeUndefined();
+    });
+});
+
+describe('the names of the fields', () => {
+    const SDK = sdkModule.XChainSDK || sdkModule.default || sdkModule;
+    const { util } = new SDK({ network: 'bitcoin-regtest' });
+
+    it('are spelled as the SDK spells them', () => {
+        for (const name of [
+            'TICK', 'tick', 'Tick', 'tICK', 'maxSupply', 'MaxSupply', 'max_supply', 'MAX_SUPPLY', 'MAXSupply', 'maxsupply',
+            'coin1ActionIndex', 'COIN1_ACTION_INDEX', 'coin1actionIndex', 'a__b', '_tick', 'tick ', 'tick-1', 'ti.ck', '1', '', 'straße',
+        ]) {
+            expect(Object.keys(util.normalizeFields({ [name]: 1 }))).toEqual([normalizeSiteActionField(name)]);
+        }
+    });
+
+    it('are handed on in capitals', () => {
+        expect({ ...uniformSiteActionParams({ maxSupply: '1', TICK: 'GOLD', lock_mint: 1 }) })
+            .toEqual({ MAX_SUPPLY: '1', TICK: 'GOLD', LOCK_MINT: 1 });
     });
 });

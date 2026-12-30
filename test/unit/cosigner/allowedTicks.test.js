@@ -326,6 +326,7 @@ describe('previewCoSignRequest flags an unlisted token', () => {
         const account = createCoSignerAccount(accountInput());
         await vault.coSignerAccounts.put(account);
         const sdk = {
+            wallet: { decomposePsbt: () => ({ inputs: [{ value: 10000 }], outputs: [{ value: 9000 }] }) },
             coSigner: {
                 decodeActionFromPsbt: () => ({ ok: true, action: 'ORDER', params: { GIVE_TICK: 'BTC', GIVE_AMOUNT: '0.04', GET_TICK: 'MYTOKEN' } }),
                 evaluatePolicy: () => ({ ok: true, violation: null, evaluation: { action: 'ORDER', tick: 'BTC', amount: '0.04', destinations: [], needsConfirmation: false } }),

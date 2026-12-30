@@ -50,7 +50,7 @@ vi.mock('../../../packages/core/src/shared/approval/index.js', () => ({
     preflight: feeFiat.preflight,
     describeAction: vi.fn(async ({ action }) => ({
         summary: action === 'SWEEP' ? 'Sweep this account.' : 'Send 1 BTC.',
-        details: [],
+        details: action === 'BATCH' ? [{ label: 'Step 1', value: 'Deposit' }, { label: 'Step 2', value: 'Call' }] : [],
         warnings: [],
     })),
     parseCoSign: async () => { throw new Error('not used by signAction'); },
@@ -94,35 +94,31 @@ afterEach(() => {
 });
 
 describe('SignApproval network fee summary', () => {
-    it('shows an exact SEND fee in the native coin with the shared fiat formatter', async () => {
-        renderAction('SEND', { fee: 1500, feePerKb: 6000 });
+    it.each([
+        ['SEND', 'Send 1 BTC.', {}],
+        ['SEND', 'Send 1 BTC.', { fee: 1500, feePerKb: 6000 }],
+        ['SEND', 'Send 1 BTC.', { networkFeeSats: 1500, feeRate: '3' }],
+        ['SWEEP', 'Sweep this account.', {}],
+        ['SWEEP', 'Sweep this account.', { feePerKb: 12000 }],
+    ])('says in one row that the %s network fee is not known yet: %s %j', async (action, sentence, requested) => {
+        renderAction(action, requested, { payload: requested });
 
-        await screen.findByText('Send 1 BTC.');
-        // No Total block (G127 revised 2026-11-16): the fee is one row in the
-        // facts card with its fiat value.
+        await screen.findByText(sentence);
+        // No Total block: the fee is one row in the facts card.
         expect(screen.queryByTestId('confirm-total-main')).toBeNull();
+        expect(screen.getAllByTestId('confirm-fee-network')).toHaveLength(1);
         const fee = screen.getByTestId('confirm-fee-network');
-        expect(fee).toHaveTextContent('0.000015 BTC ($1.50)');
+        expect(fee.textContent).toBe('Not known yet');
         expect(fee.closest('[data-testid="confirm-facts"]')).not.toBeNull();
         expect(screen.queryByTestId('sign-approval-fee')).toBeNull();
-        expect(feeFiat.formatNativeFee).toHaveBeenCalledWith('0.000015');
-    });
-
-    it('names an unknown SWEEP network fee by the site\'s rate, in one row', async () => {
-        renderAction('SWEEP', { feePerKb: 12000 });
-
-        await screen.findByText('Sweep this account.');
-        expect(screen.getAllByTestId('confirm-fee-network')).toHaveLength(1);
-        expect(screen.getByTestId('confirm-fee-network')).toHaveTextContent(/^Set by the site/);
         expect(feeFiat.formatNativeFee).not.toHaveBeenCalled();
     });
 
-    it('names an unknown SEND network fee once', async () => {
-        renderAction('SEND', {});
+    it('has no network fee row for another action that names a fee', async () => {
+        renderAction('ISSUE', { fee: 1500, feePerKb: 6000 });
 
         await screen.findByText('Send 1 BTC.');
-        expect(screen.getByTestId('confirm-fee-network')).toHaveTextContent('Set by the site');
-        expect(screen.getByTestId('confirm-fee-network')).not.toHaveTextContent('sat/vB');
+        expect(screen.queryByTestId('confirm-fee-network')).toBeNull();
     });
 
     it('shows network and dust-rounded protocol fees as separate rows', async () => {
@@ -134,7 +130,7 @@ describe('SignApproval network fee summary', () => {
 
         await screen.findByText('Send 1 BTC.');
         await waitFor(() => expect(screen.getByTestId('confirm-fee-network'))
-            .toHaveTextContent('0.000015 LTC ($1.50)'));
+            .toHaveTextContent('Not known yet'));
         expect(screen.getAllByTestId('confirm-fee-network')).toHaveLength(1);
         expect(screen.getByTestId('confirm-fee-protocol'))
             .toHaveTextContent('0.0000546 LTC ($5.46)');

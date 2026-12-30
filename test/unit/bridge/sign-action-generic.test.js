@@ -83,7 +83,7 @@ function harness({ validation = { valid: true, errors: [] }, accounts = [] } = {
             composeActionString: vi.fn(({ action }) => ({
                 action,
                 version: 0,
-                actionString: `${action}|0|BTC|1|${TO}`,
+                actionString: action === 'ISSUE' ? 'ISSUE|0|NEW' : `${action}|0|BTC|1|${TO}`,
             })),
         },
     };
@@ -368,8 +368,6 @@ describe('a website deployment the network refuses', () => {
         ['codeEncoding', { codeEncoding: bad }],
         ['code_encoding', { code_encoding: bad }],
         ['a list of one', { CODE_ENCODING: [bad] }],
-        ['two spellings, the refused one last', { CODE_ENCODING: good, codeEncoding: bad }],
-        ['two spellings, the refused one first', { CODE_ENCODING: bad, codeEncoding: good }],
     ])('is refused with the source given as %s, which the SDK accepts', async (_name, params) => {
         expect(real.validateAction('DEPLOY', { GAS_LIMIT: '70000', ...params }).valid).toBe(true);
         expect(real.actions.composeActionString({ action: 'DEPLOY', params: { GAS_LIMIT: '70000', ...params } }).actionString)
@@ -401,7 +399,7 @@ describe('a website deployment the network refuses', () => {
         ['the same source below the start block', source('debugger;'), { tip: START - 4 }],
         ['the same source while the height is not known', source('debugger;'), { tip: null }],
         ['the same source while only another coin has a height', source('debugger;'), { tip: null, others: { RDOGE: START + 1000000 } }],
-        ['an ordinary source under both spellings', '', { tip: START, params: { CODE_ENCODING: good, codeEncoding: good } }],
+        ['an ordinary source under its camelCase name', '', { tip: START, params: { codeEncoding: good } }],
         ['a deployment that carries no source', '', { tip: START, params: { CODE_HASH: 'ab'.repeat(32) } }],
     ])('leaves %s to the approval screen', async (_name, code, options) => {
         const { h } = await publish(code, options);
