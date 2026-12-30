@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Closing the last window now ends the desktop app on Mac, Windows, and Linux.
 - The desktop app waits a short time for a send in progress before it ends.
 - Alerts, auto pay, and a running Large Send stop when the desktop app ends.
+- Wallet shells use xchain-sdk 1.0.14.
 
 ### Fixed
 - File publishing works in the Chrome extension and the desktop app with every upload method the form offers.
