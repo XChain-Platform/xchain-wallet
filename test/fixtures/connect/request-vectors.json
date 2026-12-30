@@ -46,8 +46,9 @@
           "from": "bc1qrequestvector",
           "action": "SEND",
           "params": {
-            "destination": "bc1qdestinationvector",
-            "quantity": 1250
+            "tick": "PEPECREATURE",
+            "amount": "1250",
+            "destination": "bc1qdestinationvector"
           }
         },
         "return": "https://request.example/connect/return",
