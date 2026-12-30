@@ -7,7 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-30
+
+### Added
+- Large Send lists who was paid, who is waiting, and who is not paid yet.
+- You can copy or save the list of people who are not paid yet.
+- "End Send" ends an unfinished Large Send and frees its coins.
+
+### Changed
+- Large Send takes earlier payments from the same address on this device into account and asks you before it repeats one.
+- Large Send holds back the coins it still needs until it finishes or you end it.
+- Coin control marks the coins that are set aside for a Large Send.
+- Closing the last window now ends the desktop app on Mac, Windows, and Linux.
+- The desktop app waits a short time for a send in progress before it ends.
+- Alerts, auto pay, and a running Large Send stop when the desktop app ends.
+
+### Fixed
+- File publishing works in the Chrome extension and the desktop app with every upload method the form offers.
+- Encrypted messages can be sent and opened in the desktop app.
+- Locked content can be published, sent, and opened in the desktop app.
+- Encrypted messages delivered over another chain can be opened again.
+- Request links from other websites open their page in the web wallet again.
+- "Restart to Update" on a Mac finishes by itself from this version on.
+- When you update a Mac from 1.0.1 or older, you may still have to quit the app once.
+
 ## [1.0.2] - 2026-12-30
+
+Version 1.0.2 was released only as the web wallet, and its changes are part of 1.0.3.
 
 ### Added
 - Large Send lists who was paid, who is waiting, and who is not paid yet.
