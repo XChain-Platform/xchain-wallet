@@ -75,6 +75,7 @@ import '../../i18n/locales/en/demo.js';
 import '../../i18n/locales/en/components.js';
 import '../../i18n/locales/en/home.js';
 import '../../i18n/locales/en/firstPaint.js';
+import '../../i18n/locales/en/flows.js';
 import '../../i18n/locales/en/transactionStatus.js';
 import '../../i18n/locales/en/ui.js';
 import '../../i18n/locales/en/undoSend.js';
@@ -1962,6 +1963,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
     }));
     const coinControlEnabled = advancedEntry.shown.coins && advancedEntry.coinControl;
     const selectedUtxos = useMemo(() => selectedUtxosOf(advancedEntry), [advancedEntry]);
+    const coinsChosen = coinControlEnabled && selectedUtxos.length > 0;
     const selectedUtxoTotalSats = useMemo(
         () => sumExactSats(selectedUtxos.map((utxo) => utxo?.value)),
         [selectedUtxos],
@@ -2529,8 +2531,13 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         if (amountUnits === null || balanceUnits === null || amountUnits <= balanceUnits) {
             return null;
         }
+        if (isNativeSend && previewBalances.sdkShape?.native?.heldForLargeSend) {
+            // With no free coin the page notice says why. Coins the person chose
+            // are judged one by one when the payment is built.
+            return balanceUnits > 0 && !coinsChosen ? t('flows.coinsSetAside.rest') : null;
+        }
         return t('screen.send.amountExceedsBalance', undefined, 'Amount exceeds the available balance.');
-    }, [amount, balancesHidden, balancesUnchecked, descriptor, isNativeSend, sourceBalance]);
+    }, [amount, balancesHidden, balancesUnchecked, coinsChosen, descriptor, isNativeSend, previewBalances.sdkShape, sourceBalance]);
 
     // A multi-recipient send spends the SUM of its legs, and each leg can sit
     // under the balance while the total does not (500 + 500.00000001 against
@@ -2944,11 +2951,14 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             const held = compareDecimalStrings(String(sourceBalance.amount || '0'), '0');
             if (held === null || held > 0) return null;
         }
+        if (isNativeSend && previewBalances.sdkShape.native?.heldForLargeSend) return t('flows.coinsSetAside.all');
         if (otherAddressHasTick === false) {
             return t('screen.send.noFunds', undefined, 'This wallet has no funds to send yet. Open Receive to add funds first.');
         }
         return t('screen.send.sourceHasNoAsset', { tick: tickUpper }, 'This address holds no {tick}. A send spends from one address, not from the whole wallet, so pick the address that holds it in the From field above.');
-    }, [previewBalances, sourceBalance, tick, otherAddressHasTick, sourceHalfUnavailable]);
+    }, [previewBalances, sourceBalance, tick, isNativeSend, otherAddressHasTick, sourceHalfUnavailable]);
+
+    const allCoinsSetAside = sourceLacksTick === t('flows.coinsSetAside.all');
 
     /**
      * The amount to fill in for "send everything", priced by the encoder that
@@ -3036,8 +3046,9 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 setFiatAmount('');
                 maxUtxosRef.current = null;
                 setMaxUnavailable(true);
-                setMaxNote(heldQuote?.coinsHeld
-                    ? t('send.max.coinsHeld')
+                // The page notice already names the large send that holds every coin.
+                setMaxNote(allCoinsSetAside ? '' : heldQuote?.coinsHeld
+                    ? t(heldQuote.heldForLargeSend ? 'send.max.coinsSetAside' : 'send.max.coinsHeld')
                     : t('screen.send.noSpendableBalance', undefined, "There is no spendable balance, so Max can't create a payment."));
                 setMaxBusy(false);
                 return;
@@ -3059,7 +3070,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 setAmount('');
                 setFiatAmount('');
                 setMaxUnavailable(true);
-                setMaxNote(t('send.max.coinsHeld'));
+                setMaxNote(t(quoted.heldForLargeSend ? 'send.max.coinsSetAside' : 'send.max.coinsHeld'));
                 setMaxBusy(false);
                 return;
             }
@@ -3140,7 +3151,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         }
         if (requestId === maxRequestRef.current) setMaxBusy(false);
     }, [
-        sourceBalance, isNativeSend, quoteMaxSats, feeEstimate, descriptor, tick,
+        sourceBalance, isNativeSend, quoteMaxSats, feeEstimate, descriptor, tick, allCoinsSetAside,
         nativeSourceBalance, amountInputMode, amountFiatRate,
     ]);
 
@@ -3172,6 +3183,10 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         // Max that found nothing to send names it on the amount.
         if (networkOffline) {
             if (!revealFormStatus(event.currentTarget)) form.validate({ 'form:offline': t('send.offline.bodyNoCache') });
+            return;
+        }
+        if (allCoinsSetAside) {
+            if (!revealFormStatus(event.currentTarget)) form.validate({ 'form:coins': sourceLacksTick });
             return;
         }
         if (maxUnavailable) {

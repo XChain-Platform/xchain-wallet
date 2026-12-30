@@ -16,6 +16,9 @@ import { addEnglish } from '../../store.js';
 
 const messages = {
     'flows.broadcastQueue.unavailable': "Couldn't check pending sends. Nothing was signed. Try again.",
+    'flows.coinsSetAside.all': 'Every coin at this address is set aside for an unfinished large send. Open Large Send to finish or end it, then try again.',
+    'flows.coinsSetAside.chosen': 'A coin this transaction needs is set aside for an unfinished large send. Choose other coins, or open Large Send to finish or end it.',
+    'flows.coinsSetAside.rest': 'This is more than the free coins at this address. The other coins are set aside for an unfinished large send. Open Large Send to finish or end it, then try again.',
     'flows.nameSale.alreadyListed': '{tick} is already listed for sale from this wallet.',
     'flows.dispenserAddress.self':
         'This is the source address itself, so it can always host its own dispenser.',

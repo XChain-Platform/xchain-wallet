@@ -105,6 +105,9 @@ export const AUTO_LOCK_REPORT_TYPE = 'session.autolock';
  *        the shell default when this dependency is absent.
  * @property {{ list: () => Promise<string[] | null>, add: (id: string) => Promise<void>, remove: (ids: string[]) => Promise<void>, clear?: () => Promise<void> } | null} [broadcastQueuePrunedLedger]
  *        Desktop supplies a file ledger so removals survive queue IO failures.
+ * @property {import('@xchain-wallet/core/shared/utils/envelopeRecoveryMemory.js').EnvelopeRecoveryStorage & { clear: () => Promise<void> }} [envelopeRecoveryStore]
+ *        Taproot commit-recovery records (main/envelopeRecoveryStore.js).
+ *        Without it main refuses every Taproot publish before sending anything.
  * @property {import('@xchain-wallet/core').registry.ChainRegistry} chainRegistry
  * @property {import('@xchain-wallet/core').sdk.SDKRegistry} sdkRegistry
  * @property {() => object|null} [loadAmountRules]
@@ -173,6 +176,7 @@ export function createRuntime(deps) {
         panicModeStore: deps.panicModeStore || null,
         broadcastQueueStorage,
         broadcastQueuePrunedLedger: deps.broadcastQueuePrunedLedger,
+        envelopeRecoveryStore: deps.envelopeRecoveryStore,
         chainRegistry: deps.chainRegistry,
         sdkRegistry: deps.sdkRegistry,
         loadAmountRules: deps.loadAmountRules || null,
@@ -352,19 +356,18 @@ export async function enforceLaunchAutoLock(runtime, now = Date.now()) {
 }
 
 /**
- * Enforce the user's configured auto-lock while the app runs with NO window.
+ * Enforce the user's configured auto-lock while NO window is visible.
  *
- * On macOS closing the last window does not quit, so the open vault, the
- * in-memory master key and the unlocked signer pool outlive the renderer
- * whose foreground timer was the only idle check. Reopening a window then
- * re-stamped the idle clock before anything read it. index.js calls this on
- * a timer while no window is live, and awaits it before a windowless reopen
- * creates the renderer that would stamp first.
+ * With the app hidden or its windows minimized, the open vault, the in-memory
+ * master key and the unlocked signer pool stay, and the renderer's own idle
+ * timer may be throttled. Showing a window re-stamps the idle clock. index.js
+ * calls this on a timer once only such windows are left, and awaits it before
+ * it shows or creates a window that would stamp first.
  *
  * In-session semantics, the opposite of `enforceLaunchAutoLock`: a missing,
  * unreadable or disarmed record means do not lock, because an explicit lock
  * already cleared the record and the launch gate owns the crash paths. Only
- * call it while no window is live: activity is tracked in the renderer and
+ * call it while no window is visible: activity is tracked in the renderer and
  * never reaches main, so with a window open this would lock an active user.
  * Never throws; concurrent callers share one in-flight check.
  *
@@ -539,6 +542,7 @@ async function buildHost(runtime) {
                 sessionBackend: runtime.sessionBackend,
             }),
             broadcastQueueStore: runtime.broadcastQueueStore,
+            envelopeRecoveryStorage: runtime.envelopeRecoveryStore,
             getDiagnosticContext: runtime.getDiagnosticContext,
             // Re-applies routing on any settings.update touching `privacy`,
             // so the toggle takes effect on the next request.
@@ -684,7 +688,7 @@ async function buildHost(runtime) {
         }
 
         // PC-16 CoinPay auto-pay engine. Desktop main is the spec's best
-        // fire-and-forget home (tray-capable, no worker eviction). Pays
+        // fire-and-forget home (no worker eviction while the app is open). Pays
         // when the signer pool holds the wallet's signer: after a password
         // unlock, or after a keychain restore for the primary wallet (the
         // pool populate above). Once locked, runtime.lockedAutopay pays.
@@ -875,6 +879,8 @@ export async function captureLockedAutopay(runtime) {
  *                                           for an explicit retry
  *   - broadcastQueuePruned                    wallet removals that must
  *                                           survive a queue IO failure
+ *   - envelopeRecovery `envelope-recovery.json` Taproot commits the erased
+ *                                           wallet could still cancel
  *
  * The throttle is cleared deliberately. It exists to slow password
  * guessing against a vault; once that vault is gone there is nothing
@@ -959,6 +965,7 @@ async function clearRuntimeStores(runtime) {
         ['session', runtime.sessionBackend],
         ['broadcastQueue', runtime.broadcastQueueStorage],
         ['broadcastQueuePruned', runtime.broadcastQueuePrunedLedger],
+        ['envelopeRecovery', runtime.envelopeRecoveryStore],
         ['unlockThrottle', runtime.unlockThrottleStore],
         // The auto-lock stamp describes a session that no longer exists
         // after a wipe; carrying it into the next wallet would hand that

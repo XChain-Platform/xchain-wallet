@@ -12,7 +12,11 @@ export const LARGE_MULTI_SEND_BATCH_STATES = Object.freeze([
     'stopped',
     'failed',
     'needs-attention',
+    'skipped',
 ]);
+
+const HALTED_STATES = new Set(['stopped', 'failed', 'needs-attention']);
+export const STOP_ENDED_BY_OWNER = 'ended-by-owner';
 
 const NEXT_STATES = Object.freeze({
     planned: new Set(['signed', 'stopped', 'failed']),
@@ -23,6 +27,8 @@ const NEXT_STATES = Object.freeze({
     failed: new Set(),
     // Terminal: it never reads complete and is never sent again.
     'needs-attention': new Set(),
+    // Terminal: another job makes every payment this batch was planned for.
+    skipped: new Set(),
 });
 
 const NETWORKS = new Set(['mainnet', 'testnet', 'regtest']);
@@ -109,6 +115,95 @@ export function hasIndexerVerdict(batch) {
 export function hasFeeRate(job) {
     const feeRate = Number(job?.feeRate);
     return Number.isFinite(feeRate) && feeRate > 0;
+}
+
+/**
+ * Report whether a chunk batch has no signed reveal yet: its commit alone pays nobody.
+ *
+ * @param {object} batch
+ * @returns {boolean}
+ */
+export function isUnrevealedChunk(batch) {
+    const encoding = String(batch?.encoding || '').toUpperCase();
+    return (encoding === 'P2SH' || encoding === 'P2WSH') && !batch.revealTxHex;
+}
+
+/**
+ * Report whether a stored job may still send something.
+ *
+ * @param {object} job
+ * @returns {boolean}
+ */
+export function canStillRun(job) {
+    return hasIntactBatches(job) && !job.endedAt
+        && !job.batches.some((batch) => HALTED_STATES.has(batch.state));
+}
+
+// Whether a batch still needs the coin set aside for it.
+function needsItsCoin(batch) {
+    return (batch.state === 'planned' || batch.state === 'signed' || batch.state === 'broadcast')
+        && batch.commitConfirmed !== true && !Number.isSafeInteger(batch.indexerCarrierBlock);
+}
+
+/**
+ * List the coins a job still plans to use: the ones set aside for its unfinished
+ * batches and the ones that pay for setting them aside.
+ *
+ * @param {object} job
+ * @param {(txHex: string) => Array<{txid: string, vout: number}>} outpointsOfRawTx
+ * @param {{ exceptTxid?: string }} [options]  leaves out what this transaction of the job itself spends
+ * @returns {Array<{txid: string, vout: number, address: string|null}>}
+ */
+export function setAsideCoins(job, outpointsOfRawTx = () => [], { exceptTxid = '' } = {}) {
+    if (!canStillRun(job)) return [];
+    const from = job.executionSource?.address ?? job.from ?? job.approvedPlan?.from;
+    const source = typeof from === 'string' ? from : from?.address ?? null;
+    const except = String(exceptTxid || '').toLowerCase();
+    const isExcept = (txid) => except !== '' && String(txid ?? '').toLowerCase() === except;
+    const coins = new Map();
+    // Batches funded together share one funding transaction, so read it once.
+    const fundings = new Map();
+    const add = (point) => {
+        const txid = typeof point?.txid === 'string' ? point.txid.toLowerCase() : '';
+        const vout = Number(point?.vout);
+        if (!txid || !Number.isInteger(vout) || vout < 0) return;
+        coins.set(`${txid}:${vout}`, { txid, vout, address: point.address ?? source });
+    };
+    for (const batch of job.batches) {
+        if (!needsItsCoin(batch)) continue;
+        if (typeof batch.fundingTxHex === 'string' && batch.fundingTxHex && !isExcept(batch.fundingTxid)) {
+            if (!fundings.has(batch.fundingTxHex)) {
+                fundings.set(batch.fundingTxHex, outpointsOfRawTx(batch.fundingTxHex));
+            }
+            for (const input of fundings.get(batch.fundingTxHex)) add({ ...input, address: source });
+        }
+        const own = [batch.commitTxid, batch.txid, ...(Array.isArray(batch.txids) ? batch.txids : [])];
+        if (batch.fundingOutpoint && !own.some(isExcept)) add(batch.fundingOutpoint);
+    }
+    return [...coins.values()];
+}
+
+/**
+ * End a job for good. A batch that is already out stays as it is; every other
+ * one, also a sent one the network no longer has, stops, so nothing more is sent
+ * and its coin is free again.
+ *
+ * @param {object} job
+ * @param {string} endedAt
+ * @returns {object}
+ */
+export function endedJob(job, endedAt) {
+    return {
+        ...job,
+        endedAt,
+        batches: job.batches.map((batch) => {
+            const out = (batch.state === 'confirmed' || (batch.state === 'broadcast' && !batch.absentTxid))
+                && !isUnrevealedChunk(batch);
+            return out || batch.state === 'skipped' || HALTED_STATES.has(batch.state)
+                ? batch
+                : { ...batch, state: 'stopped', stopReason: STOP_ENDED_BY_OWNER };
+        }),
+    };
 }
 
 function initialJob(walletId, plan) {
@@ -227,6 +322,11 @@ export class LargeMultiSendJobStore {
         requireString(jobId, 'jobId');
         const record = await this.collection.get(storageKey(this.walletId, jobId));
         return jobFromRecord(record, this.walletId, jobId);
+    }
+
+    async remove(jobId) {
+        requireString(jobId, 'jobId');
+        await this.collection.delete(storageKey(this.walletId, jobId));
     }
 
     async list() {

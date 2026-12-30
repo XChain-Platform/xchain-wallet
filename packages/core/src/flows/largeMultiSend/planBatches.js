@@ -53,7 +53,13 @@ function canonicalJobInput(rows, chain, from) {
     return `${chain}\n${from}\n${lines}`;
 }
 
-function sendLegsOf(actionString) {
+/**
+ * Read the payments a stored SEND action makes, in the order it holds them.
+ *
+ * @param {string} actionString
+ * @returns {Array<{address: string, tick: string, amount: string}>|null} null when it cannot be read
+ */
+export function sendLegsOf(actionString) {
     let decoded;
     try { decoded = parse(actionString, { validate: false }); } catch { return null; }
     if (!decoded?.ok || decoded.action !== 'SEND') return null;
@@ -73,7 +79,8 @@ function sendLegsOf(actionString) {
     return legs;
 }
 
-function addressIdentity(address, descriptor) {
+/** Spell an address one way, so two spellings of one bech32 address match. */
+export function addressIdentity(address, descriptor) {
     if (!descriptor || !isValidAddressForChain(
         address,
         descriptor.coin,

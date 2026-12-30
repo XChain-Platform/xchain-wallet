@@ -20,7 +20,7 @@ export const WINDOW_HIDDEN_CHANNEL = 'xchain:window-hidden';
 
 /**
  * Tell one trusted renderer that its native window is hidden or minimized.
- * Minimize and tray-hide do not reliably produce DOM blur or visibility events.
+ * Minimize and hide do not reliably produce DOM blur or visibility events.
  *
  * @param {{ webContents?: { send: (channel: string) => void, isDestroyed?: () => boolean }, isDestroyed?: () => boolean } | null} win
  * @returns {boolean}

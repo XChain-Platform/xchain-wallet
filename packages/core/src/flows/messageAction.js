@@ -37,6 +37,7 @@
 import { submitAction } from './submitAction.js';
 import { normalizeSource } from './sendToken.js';
 import { exportPrivateKey } from './exportPrivateKey.js';
+import { reencodeWif } from '../crypto/wif.js';
 import { actionTextSafetyError } from '../shared/utils/actionTextSafety.js';
 import { recipientPubkeyMatchesAddress } from '../sdk/recipientPubkeyBinding.js';
 
@@ -257,7 +258,8 @@ export async function buildMessageParams(opts) {
             throw new PubkeyMismatchError(opts.destination);
         }
         const wif = await resolveSourceWif();
-        const { sharedSecret } = sdk.messaging.deriveSharedSecret(wif, pubkey);
+        const sdkWif = broadcastChainId === opts.chainId ? wif : reencodeWif(wif, descriptor.wifVersionByte);
+        const { sharedSecret } = sdk.messaging.deriveSharedSecret(sdkWif, pubkey);
         const encrypted = sdk.messaging.sessionEncrypt(opts.message, sharedSecret);
         params = {
             VERSION: '2',

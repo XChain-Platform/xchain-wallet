@@ -136,16 +136,42 @@ export function useLargeMultiSend(walletId, { intervalMs = 2000 } = {}) {
         }
     }, [begin, current, finish, messaging, setJob, unfinished, walletId]);
 
-    // Pass a rate only for a stored job that has none.
-    const resume = useCallback(async (feeRate) => {
+    // Pass a rate only for a stored job that has none, and an answer only when the
+    // status asked about payments other jobs made.
+    const resume = useCallback(async (feeRate, answer) => {
         const operation = begin();
         if (operation === null) return null;
         setResuming(true);
         const jobId = jobRef.current?.jobId;
         try {
-            await withAutoLockHold(() => messaging.largeMultiSendResume({
+            const answered = await withAutoLockHold(() => messaging.largeMultiSendResume({
                 walletId, jobId, ...(Number(feeRate) > 0 ? { feeRate: Number(feeRate) } : {}),
+                ...(answer ? { answer } : {}),
             }));
+            const status = await messaging.largeMultiSendStatus({ walletId, jobId });
+            const response = await messaging.largeMultiSendList({ walletId });
+            if (!current(operation)) return null;
+            const chainId = jobRef.current?.chainId;
+            setJob({ jobId, ...status, ...(chainId ? { chainId } : {}) });
+            setUnfinished(Array.isArray(response?.jobs) ? response.jobs : []);
+            if (answered?.held === 'ended') setError(t('screen.LargeMultiSend.stopReason.ended'));
+            if (answered?.held === 'setupLost') setError(t('screen.LargeMultiSend.stopReason.fundingMissing'));
+            return jobId;
+        } catch (cause) {
+            if (current(operation)) setError(cause);
+            return null;
+        } finally {
+            setResuming(false);
+            finish(operation);
+        }
+    }, [begin, current, finish, messaging, setJob, walletId]);
+
+    const end = useCallback(async () => {
+        const operation = begin();
+        if (operation === null) return null;
+        const jobId = jobRef.current?.jobId;
+        try {
+            await messaging.largeMultiSendEnd({ walletId, jobId });
             const status = await messaging.largeMultiSendStatus({ walletId, jobId });
             const response = await messaging.largeMultiSendList({ walletId });
             if (!current(operation)) return null;
@@ -157,10 +183,23 @@ export function useLargeMultiSend(walletId, { intervalMs = 2000 } = {}) {
             if (current(operation)) setError(cause);
             return null;
         } finally {
-            setResuming(false);
             finish(operation);
         }
     }, [begin, current, finish, messaging, setJob, walletId]);
+
+    // Read who is behind the counts of the job on the page, only when asked for.
+    const people = useCallback(async () => {
+        const jobId = jobRef.current?.jobId;
+        const view = viewRef.current;
+        const shown = () => aliveRef.current && viewRef.current === view;
+        try {
+            const status = await messaging.largeMultiSendStatus({ walletId, jobId, people: true });
+            return shown() ? status?.people ?? null : null;
+        } catch (cause) {
+            if (shown()) setError(cause);
+            return null;
+        }
+    }, [messaging, walletId]);
 
     useEffect(() => {
         aliveRef.current = true;
@@ -174,6 +213,19 @@ export function useLargeMultiSend(walletId, { intervalMs = 2000 } = {}) {
             busyRef.current = false;
         };
     }, [messaging, reload, setJob, walletId]);
+
+    // A job that is over can still learn who was paid: a send that is running may
+    // stop, and the network may show a payment that was unclear.
+    const changes = job?.state === 'running' || job?.left?.coming > 0 || job?.left?.unclear > 0;
+
+    // Ask the host to read whether the coins of a paused job are still there and
+    // who was paid. The answer comes back with every later status, so the poll
+    // below shows it.
+    const checkedJobId = !busy && changes && job.running === false ? job.jobId : null;
+    useEffect(() => {
+        if (!checkedJobId) return;
+        Promise.resolve(messaging.largeMultiSendStatus({ walletId, jobId: checkedJobId, check: true })).catch(() => {});
+    }, [messaging, checkedJobId, walletId]);
 
     // Pick up the job being started once the host lists it as running.
     useEffect(() => {
@@ -202,7 +254,7 @@ export function useLargeMultiSend(walletId, { intervalMs = 2000 } = {}) {
     }, [intervalMs, job, messaging, setJob, starting, walletId]);
 
     useEffect(() => {
-        if (job?.state !== 'running' || (busy && !following)) return undefined;
+        if (!changes || (busy && !following)) return undefined;
         const jobId = job.jobId;
         const view = viewRef.current;
         let cancelled = false;
@@ -233,7 +285,7 @@ export function useLargeMultiSend(walletId, { intervalMs = 2000 } = {}) {
             cancelled = true;
             stopPoll();
         };
-    }, [busy, following, intervalMs, job, messaging, setJob, walletId]);
+    }, [busy, changes, following, intervalMs, job, messaging, setJob, walletId]);
 
-    return { unfinished, job, busy, error: error || statusError, start, open, resume, reload };
+    return { unfinished, job, busy, error: error || statusError, start, open, resume, end, people, reload };
 }

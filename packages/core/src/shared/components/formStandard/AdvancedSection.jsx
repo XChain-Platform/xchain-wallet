@@ -253,7 +253,7 @@ function AdvancedSectionBody({
                     markUnavailable();
                     return;
                 }
-                const present = new Set(rows.map(utxoKey));
+                const present = new Set(rows.filter((row) => row?.setAside !== true).map(utxoKey));
                 updateAdvanced(key, (current) => ({
                     available: rows,
                     loadState: 'ready',
@@ -342,6 +342,8 @@ function AdvancedSectionBody({
 
 function CoinControl({ entry, entryKey, descriptor, ticker, disabled, coinsNote }) {
     const { available, loadState, coinControl, selectedKeys } = entry;
+    // A coin set aside for an unfinished large send is shown but can't be chosen.
+    const free = available.filter((utxo) => utxo?.setAside !== true);
     const selected = selectedUtxosOf(entry);
     const selectedSet = new Set(selectedKeys);
     const selectedTotal = sumExactSats(selected.map((utxo) => utxo?.value));
@@ -377,15 +379,15 @@ function CoinControl({ entry, entryKey, descriptor, ticker, disabled, coinsNote 
                         />
                     </legend>
                     <div className={styles.coinControlToolbar}>
-                        <span>{t('send.advanced.availableCount', { count: available.length })}</span>
+                        <span>{t('send.advanced.availableCount', { count: free.length })}</span>
                         <span className={styles.coinControlActions}>
                             <Button
                                 type="button"
                                 variant="ghost"
                                 size="sm"
                                 icon={<CheckIcon />}
-                                disabled={available.length === 0 || selected.length === available.length}
-                                onClick={() => updateAdvanced(entryKey, { selectedKeys: available.map(utxoKey) })}
+                                disabled={free.length === 0 || selected.length === free.length}
+                                onClick={() => updateAdvanced(entryKey, { selectedKeys: free.map(utxoKey) })}
                             >
                                 {t('send.advanced.selectAll')}
                             </Button>
@@ -412,6 +414,7 @@ function CoinControl({ entry, entryKey, descriptor, ticker, disabled, coinsNote 
                                         key={k}
                                         className={styles.coinControlRow}
                                         checked={selectedSet.has(k)}
+                                        disabled={utxo?.setAside === true}
                                         onChange={(event) => updateAdvanced(entryKey, (current) => {
                                             const next = new Set(current.selectedKeys);
                                             if (event.target.checked) next.add(k);
@@ -428,6 +431,14 @@ function CoinControl({ entry, entryKey, descriptor, ticker, disabled, coinsNote 
                                                             title={t('send.advanced.dustTitle', { sats: formatWithThousands(String(dustFloor)) })}
                                                         >
                                                             {t('send.advanced.dust')}
+                                                        </span>
+                                                    ) : null}
+                                                    {utxo?.setAside === true ? (
+                                                        <span
+                                                            className={styles.coinControlDust}
+                                                            title={t('send.advanced.setAsideTitle')}
+                                                        >
+                                                            {t('send.advanced.setAside')}
                                                         </span>
                                                     ) : null}
                                                 </span>

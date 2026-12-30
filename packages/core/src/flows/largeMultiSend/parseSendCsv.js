@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { classifyRecipients } from '../../airdrop/parseRecipients.js';
-import { parseCsvRecords } from '../../shared/utils/csv.js';
+import { csvField, parseCsvRecords } from '../../shared/utils/csv.js';
 import {
     amountEntryProblem,
     decimalToBaseUnits,
@@ -120,6 +120,14 @@ function summarize(rows) {
             [...amountsByTick].map(([tick, amounts]) => [tick, sumDecimalStrings(amounts)]),
         ),
     };
+}
+
+/**
+ * Write payments as the three-column CSV that the Large Send upload reads, one
+ * line per payment, so a person listed twice stays listed twice.
+ */
+export function paymentsCsv(rows) {
+    return rows.map(({ address, tick, amount }) => `${[address, tick, amount].map(csvField).join(',')}\n`).join('');
 }
 
 /**

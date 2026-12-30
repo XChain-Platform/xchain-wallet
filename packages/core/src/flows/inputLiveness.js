@@ -115,6 +115,21 @@ export const INPUTS_ALREADY_SPENT_NAME = 'InputsAlreadySpentError';
  */
 export const NAME_SALE_IN_FLIGHT_NAME = 'NameSaleInFlightError';
 
+/** Error name for an action refused because other sends of this wallet hold the coins it needs. */
+export const COINS_HELD_NAME = 'CoinsHeldError';
+
+/**
+ * The sentence for an action that needs coins an unfinished large send set aside.
+ *
+ * @param {'all'|'chosen'|'rest'} which  every coin at the address, a coin the action
+ *   spends, or enough of them that the other coins do not cover the action
+ * @returns {string}
+ */
+export function coinsSetAsideMessage(which) {
+    if (which === 'all') return t('flows.coinsSetAside.all');
+    return which === 'rest' ? t('flows.coinsSetAside.rest') : t('flows.coinsSetAside.chosen');
+}
+
 /** Error name for an action refused because the pending-send queue is unreadable. */
 export const BROADCAST_QUEUE_UNAVAILABLE_NAME = 'BroadcastQueueUnavailableError';
 

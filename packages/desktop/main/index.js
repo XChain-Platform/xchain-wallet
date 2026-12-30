@@ -44,7 +44,7 @@
 // any other module evaluates (see networkGuardBoot.js). Off unless a test
 // harness sets XCHAIN_TEST_NETWORK_GUARD or --xchain-test-network-guard.
 import { networkGuard, runNetworkGuardProbeAndExit } from './networkGuardBoot.js';
-import { app, BrowserWindow, dialog, Menu, ipcMain, powerMonitor, safeStorage, screen, session, shell, Notification, Tray } from 'electron';
+import { app, autoUpdater as nativeUpdater, BrowserWindow, dialog, Menu, ipcMain, powerMonitor, safeStorage, screen, session, shell, Notification, Tray } from 'electron';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -71,6 +71,7 @@ import {
     broadcastQueuePathFor,
     broadcastQueuePrunedPathFor,
 } from './broadcastQueueStorage.js';
+import { FileEnvelopeRecoveryStore, envelopeRecoveryPathFor } from './envelopeRecoveryStore.js';
 import { applyScreenProtection, notifyWindowHidden } from './screenProtection.js';
 import {
     attachRendererCspHeaders,
@@ -184,6 +185,22 @@ let windowBoundsStore = /** @type {FileWindowBoundsStore | null} */ (null);
 let rememberedWindowBounds = /** @type {{ x?: number, y?: number, width: number, height: number } | null} */ (null);
 let windowBoundsSaveTimer = /** @type {ReturnType<typeof setTimeout> | null} */ (null);
 let isQuitting = false;
+// After "Restart to Update" the macOS updater first fetches the downloaded file
+// from this process, unpacks it and checks its signature. True from the press
+// until the updater announces the restart or fails; an app that ends earlier
+// is not updated.
+let updateFetching = false;
+// The updater then closes every window and asks the app to quit only once the
+// last one is gone. True from its announcement, or from a quit during the
+// fetch, until that quit, or until the restart fails.
+let updateRestarting = false;
+// Runs only while no window is open.
+let updateRestartTimer = /** @type {ReturnType<typeof setTimeout> | null} */ (null);
+const UPDATE_RESTART_DEADLINE_MS = 10 * 1000;
+// The updater reports the start and the end of the fetch and nothing between.
+// Copying 200 MB, unpacking it to about 600 MB and reading that back for the
+// signature moves some 1.6 GB: under 3 minutes on a disk that does 10 MB/s.
+const UPDATE_FETCH_DEADLINE_MS = 5 * 60 * 1000;
 let canCreateWindows = false;
 let tray = /** @type {Tray | null} */ (null);
 
@@ -334,7 +351,7 @@ function hardenWebContents(contents) {
         let ignore = false;
         runMainCallback(() => {
             ignore = shouldIgnoreBeforeUnload({
-                quitting: isQuitting,
+                quitting: isQuitting || updateRestarting,
                 testMode: noFocusEnabled(),
                 confirmLeave: () => dialog.showMessageBoxSync(BrowserWindow.fromWebContents(contents) ?? undefined, {
                     type: 'question',
@@ -348,6 +365,8 @@ function hardenWebContents(contents) {
             });
         }, 'unload guard');
         if (ignore) event.preventDefault();
+        // Staying on the page cancels the close, so the window is in use again.
+        else closingWindows.delete(BrowserWindow.fromWebContents(contents));
     });
     contents.on('will-attach-webview', (event) => {
         // The wallet never embeds a <webview>; refuse any attempt.
@@ -404,32 +423,99 @@ function hasVisibleWindow() {
     return liveWindows().some((win) => win.isVisible());
 }
 
+function otherOpenWindows(win) {
+    return liveWindows().filter((other) => other !== win && !closingWindows.has(other));
+}
+
 /**
- * Apply the native close-button convention without interfering with an
- * explicit application quit. Only the last visible primary window hides,
- * which keeps the app in the dock or tray; any other window closes for
- * real, because a hidden one would stay alive with its renderer running
- * until quit and could later be revealed after the user dismissed it.
+ * Whether a closing window has to stay for now. Closing the last window ends
+ * the app, so it waits for the same work a quit waits for, on the same clock,
+ * and the close resumes by itself. An update restart closes every window, so
+ * then each of them waits.
  *
  * @param {BrowserWindow} win
- * @param {{ preventDefault: () => void }} event
- * @param {{ platform?: string, quitting?: boolean, otherVisible?: boolean, detached?: boolean }} [options]
- * @returns {boolean} true when the close becomes a hide
+ * @returns {boolean} true when the close must be prevented
  */
-export function applyWindowCloseConvention(win, event, options = {}) {
-    const platform = options.platform ?? process.platform;
-    const quitting = options.quitting ?? isQuitting;
-    if (!['darwin', 'win32', 'linux'].includes(platform) || quitting) return false;
-    const otherVisible = options.otherVisible
-        ?? liveWindows().some((other) => other !== win && other.isVisible());
-    const detached = options.detached ?? detachedWindows.has(win);
-    if (otherVisible || detached) return false;
-    event.preventDefault();
-    win.hide();
-    // macOS hides the window without emitting 'hide', so the renderer hears
-    // about it here; a revealed key or phrase is covered before the next show.
-    notifyWindowHidden(win);
-    return true;
+function holdCloseForActiveWork(win) {
+    if (isQuitting || (!updateRestarting && otherOpenWindows(win).length > 0)) return false;
+    const deferral = quitDeferral.request();
+    if (deferral === 'defer') void restoreWindowAfterIdleCheck();
+    return deferral !== null;
+}
+
+/**
+ * End the app once no wallet window is left, on every platform. A hardware
+ * wallet window alone does not keep it running. During an update restart the
+ * updater ends the app: quitting ahead of it could finish before the new
+ * version is ready, or before the updater has recorded that it should start.
+ * The deadline covers an updater that never answers.
+ */
+function endAfterLastWindow() {
+    if (isQuitting || liveWindows().length > 0) return;
+    if (!updateFetching && !updateRestarting) {
+        app.quit();
+        return;
+    }
+    trezorBridge.close();
+    // The vault can stay open until the updater is done.
+    startWindowlessIdleLock();
+    updateRestartTimer ??= setTimeout(() => {
+        updateRestartTimer = null;
+        updateFetching = false;
+        updateRestarting = false;
+        app.quit();
+    }, updateFetching ? UPDATE_FETCH_DEADLINE_MS : UPDATE_RESTART_DEADLINE_MS);
+}
+
+function stopUpdateRestartTimer() {
+    if (updateRestartTimer) clearTimeout(updateRestartTimer);
+    updateRestartTimer = null;
+}
+
+/** Close every window for an update restart, without ending the app. */
+function closeWindowsForUpdate() {
+    updateRestarting = true;
+    for (const win of liveWindows()) win.close();
+}
+
+/**
+ * Ask the updater to restart into the new version. On macOS it answers before
+ * its fetch starts, and a second request during the fetch fails and would look
+ * like the first one failing, so it is not passed on.
+ *
+ * @param {() => Promise<{ ok: boolean }>} restart
+ * @returns {Promise<{ ok: boolean }>}
+ */
+async function restartForUpdate(restart) {
+    if (process.platform !== 'darwin') return restart();
+    if (updateFetching) return { ok: true };
+    // Set first: the announcement or a failure can arrive within the call.
+    updateFetching = true;
+    let result = null;
+    try {
+        result = await restart();
+        return result;
+    } finally {
+        if (!result?.ok) updateFetching = false;
+    }
+}
+
+/** The updater has the new version and closes the windows now. */
+function beginUpdateRestart() {
+    updateFetching = false;
+    updateRestarting = true;
+    stopUpdateRestartTimer();
+    endAfterLastWindow();
+}
+
+/** Go on as a running app after an update restart failed. */
+function abandonUpdateRestart() {
+    if ((!updateFetching && !updateRestarting) || isQuitting) return;
+    updateFetching = false;
+    updateRestarting = false;
+    stopUpdateRestartTimer();
+    quitDeferral.reset();
+    if (liveWindows().length === 0) void restoreWindowAfterIdleCheck();
 }
 
 function broadcastToWindows(channel, payload, excludedContents = null) {
@@ -547,6 +633,7 @@ function buildRuntime() {
             broadcastQueuePrunedPathFor(userData),
             console,
         ),
+        envelopeRecoveryStore: new FileEnvelopeRecoveryStore(envelopeRecoveryPathFor(userData)),
         chainRegistry,
         sdkRegistry: new sdkLib.SDKRegistry({
             chainRegistry,
@@ -615,6 +702,7 @@ function buildRuntime() {
 export function createWindow(opts = {}) {
     // A live window hands idle tracking back to its renderer's timer.
     stopWindowlessIdleLock();
+    stopUpdateRestartTimer();
     const displays = screen.getAllDisplays();
     const savedBounds = liveWindows().length > 0
         ? cascadeWindowBounds(rememberedWindowBounds, displays)
@@ -693,16 +781,23 @@ export function createWindow(opts = {}) {
             // Synchronous: on quit the process can exit before an async write
             // lands, which left window-bounds.json holding stale values.
             flushWindowBoundsSync();
-            if (!applyWindowCloseConvention(win, event)) closingWindows.add(win);
-            // Hidden or closing, this window no longer counts as one in use.
-            // A hidden window elsewhere keeps window-all-closed from firing,
-            // so the windowless idle check starts here.
-            if (!isQuitting && !liveWindows().some((other) => other !== win && other.isVisible())) {
+            if (holdCloseForActiveWork(win)) {
+                event.preventDefault();
+                return;
+            }
+            closingWindows.add(win);
+            // With only minimized or hidden windows left nobody is using the
+            // app, so main watches the idle time too.
+            const others = otherOpenWindows(win);
+            if (!isQuitting && others.length > 0 && !others.some((other) => other.isVisible())) {
                 startWindowlessIdleLock();
             }
         }, 'window close');
     });
-    win.on('closed', () => { windows.delete(win); });
+    win.on('closed', () => {
+        windows.delete(win);
+        runMainCallback(endAfterLastWindow, 'last window closed');
+    });
 
     windows.add(win);
     if (opts.initialView || opts.initialContext) detachedWindows.add(win);
@@ -783,7 +878,11 @@ let activeSendOperations = 0;
 let activeUpdateDownloads = 0;
 const quitDeferral = createQuitDeferral({
     isBusy: () => activeSendOperations > 0 || activeUpdateDownloads > 0,
-    quit: () => app.quit(),
+    quit: () => {
+        // An update restart resumes by closing its windows, never by quitting.
+        if ((updateFetching || updateRestarting) && liveWindows().length > 0) closeWindowsForUpdate();
+        else app.quit();
+    },
 });
 
 function requestUpdateCheck({ visible = false } = {}) {
@@ -799,7 +898,7 @@ function requestUpdateCheck({ visible = false } = {}) {
 }
 
 /**
- * Enforce the configured auto-lock while the app runs with no window. Only
+ * Enforce the configured auto-lock while no window is visible. Only
  * then: user activity is tracked in the renderer and never reaches main, so
  * with a window open this would lock someone who is using it.
  */
@@ -873,8 +972,8 @@ function openWindowAfterIdleCheck() {
 }
 
 /**
- * Raise a hidden window after applying the same idle gate that guards creating a
- * window from a windowless application state.
+ * Raise a window that is not visible (the app hidden, or the window minimized)
+ * after the same idle gate that guards creating one when none is visible.
  *
  * @returns {Promise<void>}
  */
@@ -892,8 +991,8 @@ function restoreWindowAfterIdleCheck() {
 }
 
 /**
- * Keep a Windows or Linux app reachable after its last window is hidden.
- * macOS uses the dock's activate event for the same transition.
+ * Show the Windows and Linux tray icon while the app runs: it raises the
+ * window and offers Quit. macOS has the dock for both.
  *
  * @param {{ platform?: string }} [options]
  * @returns {Tray | null}
@@ -1184,6 +1283,23 @@ void runMainTask(async () => {
         downloadAndInstall = downloadUpdate;
         restartAndInstall = restart;
         runUpdaterCheck = isActive ? checkForUpdates : null;
+        // Elsewhere the updater quits the app itself and before-quit covers it.
+        if (isActive && process.platform === 'darwin') {
+            nativeUpdater.on('before-quit-for-update', beginUpdateRestart);
+            // Only the native events: a failed check from the menu also reports
+            // an error, and must not end a restart that is under way.
+            for (const name of ['error', 'update-not-available']) {
+                nativeUpdater.on(name, () => {
+                    if (updateFetching) {
+                        lastUpdaterEvent = { type: 'rejected', info: {} };
+                        broadcastToWindows('xchain:updater', lastUpdaterEvent);
+                    }
+                    abandonUpdateRestart();
+                });
+            }
+            // The Mac shutting down does not wait for an update.
+            powerMonitor.on('shutdown', () => { updateFetching = false; });
+        }
 
         // Kick a quiet check on launch. The menu path marks its events so
         // the renderer can show progress and an explicit up-to-date result.
@@ -1226,7 +1342,7 @@ void runMainTask(async () => {
                 await requestUpdateCheck({ visible: true });
                 return { ok: true };
             }
-            if (action === 'restart') return await restartAndInstall();
+            if (action === 'restart') return await restartForUpdate(restartAndInstall);
             // Counted so a quit during the fetch or signature check waits
             // for the verdict instead of cutting it off.
             activeUpdateDownloads += 1;
@@ -1264,7 +1380,10 @@ void runMainTask(async () => {
             };
         }
         const holdsQuit = isQuitDeferringMessage(message);
-        if (holdsQuit) activeSendOperations += 1;
+        if (holdsQuit) {
+            activeSendOperations += 1;
+            quitDeferral.begin();
+        }
         try {
             const response = await handleIpcMessage(runtime, message);
             const change = stateChangeForMessage(message, response);
@@ -1515,10 +1634,7 @@ void runMainTask(async () => {
 });
 
 app.on('window-all-closed', () => {
-    runMainCallback(() => {
-        // Keep the vault alive for dock, tray, or second-instance reopening.
-        startWindowlessIdleLock();
-    }, 'all windows closed');
+    runMainCallback(endAfterLastWindow, 'all windows closed');
 });
 
 app.on('before-quit', (event) => {
@@ -1531,6 +1647,16 @@ app.on('before-quit', (event) => {
     if (deferral) {
         event?.preventDefault();
         if (deferral === 'defer') void restoreWindowAfterIdleCheck();
+        return;
+    }
+    // Quitting now would lose the update: close the windows as the updater is
+    // about to, and let it end the app and start the new version.
+    if (updateFetching) {
+        event?.preventDefault();
+        runMainCallback(() => {
+            closeWindowsForUpdate();
+            endAfterLastWindow();
+        }, 'quit during an update restart');
         return;
     }
     // Zero the master key + close the encrypted doc. The OS already

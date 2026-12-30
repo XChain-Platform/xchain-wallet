@@ -48,6 +48,7 @@ export function registerBettingHostRoutes({
     deviceHardenedEncoderOpts,
     withCallerSpendChoices,
     withoutHeldCoins,
+    exportSdkRegistry = (sdkRegistry) => sdkRegistry,
     composeActionForConfirm,
     envelopeSignerOf,
 }) {
@@ -157,7 +158,9 @@ export function registerBettingHostRoutes({
     });
 
     host.register('action.bet.psbt', async (req, { chainRegistry, sdkRegistry }) => {
-        return loadBetActions().then((module) => module.buildBetActionPsbt({ ...req, chainRegistry, sdkRegistry }));
+        return loadBetActions().then((module) => module.buildBetActionPsbt({
+            ...req, chainRegistry, sdkRegistry: exportSdkRegistry(sdkRegistry),
+        }));
     });
 
     // BET reads (no signing): market list / one market with pools + timeline /

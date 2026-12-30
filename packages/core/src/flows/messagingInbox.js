@@ -28,6 +28,7 @@
 // This flow is read-only: no vault mutation, no transaction.
 
 import { exportPrivateKey } from './exportPrivateKey.js';
+import { reencodeWif } from '../crypto/wif.js';
 
 /**
  * @typedef {Object} GetMessagingInboxOpts
@@ -101,9 +102,15 @@ async function fetchInboxForAddress({
     for (const scanChainId of chainsToScan) {
         let sdk;
         try { sdk = sdkRegistry.get(scanChainId); } catch { continue; }
+        let scanWif = wif;
+        if (scanChainId !== chainId) {
+            try {
+                scanWif = reencodeWif(wif, chainRegistry.get(scanChainId)?.wifVersionByte);
+            } catch { continue; }
+        }
         let rows;
         try {
-            rows = await sdk.getMessagesForAddress(address, { ...(passthroughOpts || {}), wif, type });
+            rows = await sdk.getMessagesForAddress(address, { ...(passthroughOpts || {}), wif: scanWif, type });
         } catch (err) {
             // The address's own chain is authoritative: a failure there is a
             // real transport/auth error the caller must see. Other chains are

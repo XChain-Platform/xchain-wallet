@@ -242,6 +242,23 @@ describe('Advanced coin input loading', () => {
 });
 
 describe('Advanced choices reach compose', () => {
+    it('shows a coin set aside for a large send, and never lets it be chosen', async () => {
+        const messaging = mount();
+        messaging.getAddressUtxos.mockResolvedValue({ utxos: [{ ...UTXOS[0], setAside: true }, UTXOS[1]] });
+        fireEvent.click(advancedHeader());
+        await waitFor(() => expect(screen.getByRole('switch', { name: 'Coin control enabled' })).not.toBeDisabled());
+        fireEvent.click(screen.getByRole('switch', { name: 'Coin control enabled' }));
+
+        expect(screen.getByRole('checkbox', { name: /0\.001 BTC.*Set Aside/ })).toBeDisabled();
+        expect(screen.getByText('Set Aside')).toHaveAttribute('title', 'Set aside for an unfinished large send');
+        expect(screen.getByRole('checkbox', { name: /0\.0025 BTC/ })).not.toBeDisabled();
+        fireEvent.click(screen.getByRole('button', { name: 'Select All' }));
+        expect(screen.getByRole('checkbox', { name: /0\.001 BTC/ })).not.toBeChecked();
+        fireEvent.click(screen.getByRole('button', { name: 'Mint Token' }));
+        await waitFor(() => expect(messaging.composeForConfirm).toHaveBeenCalledTimes(1));
+        expect(messaging.composeForConfirm.mock.calls[0][0].encoderOpts.utxos).toEqual([UTXOS[1]]);
+    });
+
     it('merges RBF, the chosen coins and the change address into the shared compose call', async () => {
         const messaging = mount();
         fireEvent.click(advancedHeader());
