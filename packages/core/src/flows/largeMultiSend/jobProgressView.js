@@ -27,6 +27,8 @@ function peopleIn(batch) {
 const STOPPED_KINDS = new Map([
     ['evicted-input-spent', 'coinsSpent'],
     ['reconcile-stop', 'coinsSpent'],
+    ['set-aside-coin-taken', 'coinTaken'],
+    ['ended-by-owner', 'ended'],
     ['evicted-funding-missing', 'fundingMissing'],
     ['evicted-resend-limit', 'dropped'],
     ['evicted-input-unchecked', 'unchecked'],
@@ -70,6 +72,8 @@ export function jobProgressView(status) {
     }
 
     const batches = Array.isArray(status.batches) ? status.batches : [];
+    // Groups that still pay someone: other jobs made every payment of the rest.
+    const paying = batches.filter((batch) => batch?.state !== 'skipped');
     const batchCount = Number.isSafeInteger(status.batchCount) && status.batchCount >= 0
         ? status.batchCount
         : batches.length;
@@ -89,11 +93,11 @@ export function jobProgressView(status) {
     const listedTxids = new Set();
     const fundingTxids = [];
     const listedFundingTxids = new Set();
-    const hasEveryRowCount = batches.length > 0 && batches.every((batch) => (
+    const hasEveryRowCount = paying.length > 0 && paying.every((batch) => (
         Number.isSafeInteger(batch?.rowCount) && batch.rowCount > 0
     ));
     const payments = hasEveryRowCount
-        ? batches.reduce((sum, batch) => sum + batch.rowCount, 0)
+        ? paying.reduce((sum, batch) => sum + batch.rowCount, 0)
         : null;
     const hasGroupNumbers = Number.isSafeInteger(status.batchCount) && status.batchCount > 0
         && Number.isInteger(status.batchIndex) && status.batchIndex >= 0;
@@ -129,14 +133,14 @@ export function jobProgressView(status) {
                     transactionNumber: 1,
                     transactionCount: 1,
                     txid: null,
-                    state: 'notSent',
+                    state: batch?.state === 'skipped' ? 'leftOut' : 'notSent',
                 });
                 return;
             }
             const mined = batchIsConfirmed(batch);
-            let transactionState = mined
+            let transactionState = batch?.state === 'skipped' ? 'leftOut' : mined
                 ? 'confirmed'
-                : batch?.state === 'signed' ? 'maySent' : 'sent';
+                : batch?.state === 'signed' || batch?.missing === true ? 'maySent' : 'sent';
             if (!mined && batch?.commitConfirmed === true && transactionIndex === 0) {
                 transactionState = 'confirmed';
             }
@@ -166,7 +170,7 @@ export function jobProgressView(status) {
         transaction.transactionNumber = fundingTxids.indexOf(transaction.txid) + 1;
         transaction.transactionCount = fundingTxids.length;
         const matching = batches.filter((batch) => batch?.fundingTxid === transaction.txid);
-        transaction.state = matching.some(batchIsConfirmed)
+        transaction.state = matching.some((batch) => batch.state !== 'skipped' && batchIsConfirmed(batch))
             ? 'confirmed'
             : matching.some((batch) => batch?.fundingState === 'broadcast')
                 ? 'sent'
@@ -178,7 +182,8 @@ export function jobProgressView(status) {
     // Nothing is left to send: every batch is in a block and only its payments
     // still need checking. A lone mined commit leaves its batch unconfirmed.
     const onlyChecks = state === 'running' && batches.length === batchCount && firstUnconfirmed < 0
-        && transactions.length > 0 && transactions.every((entry) => entry.state === 'confirmed');
+        && transactions.length > 0 && transactions.every((entry) => (
+            entry.state === 'confirmed' || entry.state === 'leftOut' || entry.kind === 'prepare'));
 
     // An indexer refusal, or a verdict that never came, ends the job like a
     // stop, so it shares the stop banner with its own reason.
@@ -191,6 +196,9 @@ export function jobProgressView(status) {
         'needs-attention': status.attentionReason,
     }[state] ?? status.stoppedReason;
 
+    const stopKind = halted ? stopKindOf(state, reason) : null;
+    const coinTaken = status.coinTaken === true || stopKind === 'coinTaken';
+    const leftOut = Number.isSafeInteger(status.leftOut) && status.leftOut > 0 ? status.leftOut : 0;
     return {
         jobId: nonEmptyString(status.jobId) ? status.jobId : null,
         state,
@@ -198,13 +206,22 @@ export function jobProgressView(status) {
         batchCount,
         hasGroupNumbers,
         payments,
+        // Payments other jobs made, or may have made, that this one leaves out.
+        leftOut,
+        onlyLeftOut: leftOut > 0 && paying.length === 0,
+        left: status.left ?? null,
         done: state === 'complete',
         onlyChecks,
+        // Something is left to send, so its owner can still end the job.
+        canEnd: state === 'running' && batches.some((batch) => (
+            ['planned', 'signed', 'awaiting-reveal'].includes(batch?.state) || batch?.missing === true)),
+        coinTaken,
+        paidElsewhere: state === 'running' && !coinTaken ? status.paidElsewhere ?? null : null,
         stopped: halted ? {
             batchNumber: stoppedBatch
                 ? batchNumberFor(stoppedBatch, batchNumber)
                 : batchNumber,
-            kind: stopKindOf(state, reason),
+            kind: stopKind,
             reason: nonEmptyString(reason) ? reason : null,
         } : null,
         transactions,

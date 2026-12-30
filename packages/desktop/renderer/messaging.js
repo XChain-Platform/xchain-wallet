@@ -856,6 +856,11 @@ export function largeMultiSendResume(req) {
     return /** @type {any} */ (sendMessage('largeMultiSend.resume', req));
 }
 
+/** End a large multi-send job that is not running. */
+export function largeMultiSendEnd(req) {
+    return /** @type {any} */ (sendMessage('largeMultiSend.end', req));
+}
+
 /** List large multi-send jobs for a wallet. */
 export function largeMultiSendList(req) {
     return /** @type {any} */ (sendMessage('largeMultiSend.list', req));

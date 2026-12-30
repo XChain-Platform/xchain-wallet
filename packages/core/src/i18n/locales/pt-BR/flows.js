@@ -3,6 +3,9 @@
 
 const messages = {
     'flows.broadcastQueue.unavailable': 'Não foi possível verificar os envios pendentes. Nada foi assinado. Tente novamente.',
+    'flows.coinsSetAside.all': 'Todas as moedas neste endereço estão reservadas para um envio em massa inacabado. Abra Envio em massa para concluí-lo ou encerrá-lo e tente novamente.',
+    'flows.coinsSetAside.chosen': 'Uma moeda de que esta transação precisa está reservada para um envio em massa inacabado. Escolha outras moedas ou abra Envio em massa para concluí-lo ou encerrá-lo.',
+    'flows.coinsSetAside.rest': 'As moedas livres neste endereço não cobrem isto. As outras estão reservadas para um envio em massa inacabado. Abra Envio em massa para concluí-lo ou encerrá-lo e tente novamente.',
     'flows.nameSale.alreadyListed': '{tick} já está anunciado para venda nesta carteira.',
     'flows.dispenserAddress.self': 'Este é o próprio endereço de origem, por isso ele sempre pode hospedar seu próprio distribuidor.',
     'flows.dispenserAddress.preference': 'Permitido: este endereço permite que qualquer pessoa abra um distribuidor nele.',

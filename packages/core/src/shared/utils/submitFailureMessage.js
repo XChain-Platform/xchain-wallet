@@ -56,6 +56,7 @@ import { groupRuleApplies } from '../../flows/deployOutcome.js';
 import { isNativeFeeMandatory } from '../../registry/nativeFee.js';
 import {
     BROADCAST_QUEUE_UNAVAILABLE_NAME,
+    COINS_HELD_NAME,
     INPUTS_ALREADY_SPENT_NAME,
     NAME_SALE_IN_FLIGHT_NAME,
     broadcastQueueUnavailableMessage,
@@ -697,10 +698,11 @@ export function submitFailureMessage(
     if (/** @type {any} */ (err)?.name === BROADCAST_QUEUE_UNAVAILABLE_NAME) {
         return userFacingMessage(broadcastQueueUnavailableMessage(), generic);
     }
-    // Another send from this wallet is spending these inputs, so the background
-    // refused this one before signing. The sentence is the wallet's own and
-    // names the way forward; the tail would read it as wire text.
+    // Another send from this wallet is spending or holding these inputs, so the
+    // background refused this one before signing. The sentence is the wallet's own
+    // and names the way forward; the tail would read it as wire text.
     if (/** @type {any} */ (err)?.name === INPUTS_ALREADY_SPENT_NAME
+        || /** @type {any} */ (err)?.name === COINS_HELD_NAME
         || /** @type {any} */ (err)?.name === NAME_SALE_IN_FLIGHT_NAME) {
         const nothingSigned = t('flows.submit.nothingSigned');
         return userFacingMessage(`${String(/** @type {any} */ (err).message || '').trim()} ${nothingSigned}`, generic);

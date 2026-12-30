@@ -100,7 +100,7 @@ const handlerBlock = hostSrc.slice(handlerIdx, handlerIdx + 320);
 // PC-26: the handler also passes the vault - read-only gatedKeys access
 // for the send guard. Still no unlock, no signer, no broadcast.
 assert.match(handlerBlock, /vault, chainRegistry, sdkRegistry/, 'handler uses vault (gatedKeys read) + chainRegistry + sdkRegistry deps');
-assert.match(handlerBlock, /buildSendPsbt\(\{ \.\.\.req, vault, chainRegistry, sdkRegistry \}\)/, 'handler forwards to buildSendPsbt');
+assert.match(handlerBlock, /buildSendPsbt\(\{ \.\.\.req, vault, chainRegistry, sdkRegistry: exportSdkRegistry\(sdkRegistry\) \}\)/, 'handler forwards to buildSendPsbt');
 // The old "no vault at all" guard became "vault but no unlock": the
 // watcher path must still never unlock, sign, or broadcast.
 assert.doesNotMatch(handlerBlock, /unlockWallet|sessionSigner|signerPool/, 'handler never unlocks or signs');

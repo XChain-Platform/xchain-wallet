@@ -123,6 +123,11 @@ describe('Large Send job copy', () => {
 
     it('renders every screen plural at the requested counts in all locales', async () => {
         const cases = [
+            ['screen.LargeMultiSend.alreadyPaid', (count) => ({ count })],
+            ['screen.LargeMultiSend.othersUnpaid', (count) => ({ count })],
+            ['screen.LargeMultiSend.unclearPaid', (count) => ({ count })],
+            ['screen.LargeMultiSend.leftOutCount', (count) => ({ count })],
+            ['screen.LargeMultiSend.group.payments', (count) => ({ count })],
             ['screen.LargeMultiSend.confirmDetail', (count) => ({ count, transactions: String(count), feeState: 'known', fee: '$1.00' })],
             ['screen.LargeMultiSend.confirmManyTokens', (count) => ({ tokens: count, people: count })],
             ['screen.LargeMultiSend.confirmOneToken', (count) => ({ amount: '1', tick: 'XCHAIN', people: count })],

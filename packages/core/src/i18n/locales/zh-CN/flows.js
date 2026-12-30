@@ -4,6 +4,9 @@
 
 const messages = {
     'flows.broadcastQueue.unavailable': '无法检查待发送项目。没有签署任何内容。请重试。',
+    'flows.coinsSetAside.all': '此地址上的所有币都已为一项未完成的批量发送预留。请打开“批量发送”完成或结束它，然后重试。',
+    'flows.coinsSetAside.chosen': '此交易所需的一枚币已为一项未完成的批量发送预留。请选择其他币，或打开“批量发送”完成或结束它。',
+    'flows.coinsSetAside.rest': '此地址上可用的币不足以完成此操作。其余的币已为一项未完成的批量发送预留。请打开“批量发送”完成或结束它，然后重试。',
     'flows.nameSale.alreadyListed': '此钱包已经挂单出售 {tick}。',
     'flows.dispenserAddress.self': '这就是源地址本身，因此始终可以在自身地址上开设自动售卖器。',
     'flows.dispenserAddress.preference': '允许：此地址允许任何人在此开设自动售卖器。',

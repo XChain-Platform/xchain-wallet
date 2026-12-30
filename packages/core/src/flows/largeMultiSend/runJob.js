@@ -22,7 +22,8 @@ import { assertSelfFundingBuild, assertSpendBound } from '../buildGuards/ownSpen
 import { resolveDustThreshold } from '../../sdk/nativeFeePreflight.js';
 import { assertSignerCanRunJob, assertSignerCanSignCommit } from './signerLane.js';
 import { parseRawTx } from '../../signers/verifySignedTx.js';
-import { hasIndexerVerdict } from './jobStore.js';
+import { hasIndexerVerdict, isUnrevealedChunk } from './jobStore.js';
+import { setAsideCoinState } from './setAsideCoin.js';
 import { commitAdsStep, releaseAdsBookingScopes } from '../ads.js';
 import { MAX_FUNDING_OUTPUTS } from './jobCost.js';
 import {
@@ -87,6 +88,11 @@ export const STOP_EVICTED_RESEND_LIMIT = 'evicted-resend-limit';
 // The reads that clear a resend (the funding outpoint, the commit) stayed
 // unanswered for another full bound, so the job cannot tell a resend is safe.
 export const STOP_EVICTED_INPUT_UNCHECKED = 'evicted-input-unchecked';
+// Another transaction spent the coin set aside for a batch that never went out.
+export const STOP_SET_ASIDE_COIN_TAKEN = 'set-aside-coin-taken';
+// A tracker can hide a coin for up to a minute after its transaction goes out, so
+// a coin whose funding is not in a block must stay unlisted for longer than that.
+const COIN_TAKEN_READS = 2;
 
 const DEFAULT_CONFIRMATION_POLICY = Object.freeze({
     pollMs: CONFIRMATION_POLL_MS,
@@ -577,12 +583,11 @@ async function settleFunding(ctx, { fundingTxid, fundingTxHex, fundingState }) {
 // cannot be brought back, or null.
 async function resumeFunding(ctx) {
     const pending = new Map();
-    const stopped = ctx.job.batches.some((batch) => batch.state === 'stopped');
     const used = new Set(ctx.job.batches.filter(fundingIsUsed).map((batch) => batch.fundingTxid));
     for (const batch of ctx.job.batches) {
-        if (!batch.fundingTxHex) continue;
+        if (!batch.fundingTxHex || batch.state === 'skipped') continue;
         if (batch.fundingState !== 'signed'
-            && (batch.fundingState !== 'broadcast' || stopped || used.has(batch.fundingTxid))) continue;
+            && (batch.fundingState !== 'broadcast' || used.has(batch.fundingTxid))) continue;
         const key = batch.fundingTxid ?? batch.fundingTxHex;
         if (!pending.has(key)) pending.set(key, []);
         pending.get(key).push(batch);
@@ -697,10 +702,10 @@ async function waitForFundingChange(ctx, wave) {
 async function ensureFunding(ctx) {
     const halted = await resumeFunding(ctx);
     if (halted) return halted;
-    const unfunded = ctx.job.batches.filter((batch) => !batch.fundingOutpoint);
+    const unfunded = ctx.job.batches.filter((batch) => !batch.fundingOutpoint && batch.state !== 'skipped');
     if (unfunded.length === 0) {
         if (ctx.job.batches.some((batch) => (
-            batch.state === 'planned' || needsChunkReveal(batch)
+            batch.state === 'planned' || (batch.state !== 'skipped' && needsChunkReveal(batch))
         ))) {
             ctx.rate = await highFeeRate(ctx.sdk);
         }
@@ -712,6 +717,9 @@ async function ensureFunding(ctx) {
     const allValues = quoteValues(quote, ctx.job.batches);
     const valueByIndex = new Map(ctx.job.batches.map((batch, index) => [batch.index, allValues[index]]));
     let priorWave = previousFundingWave(ctx.job);
+    // Another send may have spent the change of a funding transaction that is in a
+    // block, and one the network lost has none, so a resumed job does not wait for it.
+    if (priorWave && ['chain', 'absent'].includes(await txPresence(ctx, priorWave.txid))) priorWave = null;
 
     for (let start = 0; start < unfunded.length; start += MAX_FUNDING_OUTPUTS) {
         assertNotAborted(ctx.signal);
@@ -719,7 +727,11 @@ async function ensureFunding(ctx) {
         const wave = unfunded.slice(start, start + MAX_FUNDING_OUTPUTS);
         const values = wave.map((batch) => valueByIndex.get(batch.index));
         const request = multipartFundingEncoderOpts({ source: ctx.source, pieceValues: values, rate });
-        const encoded = await buildPastHeldInputs(ctx, 'create_tx', () => ctx.sdk.encoder.createTx(request));
+        // Take only coins no other send of this wallet, this job included, holds.
+        const encoded = await buildPastHeldInputs(ctx, 'create_tx', async () => {
+            const utxos = await ctx.coins?.free?.(ctx.source.address) ?? null;
+            return ctx.sdk.encoder.createTx(utxos ? { ...request, utxos } : request);
+        });
         assertSelfFundingBuild({
             decomposePsbt: (hex) => ctx.sdk.wallet.decomposePsbt(hex),
             psbtHex: encoded.psbt,
@@ -729,14 +741,20 @@ async function ensureFunding(ctx) {
             feeRate: rate,
             dustAllowanceSats: resolveDustThreshold(ctx.sdk) ?? 0,
         });
-        const signed = await sign(ctx, encoded.psbt);
-        const outputs = matchFundingOutputs(
-            request.customOutputs,
-            fundingOutputs(ctx.sdk, encoded, signed),
-            signed.txid,
-        );
-        await persistFundingWave(ctx, wave, outputs, signed);
-        priorWave = { txid: signed.txid, outputs };
+        // Hold the coins until the stored job holds them itself.
+        const release = await ctx.coins?.claim?.(encoded.psbt);
+        try {
+            const signed = await sign(ctx, encoded.psbt);
+            const outputs = matchFundingOutputs(
+                request.customOutputs,
+                fundingOutputs(ctx.sdk, encoded, signed),
+                signed.txid,
+            );
+            await persistFundingWave(ctx, wave, outputs, signed);
+            priorWave = { txid: signed.txid, outputs };
+        } finally {
+            await release?.();
+        }
     }
     return null;
 }
@@ -772,6 +790,11 @@ function storedHex(batch) {
     return batch.txHex ?? batch.signedHex;
 }
 
+// When a batch first paid its people. A commit without its reveal pays nobody.
+function paymentTime(batch) {
+    return isUnrevealedChunk(batch) ? {} : { sentAt: batch.sentAt ?? Date.now() };
+}
+
 async function broadcastStored(ctx, batch, phase = 'rebroadcast') {
     const resend = phase === 'rebroadcast';
     if (batch.commitTxHex && !batch.commitConfirmed) {
@@ -786,7 +809,7 @@ async function broadcastStored(ctx, batch, phase = 'rebroadcast') {
     }
     const txid = batch.txid ?? batch.txids?.at(-1);
     await relay(ctx, txHex, txid, { resend, reveal: spendsCommit(batch, txid) });
-    const updated = await patchBatch(ctx, batch.index, { state: 'broadcast', txid });
+    const updated = await patchBatch(ctx, batch.index, { state: 'broadcast', txid, ...paymentTime(batch) });
     await report(ctx.onProgress, phase, { batchIndex: batch.index, txid });
     assertNotAborted(ctx.signal);
     return updated;
@@ -856,7 +879,7 @@ async function applyReconciliation(ctx) {
             // indexer verdict before the batch may read confirmed.
             await bookTx(ctx, batch.commitTxid);
             await bookTx(ctx, batch.txid ?? batch.txids?.at(-1));
-            await patchBatch(ctx, batch.index, { state: 'broadcast' });
+            await patchBatch(ctx, batch.index, { state: 'broadcast', ...paymentTime(batch) });
             assertNotAborted(ctx.signal);
         } else if (verdict === 'stop') {
             await patchBatch(ctx, batch.index, { state: 'stopped', stopReason: 'reconcile-stop' });
@@ -1137,6 +1160,27 @@ async function fundingInputState(ctx, batch, txid) {
     return await txPresence(ctx, txid) === 'absent' ? 'spent' : null;
 }
 
+// Whether another transaction spent the coin set aside for a batch that is not
+// out. Only the wallet's own reads settle it, and only when they repeat.
+async function setAsideCoinTaken(ctx, batch) {
+    if (batch.state !== 'planned' && batch.state !== 'signed') return false;
+    let since = null;
+    for (let reads = 1; ; reads += 1) {
+        const found = await setAsideCoinState({
+            batch,
+            address: ctx.source.address,
+            utxos: (address) => readUtxos(ctx, address),
+            presence: async (txid) => await txPresence(ctx, txid)
+                ?? (await minedTx(ctx, txid) ? 'chain' : null),
+        });
+        if (found !== 'taken' && found !== 'unlisted') return false;
+        since ??= Date.now();
+        const settled = found === 'taken' || Date.now() - since >= MEMPOOL_RECONVERGENCE_WAIT_MS;
+        if (settled && reads >= COIN_TAKEN_READS) return true;
+        await wait(ctx.policy.pollMs, ctx.signal);
+    }
+}
+
 async function stopEvicted(ctx, batch, reason) {
     await patchBatch(ctx, batch.index, {
         state: 'stopped', stopReason: reason, absentSince: null, absentTxid: null,
@@ -1216,6 +1260,21 @@ async function resendEvicted(ctx, batch, txid) {
     return { batch: current, sent: true };
 }
 
+// Whether a batch may be signed or sent again. False once another send paid, or may
+// have paid, someone in it: the run ends there so the owner is asked.
+async function mayPay(ctx, batch) {
+    if (!ctx.paidElsewhere || !await ctx.paidElsewhere(batch.index)) return true;
+    assertNotAborted(ctx.signal);
+    if (batch.state === 'broadcast' && !batch.absentTxid && !isUnrevealedChunk(batch)) {
+        await patchBatch(ctx, batch.index, {
+            absentSince: Date.now(), absentTxid: batch.txid ?? batch.txids?.at(-1),
+        });
+    }
+    ctx.asks = true;
+    await report(ctx.onProgress, 'waiting', { batchIndex: batch.index, reason: 'paid-elsewhere' });
+    return false;
+}
+
 // One status read per poll. The first absent read is journaled with its time,
 // so a stop and a Resume keep the clock; the read count starts over per run.
 // `watch` holds the run's absent reads and when the resend first went undecided.
@@ -1236,6 +1295,8 @@ async function watchEviction(ctx, batch, txid, watch) {
     if (watch.reads < ctx.policy.absentReads || Date.now() - current.absentSince < ctx.policy.absentMs) {
         return { batch: current };
     }
+    // Sending it again could pay people another send has paid in the meantime.
+    if (!await mayPay(ctx, current)) return { batch: current, stopped: true };
     const resent = await resendEvicted(ctx, current, txid);
     if (resent.stopped) return resent;
     if (resent.sent) {
@@ -1442,6 +1503,7 @@ async function composeAndSignChunkReveal(ctx, batch) {
         if (!current) return null;
     }
     assertNotAborted(ctx.signal);
+    if (!await mayPay(ctx, current)) return null;
     const encoded = await buildPastHeldInputs(
         ctx, 'spend_p2sh', () => ctx.sdk.encoder.spendP2sh(chunkRevealRequest(ctx, current)),
     );
@@ -1489,11 +1551,15 @@ async function composeAndSignChunkReveal(ctx, batch) {
  * @param {object} options
  * @param {{ pollMs?: number, absentReads?: number, absentMs?: number, resendLimit?: number }} [options.confirmationPolicy]
  *        a shorter poll or eviction bound for drills; the routes pass none
+ * @param {{ free?: (address: string) => Promise<object[]|null>, claim?: (psbtHex: string) => Promise<() => Promise<void>> }} [options.coins]
+ *        the coins funding may spend, null for no limit, and the hold on the ones it picked
+ * @param {(batchIndex: number) => Promise<boolean>} [options.paidElsewhere]
+ *        whether another send paid, or may have paid, someone in this batch
  * @returns {Promise<{status: 'complete'|'waiting'|'stopped'|'failed'|'needs-attention', job: object}>}
  */
 export async function runJob({
     job, store, reconcile, estimateFee, signer, sdk, onProgress, signal, encoderPacer,
-    confirmationPolicy: policyOverrides, ads,
+    confirmationPolicy: policyOverrides, ads, coins, paidElsewhere,
 }) {
     if (!job || !Array.isArray(job.batches)) throw new TypeError('runJob: invalid job');
     if (typeof reconcile !== 'function') throw new TypeError('runJob: reconcile is required');
@@ -1522,45 +1588,53 @@ export async function runJob({
         readIndexerTip: indexerTipReader(pacedSdk),
         readTxStatus: txStatusReader(pacedSdk),
         policy: confirmationPolicy(policyOverrides),
-        ads, adsBookingFailed: false,
+        ads, adsBookingFailed: false, coins, paidElsewhere, asks: false,
     };
     assertNotAborted(signal);
     const reconciled = await applyReconciliation(ctx);
     if (reconciled) return { status: reconciled, job: ctx.job };
 
-    // A failed job, or one that needs attention, funds and sends nothing more.
-    for (const halt of ['failed', 'needs-attention']) {
+    // A halted job funds and sends nothing more.
+    for (const halt of ['stopped', 'failed', 'needs-attention']) {
         if (ctx.job.batches.some((batch) => batch.state === halt)) return { status: halt, job: ctx.job };
     }
     const halted = await ensureFunding(ctx);
-    if (halted) return { status: halted, job: ctx.job };
+    if (halted) return { status: halted, job: ctx.job, setupLost: halted === 'waiting' };
     for (const candidate of ctx.job.batches) {
         let batch = ctx.job.batches.find((item) => item.index === candidate.index);
         // A confirmed batch without a stored answer is only read again: it keeps
         // its state and never reaches the send or build below.
         const readOnly = batch.state === 'confirmed' && !needsChunkReveal(batch);
-        if (readOnly && hasIndexerVerdict(batch)) continue;
-        if (batch.state === 'stopped') return { status: 'stopped', job: ctx.job };
-        if (batch.state === 'failed') return { status: 'failed', job: ctx.job };
+        if (batch.state === 'skipped' || (readOnly && hasIndexerVerdict(batch))) continue;
         assertNotAborted(signal);
 
-        if (!readOnly && ctx.verdicts.get(batch.index) === 'rebroadcast') {
-            batch = await broadcastStored(ctx, batch);
-        } else if (batch.state === 'signed') {
-            await report(onProgress, 'waiting', { batchIndex: batch.index, reason: 'reconcile-required' });
-            return { status: 'waiting', job: ctx.job };
-        } else if (!readOnly && batch.state !== 'broadcast') {
-            batch = await composeAndSign(ctx, batch);
-            if (!batch) return { status: 'stopped', job: ctx.job };
-            batch = await broadcastStored(ctx, batch, 'broadcast');
+        try {
+            if (!readOnly && ctx.verdicts.get(batch.index) === 'rebroadcast') {
+                if (!await mayPay(ctx, batch)) return { status: 'waiting', job: ctx.job };
+                batch = await broadcastStored(ctx, batch);
+            } else if (batch.state === 'signed') {
+                await report(onProgress, 'waiting', { batchIndex: batch.index, reason: 'reconcile-required' });
+                return { status: 'waiting', job: ctx.job };
+            } else if (!readOnly && batch.state !== 'broadcast') {
+                if (!await mayPay(ctx, batch)) return { status: 'waiting', job: ctx.job };
+                batch = await composeAndSign(ctx, batch);
+                if (!batch) return { status: 'stopped', job: ctx.job };
+                batch = await broadcastStored(ctx, batch, 'broadcast');
+            }
+        } catch (error) {
+            if (signal?.aborted) throw error;
+            const refused = ctx.job.batches.find((item) => item.index === candidate.index);
+            if (!await setAsideCoinTaken(ctx, refused)) throw error;
+            await stopEvicted(ctx, refused, STOP_SET_ASIDE_COIN_TAKEN);
+            return { status: 'stopped', job: ctx.job };
         }
         if (needsChunkReveal(batch)) {
             batch = await composeAndSignChunkReveal(ctx, batch);
-            if (!batch) return { status: 'stopped', job: ctx.job };
+            if (!batch) return { status: ctx.asks ? 'waiting' : 'stopped', job: ctx.job };
             batch = await broadcastStored(ctx, batch, 'broadcast');
         }
         const settled = await waitForConfirmation(ctx, batch);
-        if (!settled) return { status: 'stopped', job: ctx.job };
+        if (!settled) return { status: ctx.asks ? 'waiting' : 'stopped', job: ctx.job };
         if (settled.state === 'failed' || settled.state === 'needs-attention') {
             return { status: settled.state, job: ctx.job };
         }

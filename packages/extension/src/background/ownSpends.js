@@ -121,9 +121,9 @@ export function createOwnSpendLedger({ store, now = () => Date.now(), holdMs = O
          *
          * @param {string} chainId
          * @param {Array<{ txid: string, vout: number }>} outpoints
-         * @param {{ queued?: Array<{ txid: string, vout: number }>, queuedNames?: string[], txid?: string, names?: string[] }} [opts]
+         * @param {{ queued?: Array<{ txid: string, vout: number, largeSend?: boolean }>, queuedNames?: string[], txid?: string, names?: string[] }} [opts]
          *   `queued`: outpoints of signed transactions waiting in the broadcast
-         *   queue; `txid`: the transaction being sent, whose own earlier claims pass
+         *   queue, and the coins an unfinished large send set aside, marked `largeSend`; `txid`: the transaction being sent, whose own earlier claims pass
          * @returns {Promise<string>} the claim id, '' when there was nothing to claim
          */
         async claim(chainId, outpoints, {
@@ -148,8 +148,16 @@ export function createOwnSpendLedger({ store, now = () => Date.now(), holdMs = O
                 err.name = flows.NAME_SALE_IN_FLIGHT_NAME;
                 throw err;
             }
-            for (const o of Array.isArray(queued) ? queued : []) keys.add(keyOf(chainId, o.txid, o.vout));
+            const setAside = new Set();
+            for (const o of Array.isArray(queued) ? queued : []) {
+                (o.largeSend ? setAside : keys).add(keyOf(chainId, o.txid, o.vout));
+            }
             const spent = coins.filter((o) => keys.has(keyOf(chainId, o.txid, o.vout)));
+            if (spent.length === 0 && coins.some((o) => setAside.has(keyOf(chainId, o.txid, o.vout)))) {
+                const err = new Error(flows.coinsSetAsideMessage('chosen'));
+                err.name = flows.COINS_HELD_NAME;
+                throw err;
+            }
             if (spent.length > 0) {
                 const err = new Error(flows.livenessMessage({ spent }));
                 err.name = flows.INPUTS_ALREADY_SPENT_NAME;
@@ -285,9 +293,10 @@ export function createRouteClaims(ledger, queuedOutpoints) {
  * @param {{
  *   onBuilt: (chainId: string, sdk: any, psbtHex: unknown) => Promise<void>,
  *   onSent: (chainId: string, txHex: string) => Promise<void>,
- * }} hooks
+ *   withFreeCoins?: (chainId: string, sdk: any, params: any) => Promise<any>,
+ * }} hooks  `withFreeCoins` returns the build request without the coins that are set aside
  */
-export function claimingSdkRegistry(registry, { onBuilt, onSent }) {
+export function claimingSdkRegistry(registry, { onBuilt, onSent, withFreeCoins = async (_chainId, _sdk, params) => params }) {
     if (!registry || typeof registry.get !== 'function') return registry;
     /** @type {Map<string, { sdk: any, view: any }>} */
     const views = new Map();
@@ -300,7 +309,7 @@ export function claimingSdkRegistry(registry, { onBuilt, onSent }) {
         if (!encoder || typeof encoder.createTx !== 'function') return sdk;
         const watched = Object.create(encoder);
         watched.createTx = async (params) => {
-            const built = await encoder.createTx(params);
+            const built = await encoder.createTx(await withFreeCoins(chainId, sdk, params));
             await onBuilt(chainId, sdk, built?.psbt);
             return built;
         };

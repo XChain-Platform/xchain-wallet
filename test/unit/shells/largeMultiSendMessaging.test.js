@@ -44,6 +44,7 @@ const WRAPPERS = [
     ['largeMultiSendStart', 'largeMultiSend.start'],
     ['largeMultiSendStatus', 'largeMultiSend.status'],
     ['largeMultiSendResume', 'largeMultiSend.resume'],
+    ['largeMultiSendEnd', 'largeMultiSend.end'],
     ['largeMultiSendList', 'largeMultiSend.list'],
 ];
 

@@ -109,14 +109,19 @@
     font-variant-numeric: tabular-nums;
 }
 
+/* Buttons for one decision sit two in a row; the odd one out takes the whole row. */
 .jobActions {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--xc-space-2);
 }
 
-.jobActions > * {
-    flex: 1 1 10rem;
+.jobActions > button:last-of-type:nth-of-type(odd) {
+    grid-column: 1 / -1;
+}
+
+.jobActions > button {
+    width: 100%;
 }
 
 .transactions {
