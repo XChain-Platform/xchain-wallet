@@ -79,6 +79,19 @@ describe('<LinkHandoff>', () => {
         expect(window.location.href).toBe(before);
     });
 
+    it('shows a hidden character in the request, wraps it, and keeps the links apart', () => {
+        const payload = 'xchain:BTC/send?to=bc1q\u202Eexample\u200B&amount=1';
+        renderPayload(payload);
+
+        const shown = screen.getByLabelText('Link');
+        expect(shown.textContent).toBe('xchain:BTC/send?to=bc1q[U+202E]example[U+200B]&amount=1');
+        expect(shown.querySelector('code').style.overflowWrap).toBe('anywhere');
+        expect(screen.getByRole('link', { name: 'Open on phone' })).toHaveAttribute('href', payload);
+        expect(screen.getByRole('link', { name: 'Open web wallet' }))
+            .toHaveAttribute('href', `/?uri=${encodeURIComponent(payload)}`);
+        expect(screen.getByRole('navigation').textContent).toBe('Open on phone Open web wallet Download');
+    });
+
     it('delegates request parsing to the web wallet intake', () => {
         const source = readFileSync(SOURCE_PATH, 'utf8');
 
