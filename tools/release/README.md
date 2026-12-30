@@ -615,9 +615,20 @@ The authoritative checklist is §6 of
    app is an OS-level fact no process observes about itself; it refuses to
    run in CI, `check` refuses `--by`, a filed check lands in
    `automated-checks` rather than `swaps`, and no number of them satisfies
-   §7.5's per-release swap requirement. A check that reports `fail` DOES
-   stop a publish. The DD4 human attestation stays required for both
-   Windows lanes.
+   §7.5's per-release swap requirement by itself. A check that reports
+   `fail` DOES stop a publish. The DD4 human attestation stays required for
+   both Windows lanes.
+
+   **One release is an exception: v1.0.3.** No person watched its updates.
+   The operator ruled on 2026-12-30 that automated checks stand in for them.
+   `rehearse.mjs waive-watching` writes that ruling into the record as its
+   own entry, apart from checks and attestations. `assert` then accepts the
+   record only with a passing automated check on every operating system that
+   owes a swap, from the previous release to this one, carrying the hash of
+   the same production manifest (`prod-manifest-sha256`) and with no failed
+   check in the record. It prints that no person watched, and the ruling.
+   The tag list is in the source, so every other release still needs a
+   person.
 5. `bash tools/release/publish.sh --input release-artifacts/vX.Y.Z/
    --tag vX.Y.Z --target <deploy target>
    --public-base https://downloads.xchain.io/wallet --dry-run`, then for
