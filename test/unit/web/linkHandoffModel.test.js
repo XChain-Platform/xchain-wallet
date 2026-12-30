@@ -26,6 +26,7 @@ describe('linkHandoffModel', () => {
     ])('builds the hand-off model for %s', (payload, action) => {
         expect(modelFor(payload)).toEqual({
             payload,
+            shownPayload: payload,
             action,
             appHref: payload,
             webHref: `/?uri=${encodeURIComponent(payload)}`,
@@ -43,6 +44,39 @@ describe('linkHandoffModel', () => {
 
         expect(model.payload).toBe(payload);
         expect(decodeURIComponent(model.webHref.slice('/?uri='.length))).toBe(payload);
+    });
+
+    it.each([
+        ['a right-to-left override', '\u202E', '[U+202E]'],
+        ['a right-to-left mark', '\u200F', '[U+200F]'],
+        ['an Arabic letter mark', '\u061C', '[U+061C]'],
+        ['an isolate pair', '\u2067\u2069', '[U+2067][U+2069]'],
+        ['a zero-width space', '\u200B', '[U+200B]'],
+        ['a word joiner', '\u2060', '[U+2060]'],
+        ['a byte-order mark', '\uFEFF', '[U+FEFF]'],
+        ['a soft hyphen', '\u00AD', '[U+00AD]'],
+        ['a tag character', '\u{E0061}', '[U+E0061]'],
+        ['a blank glyph', '\u3164\u2800', '[U+3164][U+2800]'],
+        ['a line break', '\r\n', '[U+000D][U+000A]'],
+        ['a line separator', '\u2028', '[U+2028]'],
+        ['control characters', '\u0000\u0085', '[U+0000][U+0085]'],
+        ['a no-break space', '\u00A0', '[U+00A0]'],
+        ['a run of spaces', '  ', '[U+0020][U+0020]'],
+    ])('spells out %s and leaves the links untouched', (_name, hidden, spelled) => {
+        const link = (inside) => `xchain:BTC/send?to=bc1q${inside}example&amount=1${inside}0`;
+        const model = modelFor(link(hidden));
+
+        expect(model.shownPayload).toBe(link(spelled));
+        expect(model.appHref).toBe(link(hidden));
+        expect(decodeURIComponent(model.webHref.slice('/?uri='.length))).toBe(link(hidden));
+    });
+
+    it('keeps a hidden character that is still percent-encoded readable as its code', () => {
+        const once = 'xchain:BTC/send?to=bc1q%E2%80%AEexample&amount=1%0A0';
+        const twice = once.replaceAll('%', '%25');
+
+        expect(modelFor(once).shownPayload).toBe(once);
+        expect(modelFor(twice).shownPayload).toBe(twice);
     });
 
     it.each([

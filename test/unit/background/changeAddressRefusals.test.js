@@ -111,10 +111,13 @@ describe('a refused build and its change address', () => {
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
         for (let tap = 0; tap < 3; tap += 1) {
             let ended = null;
-            waitForTrackerReady(() => w.ask(REVIEW)).catch((error) => { ended = error; });
+            let underWay;
+            waitForTrackerReady(() => { underWay = w.ask(REVIEW); return underWay; }).catch((error) => { ended = error; });
             for (let s = 0; s < 60 && !ended; s += 1) {
+                // Time stands still until the request under way has its answer, however slow the machine.
+                await Promise.allSettled([underWay]);
+                await new Promise((done) => { setImmediate(done); });
                 await vi.advanceTimersByTimeAsync(1_000);
-                for (let turn = 0; turn < 20; turn += 1) await new Promise((done) => { setImmediate(done); });
             }
             expect(ended?.message).toMatch(/not reconverged/);
             expect(await w.changeAddresses()).toEqual([]);

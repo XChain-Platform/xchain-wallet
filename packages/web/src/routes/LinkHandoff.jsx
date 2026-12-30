@@ -29,10 +29,10 @@ export function LinkHandoff() {
             <section data-link-action={model.action}>
                 <h1 id="link-handoff-title">{t('walletMenu.row.linkActions')}</h1>
                 <p>{actionCopy(model.action)}</p>
-                <p aria-label={t('components.confirmSummary.verbLink')}><code>{model.payload}</code></p>
+                <p aria-label={t('components.confirmSummary.verbLink')}><code style={{ overflowWrap: 'anywhere' }}>{model.shownPayload}</code></p>
                 <nav aria-label={t('components.layoutModeToggle.openAs')}>
-                    <a href={model.appHref}>{t('watch.openOnPhone')}</a>
-                    <a href={model.webHref}>{t('settings.about.openWebWallet')}</a>
+                    <a href={model.appHref}>{t('watch.openOnPhone')}</a>{' '}
+                    <a href={model.webHref}>{t('settings.about.openWebWallet')}</a>{' '}
                     <a href={model.getHref}>{t('components.gatedFileViewer.download')}</a>
                 </nav>
                 <p>{t('extension.sign.trustSource')}</p>
