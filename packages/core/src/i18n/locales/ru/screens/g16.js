@@ -325,6 +325,7 @@ const messages = {
     "screen.submitFailureMessage.networkFeeTooLow": "Сеть отклонила эту транзакцию из-за слишком низкой комиссии.",
     "screen.submitFailureMessage.reviewForm": "{message} Проверьте форму и повторите попытку.",
     "screen.submitFailureMessage.signedFeeRate": "Вторая транзакция этого действия заплатила бы меньше выбранной вами ставки комиссии. Ничего не отправлено. Выберите другую ставку или повторите попытку.",
+    "screen.submitFailureMessage.envelopeRecoveryUnsaved": "Ничего не отправлено, потому что кошелёк не смог сохранить данные для восстановления этой транзакции. Проверьте, есть ли на устройстве свободное место, и повторите попытку или выберите другой способ загрузки, если форма его предлагает.",
     "screen.submitFailureMessage.signedNotBroadcastTitle": "Подписано. Ещё не передано в сеть.",
     "screen.submitFailureMessage.signingCancelled": "Подписание отменено. Ничего не подписано. Проверьте сведения и повторите попытку, когда будете готовы.",
     "screen.submitFailureMessage.unreadableNestedVersion": "У шага «{action}» в этом пакете нет читаемой версии. Проверьте значение VERSION в параметрах этого шага.",

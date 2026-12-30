@@ -61,6 +61,7 @@ function seededStores() {
         'xchain.signThrottle': '{"count":2}',
         'xchain.broadcastQueue': '[]',
         'xchain.logConsole': '[]',
+        'xc:envelopeCommits': [{ commitTxid: 'aa', commitVout: 0 }],
         'xchain.broadcastQueue.pruned.w-gone': 1,
         governancePollsSeen: { known: ['poll-1'] },
         deadlinesSeen: { known: ['order-1'] },

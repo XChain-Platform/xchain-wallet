@@ -325,6 +325,7 @@ const messages = {
     "screen.submitFailureMessage.networkFeeTooLow": "رفضت الشبكة هذه المعاملة لأن رسومها منخفضة جدا.",
     "screen.submitFailureMessage.reviewForm": "{message} راجع النموذج وحاول مجددا.",
     "screen.submitFailureMessage.signedFeeRate": "ستدفع المعاملة الثانية لهذا الإجراء أقل من معدل الرسوم الذي اخترته. لم يتم إرسال أي شيء. اختر معدل رسوم آخر أو حاول مرة أخرى.",
+    "screen.submitFailureMessage.envelopeRecoveryUnsaved": "لم يتم إرسال أي شيء لأن المحفظة لم تتمكن من حفظ بيانات استرداد هذه المعاملة. تأكد من وجود مساحة تخزين متاحة على هذا الجهاز ثم حاول مرة أخرى، أو اختر طريقة تحميل أخرى إذا كان النموذج يوفرها.",
     "screen.submitFailureMessage.signedNotBroadcastTitle": "تم التوقيع. لم يتم البث بعد.",
     "screen.submitFailureMessage.signingCancelled": "ألغي التوقيع. لم يوقع شيء. راجع التفاصيل وحاول مجددا عندما تكون جاهزا.",
     "screen.submitFailureMessage.unreadableNestedVersion": "توجد خطوة {action} في هذه الدفعة بلا إصدار قابل للقراءة. تحقق من قيمة VERSION في معاملات تلك الخطوة.",

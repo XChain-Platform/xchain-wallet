@@ -17,6 +17,7 @@ import {
     knownSdkErrorMessage,
 } from '../../../packages/core/src/sdk/sdkErrorMessages.js';
 import { SignedFeeRateError } from '../../../packages/core/src/flows/psbtFeeRate.js';
+import { EnvelopeRecoveryUnsavedError } from '../../../packages/core/src/sdk/submitWithSigner.js';
 import { OracleFeeUnpayableError } from '../../../packages/core/src/sdk/oracleFeePreflight.js';
 import { NativeFeeForfeitError } from '../../../packages/core/src/sdk/nativeFeePreflight.js';
 import {
@@ -122,6 +123,18 @@ describe('submitFailureMessage SDK error map', () => {
         expect(submitFailureMessage(transported, { fallback: transported.message })).toBe(
             'The second transaction for this action would pay less than the fee rate you chose. '
             + 'Nothing was sent. Choose another fee rate or try again.',
+        );
+        expect(submitFailureDetails(transported, transported.message)).toBe('');
+    });
+
+    it('says nothing was sent when the recovery details could not be saved', () => {
+        const refusal = new EnvelopeRecoveryUnsavedError(new Error('QuotaExceededError'));
+
+        const transported = hydrateEnvelopeError(serializeError(refusal).error);
+
+        expect(submitFailureMessage(transported, { fallback: transported.message })).toBe(
+            "Nothing was sent, because the wallet couldn't save the recovery details for this transaction. "
+            + 'Check that this device has free storage space and try again, or choose another upload method if the form offers one.',
         );
         expect(submitFailureDetails(transported, transported.message)).toBe('');
     });

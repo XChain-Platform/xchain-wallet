@@ -154,6 +154,7 @@ import { assertRevealSpendsCommitLegs } from '../../../core/src/sdk/p2shRevealIn
 import { broadcastWatcherBundle } from '@xchain-wallet/core/flows/broadcastWatcherBundle.js';
 import { spentInputsVerdict } from '@xchain-wallet/core/flows/deployLegWait.js';
 import { MAYBE_LANDED_MESSAGE, isOnNetwork } from '@xchain-wallet/core/flows/landedLookup.js';
+import { configureEnvelopeRecoveryStorage } from '@xchain-wallet/core/shared/utils/envelopeRecoveryMemory.js';
 import { MessageHost } from './MessageHost.js';
 import { registerBridgeHandlers } from '../bridge/handlers.js';
 import {
@@ -164,6 +165,7 @@ import {
 import { AUTO_LOCK_UNSAVED, applyAutoLockSignal } from './autoLockState.js';
 import * as signerBridge from './signerBridge.js';
 import { createBroadcastQueueStorage } from './broadcastQueueStorage.js';
+import { createEnvelopeRecoveryStorage } from './envelopeRecoveryStorage.js';
 import { createBroadcastQueueStore } from './broadcastQueueStore.js';
 import { createBroadcastQueueEngine } from './broadcastQueueEngine.js';
 import {
@@ -1784,6 +1786,9 @@ export function createBackgroundHost(deps) {
         ? createFileRefResolver({ blobStore: fileBlobs })
         : injectedResolveFileRef;
     const host = new MessageHost(hostDeps);
+    // Taproot commit-recovery records go to chrome.storage.local where there is one,
+    // since a service worker has no localStorage.
+    configureEnvelopeRecoveryStorage(createEnvelopeRecoveryStorage());
     if (hostDeps.vault && !Object.prototype.hasOwnProperty.call(hostDeps.vault, 'pendingFileBlobs')) {
         Object.defineProperty(hostDeps.vault, 'pendingFileBlobs', {
             value: fileBlobs,

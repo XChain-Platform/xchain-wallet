@@ -110,6 +110,15 @@ function signedFeeRateMessage(err) {
     );
 }
 
+function envelopeRecoveryUnsavedMessage(err) {
+    if (!err || typeof err !== 'object' || /** @type {any} */ (err).name !== 'EnvelopeRecoveryUnsavedError') return '';
+    return t(
+        'screen.submitFailureMessage.envelopeRecoveryUnsaved',
+        {},
+        "Nothing was sent, because the wallet couldn't save the recovery details for this transaction. Check that this device has free storage space and try again, or choose another upload method if the form offers one.",
+    );
+}
+
 const BLOCK_LIMIT_REFUSAL = 'invalid: BLOCK_LIMIT';
 
 // The SDK's wait for a sent transaction puts this before the indexer's verdict.
@@ -625,6 +634,8 @@ export function submitFailureMessage(
     if (composedRateCopy) return composedRateCopy;
     const signedRateCopy = signedFeeRateMessage(err);
     if (signedRateCopy) return signedRateCopy;
+    const recoveryUnsavedCopy = envelopeRecoveryUnsavedMessage(err);
+    if (recoveryUnsavedCopy) return recoveryUnsavedCopy;
     // Errors the wallet raises with a sentence written for the user (a stale
     // donation, a changed fee, spent inputs, a refused cosigner reply) carry a
     // code the tail would otherwise reduce to the generic line.
@@ -749,7 +760,7 @@ export function submitFailureMessage(
  * @returns {string}
  */
 export function submitFailureDetails(err, message) {
-    if (composedFeeRateMessage(err) || signedFeeRateMessage(err)) return '';
+    if (composedFeeRateMessage(err) || signedFeeRateMessage(err) || envelopeRecoveryUnsavedMessage(err)) return '';
     const unknownCode = unknownSdkErrorCode(err);
     if (unknownCode) return unknownCode;
     if (knownSdkErrorMessage(err)) return '';

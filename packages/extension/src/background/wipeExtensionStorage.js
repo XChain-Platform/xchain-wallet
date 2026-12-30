@@ -100,6 +100,7 @@ export const WALLET_LOCAL_KEYS = Object.freeze([
     'xchain.signThrottle',          // background/signThrottleStorage.js
     'xchain.broadcastQueue',        // background/broadcastQueueStorage.js
     'xchain.logConsole',            // background/logConsoleStorage.js
+    'xc:envelopeCommits',           // background/envelopeRecoveryStorage.js
     ...WATCHER_STATE_LOCAL_KEYS,    // background.js notification watchers
 ]);
 

@@ -20,6 +20,7 @@ import {
     recordPendingCommit,
     listPendingCommits,
     clearPendingCommit,
+    configureEnvelopeRecoveryStorage,
 } from '../../../../packages/core/src/shared/utils/envelopeRecoveryMemory.js';
 
 const REC = {
@@ -109,5 +110,60 @@ describe('envelopeRecoveryMemory', () => {
         expect(raw).toContain("m/86'/1'/0'/0/7");
         for (const k of ['privateKey', 'wif', 'seed', 'mnemonic', 'internalPrivkey'])
             expect(raw).not.toContain(k);
+    });
+});
+
+describe('envelopeRecoveryMemory with a store the shell provides', () => {
+    let kept;
+    let refuse;
+
+    beforeEach(() => {
+        localStorage.clear();
+        kept = null;
+        refuse = { load: false, save: false };
+        configureEnvelopeRecoveryStorage({
+            load: async () => { if (refuse.load) throw new Error('refused'); return structuredClone(kept); },
+            save: async (records) => { if (refuse.save) throw new Error('refused'); kept = structuredClone(records); },
+        });
+    });
+    afterEach(() => { configureEnvelopeRecoveryStorage(null); localStorage.clear(); });
+
+    it('keeps, lists and clears records there and leaves localStorage alone', async () => {
+        await recordPendingCommit({ ...REC, createdAt: 200 });
+        await recordPendingCommit({ ...REC, commitVout: 1, createdAt: 100 });
+        expect((await listPendingCommits()).map((r) => r.createdAt)).toEqual([100, 200]);
+        expect(await clearPendingCommit(REC.commitTxid, 1)).toHaveLength(1);
+        expect(kept).toEqual([{ ...REC, createdAt: 200 }]);
+        expect(localStorage.length).toBe(0);
+    });
+
+    it('keeps every record of sends that run at once', async () => {
+        await Promise.all([0, 1, 2].map((commitVout) => recordPendingCommit({ ...REC, commitVout })));
+        expect(kept.map((r) => r.commitVout)).toEqual([0, 1, 2]);
+    });
+
+    it('rejects a refused read or write, keeps the stored records, and works again after', async () => {
+        await recordPendingCommit(REC);
+        const before = structuredClone(kept);
+        for (const op of ['load', 'save']) {
+            refuse[op] = true;
+            await expect(recordPendingCommit({ ...REC, commitVout: 1 })).rejects.toThrow('refused');
+            refuse[op] = false;
+        }
+        expect(kept).toEqual(before);
+        await expect(recordPendingCommit({ ...REC, commitVout: 1 })).resolves.toHaveLength(2);
+    });
+
+    it('does not fail a delivered send when the record cannot be cleared', async () => {
+        await recordPendingCommit(REC);
+        refuse.save = true;
+        await expect(clearPendingCommit(REC.commitTxid, 0)).resolves.toEqual([]);
+        expect(kept).toHaveLength(1);
+    });
+
+    it('reads the localStorage records again once no store is set', async () => {
+        configureEnvelopeRecoveryStorage(null);
+        recordPendingCommit(REC);
+        expect(listPendingCommits()).toHaveLength(1);
     });
 });
