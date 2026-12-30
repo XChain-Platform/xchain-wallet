@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - File publishing works in the Chrome extension and the desktop app with every upload method the form offers.
 - Encrypted messages delivered over another chain can be opened again.
+- Request links from other websites open their page in the web wallet again.
 - "Restart to Update" on a Mac finishes by itself from this version on.
 - When you update a Mac from 1.0.1 or older, you may still have to quit the app once.
 
