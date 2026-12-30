@@ -326,8 +326,9 @@ const loadPaletteBalanceRows = async (messagingClient, walletId, accountId) => {
 export function App() {
     const variantState = useActiveVariant();
     if (LinkHandoff && typeof window !== 'undefined' && /^\/link(?:\/|$)/.test(window.location.pathname)) {
+        // No MessagingProvider here, so the fallback cannot be <Loading />.
         return (
-            <Suspense fallback={<Loading />}>
+            <Suspense fallback={null}>
                 <LinkHandoff />
             </Suspense>
         );
