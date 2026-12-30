@@ -71,6 +71,7 @@ import {
     broadcastQueuePathFor,
     broadcastQueuePrunedPathFor,
 } from './broadcastQueueStorage.js';
+import { FileEnvelopeRecoveryStore, envelopeRecoveryPathFor } from './envelopeRecoveryStore.js';
 import { applyScreenProtection, notifyWindowHidden } from './screenProtection.js';
 import {
     attachRendererCspHeaders,
@@ -632,6 +633,7 @@ function buildRuntime() {
             broadcastQueuePrunedPathFor(userData),
             console,
         ),
+        envelopeRecoveryStore: new FileEnvelopeRecoveryStore(envelopeRecoveryPathFor(userData)),
         chainRegistry,
         sdkRegistry: new sdkLib.SDKRegistry({
             chainRegistry,

@@ -40,6 +40,7 @@ const inAppApprovals = createInAppApprovals();
  * @property {import('@xchain-wallet/extension/src/bridge/Approvals.js').Approvals} [approvals]
  * @property {(settings: object, ctx: { sdkRegistry: object }) => Promise<void>} [onPrivacySettingsChanged]  Desktop-only: re-applies egress routing after a settings.update touching `privacy`
  * @property {ReturnType<typeof import('@xchain-wallet/extension/src/background/broadcastQueueStore.js').createBroadcastQueueStore>} [broadcastQueueStore]  the runtime's one store, shared by every host it builds
+ * @property {import('@xchain-wallet/core/shared/utils/envelopeRecoveryMemory.js').EnvelopeRecoveryStorage} [envelopeRecoveryStorage]  where Taproot commit-recovery records are kept
  *
  * @typedef {{ type: string, request?: unknown }} IpcMessage
  * @typedef {import('@xchain-wallet/extension/src/background/MessageHost.js').MessageResponse} IpcResponse   the host's own envelope, so the error's code and THROTTLED hints stay declared across IPC

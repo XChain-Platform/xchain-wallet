@@ -372,6 +372,15 @@ describe('desktop main entry point', { timeout: 90_000 }, () => {
         expect(electron.app.quit).not.toHaveBeenCalled();
     });
 
+    it('gives the runtime a Taproot recovery store in the user data folder', async () => {
+        electron.app.whenReady.mockResolvedValueOnce();
+        await import('../../../packages/desktop/main/index.js');
+
+        await vi.waitFor(() => expect(runtime.createRuntime).toHaveBeenCalledOnce());
+        const [deps] = runtime.createRuntime.mock.calls[0];
+        expect(deps.envelopeRecoveryStore.filePath).toBe(join(electron.state.userDataDir, 'envelope-recovery.json'));
+    });
+
     it('quits when another Electron instance owns the application lock', async () => {
         protocol.attachDeepLinkHandlers.mockReturnValue({ gotLock: false });
 

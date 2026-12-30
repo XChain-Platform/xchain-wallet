@@ -1765,6 +1765,9 @@ export function createBackgroundHost(deps) {
         // bridge: never `console`) so arbitrary console.* args from
         // third-party content-script code can't reach disk.
         logConsoleStorage = createLogConsoleStorage(),
+        // Where Taproot commit-recovery records go: chrome.storage.local where there
+        // is one, else core's localStorage. Desktop main has neither and passes a file.
+        envelopeRecoveryStorage = createEnvelopeRecoveryStorage(),
         // One host-level send hold shared by beforeBroadcast and the cancel route.
         // Injectable so timer and cancellation behavior can be tested without delays.
         sendHold: injectedSendHold,
@@ -1786,9 +1789,7 @@ export function createBackgroundHost(deps) {
         ? createFileRefResolver({ blobStore: fileBlobs })
         : injectedResolveFileRef;
     const host = new MessageHost(hostDeps);
-    // Taproot commit-recovery records go to chrome.storage.local where there is one,
-    // since a service worker has no localStorage.
-    configureEnvelopeRecoveryStorage(createEnvelopeRecoveryStorage());
+    configureEnvelopeRecoveryStorage(envelopeRecoveryStorage);
     if (hostDeps.vault && !Object.prototype.hasOwnProperty.call(hostDeps.vault, 'pendingFileBlobs')) {
         Object.defineProperty(hostDeps.vault, 'pendingFileBlobs', {
             value: fileBlobs,
