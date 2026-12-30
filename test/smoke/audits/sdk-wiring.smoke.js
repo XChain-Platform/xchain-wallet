@@ -522,12 +522,20 @@ for (const [label, branch] of [['flag-on', flagOnBranch], ['flag-off', flagOffBr
     );
 }
 
-// Require wrappers for the envelope decoder's deep entries, or the dev shell boots to Wallet Unavailable.
+// Every deep SDK file core imports statically needs a wrapper, or the dev shell boots to Wallet Unavailable.
+const coreSrc = join(wsRoot, 'packages', 'core', 'src');
+const coreSdkEntries = new Set(
+    readdirSync(coreSrc, { recursive: true })
+        .filter((file) => /\.jsx?$/.test(file))
+        .flatMap((file) => [...readFileSync(join(coreSrc, file), 'utf8')
+            .matchAll(/\bfrom '(xchain-sdk\/src\/[^']+)'/g)].map((match) => match[1])),
+);
+assert.ok(coreSdkEntries.size > 0, 'core imports deep xchain-sdk entries');
 for (const [label, branch] of [['flag-on', flagOnBranch], ['flag-off', flagOffBranch]]) {
-    for (const entry of ['protocol/formats', 'decoder/parse', 'cosigner/envelope']) {
+    for (const entry of coreSdkEntries) {
         assert.ok(
-            branch.includes(`'xchain-sdk/src/${entry}.js'`),
-            `web vite config pre-bundles the deep xchain-sdk/src/${entry}.js entry (${label} branch)`,
+            branch.includes(`'${entry}'`),
+            `web vite config pre-bundles the deep ${entry} entry (${label} branch)`,
         );
     }
 }
