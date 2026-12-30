@@ -58,3 +58,20 @@ export function decodeWif(wif) {
     const privateKey = payload.slice(1, 33);
     return { privateKey, compressed, versionByte };
 }
+
+/** Re-encode the same key and compression flag for another network. */
+export function reencodeWif(wif, wifVersionByte) {
+    let privateKey;
+    try {
+        if (!Number.isInteger(wifVersionByte) || wifVersionByte < 0 || wifVersionByte > 255) {
+            throw new Error();
+        }
+        const decoded = decodeWif(wif);
+        privateKey = decoded.privateKey;
+        return encodeWif(privateKey, wifVersionByte, decoded.compressed);
+    } catch {
+        throw new Error('wif: network conversion failed');
+    } finally {
+        privateKey?.fill(0);
+    }
+}

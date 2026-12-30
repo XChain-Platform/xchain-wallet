@@ -13,7 +13,7 @@
 import { describe, it, expect } from 'vitest';
 import { base58check } from '@scure/base';
 import { sha256 } from '@noble/hashes/sha2';
-import { encodeWif, decodeWif } from '../../../packages/core/src/crypto/wif.js';
+import { encodeWif, decodeWif, reencodeWif } from '../../../packages/core/src/crypto/wif.js';
 
 const bsc = base58check(sha256);
 
@@ -23,6 +23,20 @@ const MAINNET_WIF_VERSION = 0x80;
 const KEY_ONES = new Uint8Array(32).fill(0x01);
 
 describe('crypto/wif', () => {
+    it.each([true, false])('changes only the network prefix with compression=%s', (compressed) => {
+        const original = encodeWif(KEY_ONES, 0x80, compressed);
+        const converted = reencodeWif(original, 0x9e);
+        expect(decodeWif(converted)).toEqual({ privateKey: KEY_ONES, compressed, versionByte: 0x9e });
+        expect(reencodeWif(converted, 0x80)).toBe(original);
+    });
+
+    it.each([
+        ['invalid-made-up-wif', 0x9e],
+        [encodeWif(KEY_ONES, 0x80), undefined],
+    ])('reports conversion failures without including the input', (wif, version) => {
+        expect(() => reencodeWif(wif, version)).toThrow(/^wif: network conversion failed$/);
+    });
+
     it('round-trips a 32-byte key through encode → decode (compressed)', () => {
         const wif = encodeWif(KEY_ONES, MAINNET_WIF_VERSION, true);
         expect(typeof wif).toBe('string');

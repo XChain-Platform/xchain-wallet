@@ -20,12 +20,24 @@ import { encoderRelayUrl, installEncoderRelayFallback } from './encoderRelayFall
 import { explorerPubkeyMatchesAddress } from './recipientPubkeyBinding.js';
 import { installExactNativeFeeQuoteFallback } from '../flows/nativeFeeRequote.js';
 
-function bindMessagingPubkeyLookups(sdk, descriptor) {
+function bindMessagingPubkeyLookups(sdk, descriptor, registry) {
     if (!sdk?.messaging || typeof sdk.messaging.getPublicKey !== 'function') return sdk;
     const original = sdk.messaging.getPublicKey.bind(sdk.messaging);
     sdk.messaging.getPublicKey = async function getBoundPublicKey(address, ...args) {
-        const pubkey = await original(address, ...args);
-        return explorerPubkeyMatchesAddress(sdk, pubkey, address, descriptor) ? pubkey : null;
+        const peers = registry._chainRegistry.byNetworkKind?.(descriptor.networkKind) || [];
+        let originalError;
+        for (const candidate of [descriptor, ...peers.filter((d) => d.id !== descriptor.id)]) {
+            try {
+                const target = candidate.id === descriptor.id ? sdk : registry.get(candidate.id);
+                if (target !== sdk && !target.wallet?.validateAddress?.(address, candidate.id)?.valid) continue;
+                const pubkey = await original(address, ...(target === sdk ? args : [target.requireExplorer()]));
+                if (explorerPubkeyMatchesAddress(target, pubkey, address, candidate)) return pubkey;
+            } catch (error) {
+                if (candidate.id === descriptor.id) originalError = error;
+            }
+        }
+        if (originalError) throw originalError;
+        return null;
     };
     return sdk;
 }
@@ -292,7 +304,7 @@ export class SDKRegistry {
                 return relay.encoder;
             });
         }
-        bindMessagingPubkeyLookups(sdk, d);
+        bindMessagingPubkeyLookups(sdk, d, this);
         installExactNativeFeeQuoteFallback(sdk, explorerUrl);
         // Every chain's SDK traffic shares one per-host gate for retries and pacing.
         return this._wrapPolicy(sdk);
