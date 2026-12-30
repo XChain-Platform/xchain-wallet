@@ -58,6 +58,9 @@ import {
     laneDeviceCannotWitness,
     swapExercisesLane,
     swapIsSameVersion,
+    makeSwapCheck,
+    makeWatchingWaiver,
+    WATCHING_WAIVER_TAGS,
 } from '../../../tools/release/rehearse.mjs';
 import { LANES, ALL_OS_TRIGGER_PACKAGES, deviceNamesCiRunner } from '../../../tools/release/rehearsal-matrix.mjs';
 import { pointerNameFor } from '../../../tools/release/update-info.mjs';
@@ -782,6 +785,159 @@ const check = (over) => assertRecord({
         }
     } finally {
         rmSync(work, { recursive: true, force: true });
+    }
+}
+
+// ------------------------------------------- one release that nobody watched
+//
+// The waiver replaces the watched updates of one listed tag, and only beside a complete set of
+// automated checks. Each case below breaks one part of a record that passes.
+{
+    const tag = 'v1.0.3';
+    assert.deepEqual(WATCHING_WAIVER_TAGS, [tag], 'the list holds one tag; a new one is a reviewed decision');
+    assert.ok(Object.isFrozen(WATCHING_WAIVER_TAGS));
+
+    const ruling = 'publish with automated checks instead';
+    const waiver = makeWatchingWaiver({ tag, ruling, ruledOn: '2026-12-30' });
+    const auto = (lane, over = {}) => ({
+        ...makeSwapCheck({ lane, from: '1.0.1', to: '1.0.3', result: 'pass', runner: 'test script' }),
+        'prod-manifest-sha256': MANIFEST_SHA, ...over,
+    });
+    const [win, mac, linux] = ['win-arm64', 'mac-arm64', 'linux-arm64-appimage'];
+    const passing = {
+        ...baseRecord, tag, 'previous-tag': 'v1.0.1', 'swap-requirement': 'all-os', swaps: [],
+        'automated-checks': [auto(win), auto(mac), auto(linux)], 'watching-waiver': waiver,
+    };
+    const judge = (over = {}, args = {}) => assertRecord({
+        record: { ...passing, ...over }, tag, prodManifestSha256: MANIFEST_SHA, ...args,
+    });
+
+    const accepted = judge();
+    assert.ok(accepted.ok, `complete: ${accepted.problems.join(' ')}`);
+    assert.deepEqual(accepted.unwatched, ['win32', 'darwin', 'linux']);
+    assert.ok(judge({ 'swap-requirement': 'one-os' }).ok, 'one-os passes with a check on every OS');
+
+    // Without the entry the same checks count for nothing, as before.
+    const without = judge({ 'watching-waiver': undefined });
+    assert.ok(!without.ok);
+    assert.equal(without.problems.length, 3);
+    for (const os of ['win32', 'darwin', 'linux']) assert.match(without.problems.join(' '), new RegExp(`${os} has none`));
+    assert.ok(!('unwatched' in without) && !('unwatched' in check({})));
+
+    const withMac = (over) => ({ 'automated-checks': [auto(win), auto(mac, over), auto(linux)] });
+    const withWaiver = (over) => ({ 'watching-waiver': { ...waiver, ...over } });
+    for (const [label, over, reason] of [
+        ['no checks', { 'automated-checks': [] }, /automated check on win32, and none is filed/],
+        ['one OS without a check', { 'automated-checks': [auto(win), auto(linux)] }, /check on darwin, and none is filed/],
+        ['one-os with one OS unchecked', { 'swap-requirement': 'one-os', 'automated-checks': [auto(win), auto(linux)] },
+            /check on darwin, and none is filed/],
+        ['a check without the manifest hash', withMac({ 'prod-manifest-sha256': undefined }), /carries no prod-manifest-sha256/],
+        ['a check of another manifest', withMac({ 'prod-manifest-sha256': 'b'.repeat(64) }), /made for the production manifest bbbb/],
+        ['a check to another version', withMac({ to: '1.0.2' }), /updated to 1\.0\.2, not 1\.0\.3/],
+        ['a check from another version', withMac({ from: '1.0.2' }), /updated from 1\.0\.2, not 1\.0\.1/],
+        ['a throwaway build', withMac({ 'built-from-tag': 'v1.0.1' }), /throwaway build/],
+        ['no previous release', { 'previous-tag': null }, /names no previous release/],
+        ['a failed check', withMac({ result: 'fail' }), /mac-arm64 reported fail/],
+        ['a check that could not run', withMac({ result: 'error' }), /mac-arm64 reported error/],
+        ['a failed check after the passes', { 'automated-checks': [...passing['automated-checks'], auto(mac, { result: 'fail' })] },
+            /mac-arm64 reported fail/],
+        ['a check that names a person', withMac({ 'attested-by': 'someone' }), /carries "attested-by"/],
+        ['an entry for another tag', withWaiver({ tag: 'v1.0.2' }), /names v1\.0\.2, not v1\.0\.3/],
+        ['an entry without a ruling', withWaiver({ ruling: ' ' }), /quotes no ruling/],
+        ['an entry without a date', withWaiver({ 'ruled-on': undefined }), /ruled-on is/],
+        ['an entry with an impossible date', withWaiver({ 'ruled-on': '2026-02-30' }), /ruled-on is/],
+        ['an entry that claims a watcher', withWaiver({ 'watched-by-a-person': true }), /does not say that no person watched/],
+        ['an entry that names a witness', withWaiver({ 'attested-by': 'someone' }), /belongs to a watched update/],
+        ['an entry of another kind', withWaiver({ kind: 'automated-swap-check' }), /not "watching-waiver"/],
+        ['a failed lane', { lanes: [{ ...passing.lanes[0], ok: false, failed: 'pointer', reason: '404' },
+            ...passing.lanes.slice(1)] }, /failed at pointer/],
+        ['a pinned-key override', { 'pinned-key-override': { fingerprint: 'x' } }, /pinned-key override/],
+    ]) {
+        const refused = judge(over);
+        assert.ok(!refused.ok, `${label} must be refused`);
+        assert.match(refused.problems.join(' '), reason, label);
+    }
+    assert.match(judge({ 'automated-checks': [auto(win), auto(linux)] }).problems.join(' '), /darwin has none/,
+        'an incomplete set also says what is owed without the waiver');
+    assert.ok(!judge({}, { prodManifestSha256: 'b'.repeat(64) }).ok, 'a re-cut release needs a new record');
+
+    // Another tag is refused with everything else in place, by the list and not by a mismatch.
+    const next = 'v1.0.4';
+    const other = assertRecord({
+        record: {
+            ...passing, tag: next, 'watching-waiver': { ...waiver, tag: next },
+            'automated-checks': [win, mac, linux].map((l) => auto(l, { to: '1.0.4' })),
+        },
+        tag: next, prodManifestSha256: MANIFEST_SHA,
+    });
+    assert.ok(!other.ok);
+    assert.match(other.problems.join(' '), /v1\.0\.4 is not a tag this can be waived for/);
+    assert.match(other.problems.join(' '), /win32 has none/);
+
+    // A hosted check of throwaway builds neither counts nor blocks.
+    assert.ok(judge({ 'automated-checks': [...passing['automated-checks'],
+        auto('win-x64', { from: '1.0.3', to: '1.0.4', 'built-from-tag': tag })] }).ok);
+    // A watched OS is not called unwatched, and a fully watched release does not use the entry.
+    const macSwap = { lane: mac, device: 'bench', from: '1.0.1' };
+    assert.deepEqual(judge({ swaps: [macSwap] }).unwatched, ['win32', 'linux']);
+    const watched = judge({ swaps: [macSwap, { ...macSwap, lane: win }, { ...macSwap, lane: linux }] });
+    assert.ok(watched.ok && !('unwatched' in watched));
+    assert.match(watched.notes.join(' '), /these artifacts did not need/);
+    // The Android step asserts the same record over the APKs alone.
+    const apkOnly = judge({ 'direct-lanes': [{ id: 'android-direct', ok: true }] },
+        { releaseArtifacts: ['xchain-wallet-v1.0.3.apk'] });
+    assert.ok(apkOnly.ok && !('unwatched' in apkOnly), apkOnly.problems.join(' '));
+
+    const dir = mkdtempSync(join(tmpdir(), 'rehearsal-waiver-'));
+    try {
+        const input = join(dir, 'release');
+        mkdirSync(input);
+        writeFileSync(join(input, 'RELEASE_HASHES.txt'), 'signed list\n');
+        for (const n of ['xchain-wallet-setup-1.0.3-arm64.exe', 'xchain-wallet-1.0.3-arm64-mac.zip',
+            'xchain-wallet-1.0.3-arm64.AppImage']) writeFileSync(join(input, n), '');
+        const sha = createHash('sha256').update('signed list\n').digest('hex');
+        const recordFile = join(dir, 'REHEARSAL-test.json');
+        const read = () => JSON.parse(readFileSync(recordFile, 'utf8'));
+        const rehearse = (...args) => spawnSync(process.execPath,
+            [join(root, 'tools/release/rehearse.mjs'), ...args], { encoding: 'utf8' });
+        const start = { ...passing, 'prod-manifest-sha256': sha, 'automated-checks': [] };
+        delete start['watching-waiver'];
+        writeFileSync(recordFile, JSON.stringify(start));
+
+        const waive = (over = {}) => rehearse('waive-watching', ...Object.entries({
+            '--record': recordFile, '--tag': tag, '--ruling': ruling, '--ruled-on': '2026-12-30', ...over,
+        }).filter(([, v]) => v !== null).flat());
+        for (const [over, reason] of [
+            [{ '--tag': 'v1.0.4' }, /not a tag this can be waived for/], [{ '--tag': null }, /needs --tag/],
+            [{ '--ruling': null }, /needs --ruling/], [{ '--ruling': '' }, /needs --ruling/],
+            [{ '--ruling': 'one\ntwo' }, /not one line/], [{ '--ruled-on': null }, /ruled-on is/],
+            [{ '--by': 'someone' }, /nobody watched/],
+        ]) {
+            const refused = waive(over);
+            assert.equal(refused.status, 1, JSON.stringify(over));
+            assert.match(refused.stderr, reason);
+        }
+        assert.ok(!('watching-waiver' in read()), 'a refused waiver writes nothing');
+
+        const gate = () => rehearse('assert', '--record', recordFile, '--tag', tag, '--prod-input', input);
+        assert.equal(waive().status, 0);
+        assert.deepEqual(read().swaps, []);
+        assert.equal(read()['watching-waiver'].ruling, ruling);
+        assert.match(waive().stderr, /already holds a watching waiver/);
+        assert.equal(gate().status, 1, 'the entry alone does not pass');
+        for (const lane of [win, mac, linux]) {
+            assert.equal(gate().status, 1, `refused before the check on ${lane} is filed`);
+            const result = join(dir, `${lane}.json`);
+            writeFileSync(result, JSON.stringify(auto(lane, { 'prod-manifest-sha256': sha })));
+            assert.equal(rehearse('check', '--record', recordFile, '--from-result', result).status, 0);
+        }
+        const passed = gate();
+        assert.equal(passed.status, 0, passed.stderr);
+        assert.match(passed.stdout, /^NO PERSON WATCHED THE UPDATE ON: win32, darwin, linux\. AUTOMATED CHECKS ONLY/m);
+        assert.ok(passed.stdout.includes(`ruling of 2026-12-30: "${ruling}"`));
+        assert.doesNotMatch(passed.stdout, /swap observed/);
+    } finally {
+        rmSync(dir, { recursive: true, force: true });
     }
 }
 

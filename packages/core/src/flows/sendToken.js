@@ -21,7 +21,7 @@
 
 import { submitAction } from './submitAction.js';
 import { isValidAddressForChain } from '../shared/utils/addressValidation.js';
-import { nativePaymentOutput } from './nativePayment.js';
+import { nativeSendOutput } from './nativePayment.js';
 import { prepareGatedSend } from './gatedSendGuard.js';
 import {
     assertMultiSendSupported,
@@ -97,6 +97,7 @@ export function assertValidDestination(fnName, address, chainRegistry, chainId) 
  * @property {(transactions: { signed: object, revealSigned: object | null }) => void | Promise<void>} [beforeBroadcast] awaited after signing and before any broadcast
  * @property {() => void | Promise<void>} [assertBroadcastAllowed] side-effect-free final check after the durable broadcast checkpoint
  * @property {boolean} [verifyBuiltTx]               check the built PSBT against this send before signing; set by the dApp bridge, whose approval precedes the build
+ * @property {string} [approvedActionString]         the action string that approval showed; any other is refused unsigned
  * @property {boolean} [adsPayout]                   false when the approving screen cannot name an automatic donation (the dApp bridge): accrue only (submitAction)
  * @property {(entry: { signedTxHex: string, txid: string, chainId: string, signedAt: number, summary: string, error: string, pendingTxId: string | null, adsCommit: { chainId: string, donationIncluded: boolean, donatedFiat?: string | null, currency?: string | null } | null }) => void | Promise<void>} [onBroadcastFailure]   Cluster G FOLLOWUP 1; passes through to submitAction.
  */
@@ -170,12 +171,7 @@ export async function sendToken(opts) {
     // (non-prebuilt) path; the confirm-modal path handles it in composeForConfirm.
     // Single leg only: a native tick can never be multi-leg (refused above), so
     // there is exactly one destination to pay here.
-    const nativeOut = nativePaymentOutput({
-        tick: legs[0].tick,
-        amount: legs[0].amount,
-        destination: legs[0].to,
-        descriptor,
-    });
+    const nativeOut = nativeSendOutput(actionData, descriptor);
 
     return submitAction({
         vault: opts.vault,
@@ -221,6 +217,7 @@ export async function sendToken(opts) {
         assertBroadcastAllowed: opts.assertBroadcastAllowed,
         onBroadcastFailure: opts.onBroadcastFailure,
         verifyBuiltTx: opts.verifyBuiltTx === true,
+        approvedActionString: opts.approvedActionString,
         adsPayout: opts.adsPayout !== false,
     });
 }

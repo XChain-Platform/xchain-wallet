@@ -123,7 +123,7 @@ export function ConfirmFacts({ facts }) {
                     </span>
                 </dd>,
             ] : [
-                <dt key={`${fact.key}-l`} className={fact.wrap ? factStyles.label : `${factStyles.label} ${styles.oneLine}`} title={fact.label}>
+                <dt key={`${fact.key}-l`} className={`${factStyles.label} ${fact.wrap ? styles.wholeLabel : styles.oneLine}`} title={fact.label}>
                     {fact.assetTick ? (
                         <span className={styles.assetLabel}>
                             <span data-testid="confirm-asset-icon">
@@ -139,7 +139,7 @@ export function ConfirmFacts({ facts }) {
                     title={fact.value}
                     data-testid={fact.testId || undefined}
                 >
-                    {fact.node || (fact.address ? <AddressText address={fact.value} /> : <bdi>{fact.value}</bdi>)}
+                    {fact.node || (fact.address ? <AddressText address={fact.value} truncate={!fact.wrap} /> : <bdi>{fact.value}</bdi>)}
                 </dd>,
             ]))}
         </dl>
@@ -345,6 +345,7 @@ export function ConfirmDecisionFooter({
  * @param {string} [props.chainName]                   the chain display name, always a Network fact
  * @param {boolean} [props.addressIsSource]            the address is the spender's own (#40), not where the action goes
  * @param {string} [props.addressLabel]                 the first fact's address label ("From", "To", "New owner")
+ * @param {boolean} [props.wholeAddress]               the first fact's address takes the lines it needs, unless it is the spender's own
  * @param {import('react').ReactNode} [props.afterAddress]   the requesting site, after the sentence
  * @param {import('../utils/confirmStandardModel.js').ConfirmFact[]} [props.facts]
  * @param {boolean} [props.preserveFactOrder]             facts already include the address and network in their required order
@@ -360,7 +361,7 @@ export function ConfirmDecisionFooter({
 export function ConfirmStandard({
     status = null, statusRef, top = null, mark = null, icon = 'check', name = '', sentence, address = null, chainName = '',
     actionCode = '',
-    addressIsSource = false, addressLabel = '', afterAddress = null,
+    addressIsSource = false, addressLabel = '', wholeAddress = false, afterAddress = null,
     facts = [], preserveFactOrder = false, information = '', messageText, children = null,
     checking = false, warning = null, acknowledged, onAcknowledge, label,
 }) {
@@ -373,7 +374,7 @@ export function ConfirmStandard({
         value: unknownCode,
         testId: 'confirm-action-code',
     }, ...facts.filter((fact) => String(fact?.label || '').trim().toLowerCase() !== 'action code')] : facts;
-    const addressFacts = withAddressFact({ facts: actionFacts, address, addressIsSource, addressLabel });
+    const addressFacts = withAddressFact({ facts: actionFacts, address, addressIsSource, addressLabel, wholeAddress });
     const shownFacts = preserveFactOrder ? actionFacts : withNetworkFact({
         facts: addressFacts,
         chainName,

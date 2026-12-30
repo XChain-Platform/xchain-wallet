@@ -30,7 +30,8 @@ const ALLOWED = { ok: true, violation: null, evaluation: { amount: '5', tick: 'X
 
 function registry(verdict = ALLOWED) {
     const evaluatePolicy = vi.fn(() => verdict);
-    return { get: () => ({ coSigner: { decodeActionFromPsbt: () => DECODED, evaluatePolicy } }), evaluatePolicy };
+    const wallet = { decomposePsbt: () => ({ inputs: [{ value: 10000 }], outputs: [{ value: 9000 }] }) };
+    return { get: () => ({ wallet, coSigner: { decodeActionFromPsbt: () => DECODED, evaluatePolicy } }), evaluatePolicy };
 }
 
 describe('co-sign requests while the first full window fills', () => {

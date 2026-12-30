@@ -19,6 +19,7 @@
 // destination, amount or extra output went straight to the signer.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import sdkModule from 'xchain-sdk';
 import { SIGN_ACTION_ENABLED } from '../../../packages/extension/src/bridge/signActionEnabled.js';
 
 const signer = {
@@ -35,6 +36,7 @@ vi.mock('../../../packages/core/src/flows/unlockWallet.js', async (importOrigina
 const { MessageHost } = await import('../../../packages/extension/src/background/MessageHost.js');
 const { registerBridgeHandlers } = await import('../../../packages/extension/src/bridge/handlers.js');
 
+const { actions: realActions } = new (sdkModule.XChainSDK || sdkModule.default || sdkModule)({ network: 'bitcoin-regtest' });
 const ORIGIN = 'https://dapp.example';
 // BIP173 regtest vectors, so address validation passes on the real path.
 const FROM = 'bcrt1qw508d6qejxtdg4y5r3zarvary0c5xw7kygt080';
@@ -104,11 +106,7 @@ function fakeSdkRegistry({ outputs, decoded }) {
             broadcastTx: vi.fn(async () => ({ txid: 'txid-BUILT' })),
         },
         actions: {
-            createAction: (actionData) => ({
-                actionString: `${actionData.action}|${JSON.stringify(actionData.params)}`,
-                action: actionData.action,
-                version: 0,
-            }),
+            createAction: (actionData) => realActions.createAction(actionData),
         },
         wallet: { decomposePsbt: () => ({ inputs: [{}], outputs }) },
         decoder: {

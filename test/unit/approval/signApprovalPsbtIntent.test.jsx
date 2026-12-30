@@ -523,6 +523,29 @@ describe('SignApproval signPsbt intent', () => {
         expect(status).toHaveTextContent("doesn't explain");
     });
 
+    it.each(['p2sh', 'p2wsh'])('names the service fee on a %s address', async (scriptType) => {
+        messaging.requoteNativeFee.mockResolvedValue({ feeDestination: 'script-fee-address' });
+        const open = (id, address) => {
+            messaging.parsePsbt.mockResolvedValue({
+                decomposed: {
+                    inputs: [{ address: 'bcrt1qownaddressownaddress', value: 150000 }],
+                    outputs: [
+                        { address, value: 5000, scriptType },
+                        { address: 'bcrt1qownaddressownaddress', value: 144500, scriptType: 'p2wpkh' },
+                    ],
+                },
+                action: { actionString: 'MINT|1|JDOG|1', action: 'MINT', version: 1 },
+                actionDecodeReason: null,
+            });
+            render(<SignApproval id={id} kind="signPsbt" payload={{
+                chainId: 'bitcoin-regtest', payload: { psbtHex: 'deadbeefcafe' },
+            }} onReject={() => {}} />);
+        };
+        open(`fee-${scriptType}`, 'script-fee-address');
+        await waitFor(() => expect(screen.getByTestId('confirm-facts')).toHaveTextContent('Service fee'));
+        expect(document.body).not.toHaveTextContent("doesn't explain");
+    });
+
     it('shows the native amount paid to a decoded destination', async () => {
         render(<SignApproval id="shown-output" kind="signPsbt" payload={{
             chainId: 'bitcoin-regtest', payload: { psbtHex: 'deadbeefcafe' },

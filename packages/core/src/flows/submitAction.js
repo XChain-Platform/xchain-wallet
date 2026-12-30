@@ -177,6 +177,7 @@ function queuedSoldNames(actionData) {
  * @property {(transactions: { signed: object, revealSigned: object | null, psbtHex?: string, finalPsbtHex?: string }) => void | Promise<void>} [beforeBroadcast] awaited after signing and before any broadcast
  * @property {() => void | Promise<void>} [assertBroadcastAllowed] side-effect-free final check after the durable broadcast checkpoint
  * @property {boolean} [verifyBuiltTx]   accepted for existing callers; submitWithSigner always holds an encoder-built PSBT to the confirm pipeline's tamper checks before signing
+ * @property {string} [approvedActionString]   the action string an approval showed; submitWithSigner refuses any other unsigned
  * @property {boolean} [scopedPayment]   locked auto pay: build with no rotated change address; it follows the automatic donation rule like every other send
  * @property {boolean} [adsPayout]       default true. False when the screen that approved this send cannot name a donation (the dApp approval window): the send still accrues, but never carries the queued donation
  * @property {(entry: { signedTxHex: string, txid: string, chainId: string, signedAt: number, summary: string, error: string, pendingTxId: string | null, adsCommit: { chainId: string, donationIncluded: boolean, donatedFiat?: string | null, currency?: string | null } | null, commitLanded?: true, commitTxid?: string | null, revealTxHex?: string, revealTxid?: string | null }) => boolean | void | Promise<boolean | void>} [onBroadcastFailure]   Cluster G FOLLOWUP 1: fires when the broadcast leg fails after a successful sign. A two-phase commit's entry carries its signed reveal (`revealTxHex`), which the queue sends right after the commit. The bridge background host resolves false when the entry did not reach §49.5's durable queued-broadcast surface; legacy void callbacks are treated as accepted handoffs.
@@ -219,6 +220,7 @@ export async function submitAction({
     assertBroadcastAllowed,
     onBroadcastFailure,
     verifyBuiltTx = false,
+    approvedActionString,
     scopedPayment = false,
     adsPayout = true,
 }) {
@@ -712,6 +714,7 @@ export async function submitAction({
                 beforeBroadcast: composedBeforeBroadcast,
                 assertBroadcastAllowed,
                 verifyBuiltTx,
+                approvedActionString,
             });
         } catch (err) {
             // Record the outcome on the PendingTx without letting the vault

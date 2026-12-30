@@ -345,6 +345,7 @@ describe('the approval preview reads only the saved token numbers', () => {
         const account = createCoSignerAccount(accountInput({ policy }));
         await vault.coSignerAccounts.put(account);
         const { sdk, reads } = noReadSdk();
+        sdk.wallet = { ...sdk.wallet, decomposePsbt: () => ({ inputs: [{ value: 10000 }], outputs: [{ value: 9000 }] }) };
         sdk.coSigner = {
             decodeActionFromPsbt: () => ({ ok: true, action: 'SEND', params }),
             evaluatePolicy: realEvaluatePolicy,

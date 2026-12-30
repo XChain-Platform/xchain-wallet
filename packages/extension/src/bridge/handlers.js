@@ -70,7 +70,13 @@ import {
     SIGN_ACTION_ENABLED as SUPPORTED_BRIDGE_ACTIONS,
     refusedBatchLeg,
 } from './signActionEnabled.js';
-import { normalizeSiteActionField, screenSiteActionParams } from './siteActionParams.js';
+import {
+    invalidSiteActionFields,
+    normalizeSiteActionField,
+    screenSiteActionParams,
+    uniformSiteActionParams,
+} from './siteActionParams.js';
+import { unclearFlagInParams } from './siteActionFlags.js';
 import { psbtToSignVerdict } from './psbtToSignGuard.js';
 
 const {
@@ -94,6 +100,10 @@ const {
     assertPsbtBatchExecuteGasSafe,
     prepareGatedSend,
     deploySourceRefusal,
+    composeTransferString,
+    readActionString,
+    assertReadsAs,
+    shownActionParams,
 } = flows;
 
 // §43.2 parallel(): cap the batch so a single call can't ask the user to
@@ -960,6 +970,9 @@ export function registerBridgeHandlers(host, opts = {}) {
         // wallet-stamped origin. formatSignInChallenge below refuses these too;
         // checking here means the user is never asked to approve a request the
         // signer will refuse anyway.
+        if (req.nonce !== undefined && typeof req.nonce !== 'string') {
+            throw bridgeError('INVALID_PARAMS', 'nonce must be a string');
+        }
         for (const [field, value] of [['appId', req.appId], ['nonce', req.nonce]]) {
             if (typeof value === 'string' && value.includes(SIGN_IN_CHALLENGE_SEPARATOR)) {
                 throw bridgeError('INVALID_PARAMS', `${field} contains the reserved separator`);
@@ -975,6 +988,8 @@ export function registerBridgeHandlers(host, opts = {}) {
         if (candidates.length === 0) {
             throw bridgeError('ADDRESS_NOT_PERMITTED', 'no address this site may sign in with');
         }
+        // The nonce the approval screen shows and the wallet signs.
+        const nonce = req.nonce || generateNonce();
         const approvalDecision = await approvals.signIn({
             origin: req.origin,
             kind: 'signIn',
@@ -982,7 +997,7 @@ export function registerBridgeHandlers(host, opts = {}) {
             ...(req.chainId ? { chainId: req.chainId } : {}),
             payload: {
                 appId: req.appId,
-                nonce: req.nonce,
+                nonce,
                 expiresInMs: req.expiresInMs,
                 maxAddresses,
                 addresses: candidates,
@@ -1043,9 +1058,6 @@ export function registerBridgeHandlers(host, opts = {}) {
         if (now + expiresInMs <= now) {
             throw bridgeError('CHALLENGE_EXPIRED', 'sign-in window is too short to be valid');
         }
-        const nonce = typeof req.nonce === 'string' && req.nonce.length > 0
-            ? req.nonce
-            : generateNonce();
         // req.origin is stamped by the content script (location.origin),
         // never by the page. requireSite above has already asserted it.
         // Embedding it in the signed bytes binds the sign-in to the site
@@ -1368,6 +1380,7 @@ async function executeSignAction(req, deps, ctx) {
             tick: prepared.sendTick,
             amount: prepared.sendAmount,
             ...(prepared.gatedPlan ? { preparedGatedPlan: prepared.gatedPlan } : {}),
+            approvedActionString: prepared.payload.actionString,
             vault: deps.vault,
             walletId,
             password: decision.password,
@@ -1391,6 +1404,7 @@ async function executeSignAction(req, deps, ctx) {
             ...nativeFeeOpts,
             from: fromSource,
             to: prepared.toAddress,
+            approvedActionString: prepared.payload.actionString,
             vault: deps.vault,
             walletId,
             password: decision.password,
@@ -1411,6 +1425,7 @@ async function executeSignAction(req, deps, ctx) {
         from: fromSource,
         action: actionName,
         params: prepared.params,
+        approvedActionString: prepared.payload.actionString,
         vault: deps.vault,
         walletId,
         chainRegistry: deps.chainRegistry,
@@ -1431,14 +1446,13 @@ async function executeSignAction(req, deps, ctx) {
 async function prepareLegacyTransfer(req, deps, params, spendFromAddress, walletId) {
     assertSupportedSweepParams(req.action, params);
     assertSingleSendAmount(req.action, params, deps.chainRegistry.get(req.chainId));
+    refuseInvalidFields(invalidSiteActionFields(
+        Object.fromEntries(Object.entries(params).filter(([, value]) => isSet(value))),
+        TRANSFER_FIELD_NAMES,
+    ));
+    refuseUnclearFlag(unclearFlagInParams(req.action, params, { transferForm: true }));
     const resolved = await resolveSendValues(req, deps, params, spendFromAddress);
-    const payload = approvalPayload(req.action, {
-        params,
-        toAddress: resolved.toAddress,
-        tick: resolved.sendTick,
-        amount: resolved.sendAmount,
-        spendFromAddress,
-    });
+    const fields = transferFields(req.action, { params, ...resolved });
     const gatedPlan = req.action === 'SEND' && isSet(resolved.sendTick) ? await prepareGatedSend({
         sdkRegistry: deps.sdkRegistry,
         chainRegistry: deps.chainRegistry,
@@ -1453,16 +1467,41 @@ async function prepareLegacyTransfer(req, deps, params, spendFromAddress, wallet
     }) : null;
     const actionString = gatedPlan
         ? deps.sdkRegistry.get(req.chainId).actions.createAction(gatedPlan.actionData).actionString
-        : legacyTransferActionString(req.action, payload);
+        : composeTransferString(req.action, fields);
     return {
         ...resolved,
         params,
         gatedPlan,
         payload: {
-            ...payload,
+            // A gated send travels as the first command of its BATCH.
+            ...readBackForApproval(req.action, fields, actionString, { batched: gatedPlan !== null }),
+            from: { address: spendFromAddress },
+            requested: params,
             actionString,
         },
     };
+}
+
+const INVALID_ACTION_PARAMS = 'action params are not valid';
+
+// What the approval screen shows: the fields of the composed action string.
+function readBackForApproval(action, fields, actionString, { batched = false } = {}) {
+    try {
+        const read = readActionString(actionString);
+        const own = batched ? read.commands?.[0] : read;
+        assertReadsAs(own, action, fields);
+        return shownActionParams(own);
+    } catch {
+        throw bridgeError('INVALID_PARAMS', INVALID_ACTION_PARAMS);
+    }
+}
+
+function refuseInvalidFields(names) {
+    if (names.length > 0) throw bridgeError('INVALID_PARAMS', INVALID_ACTION_PARAMS);
+}
+
+function refuseUnclearFlag(field) {
+    if (field) throw bridgeError('INVALID_PARAMS', `${field} must be 0 or 1`);
 }
 
 // Run a batched-call gas check, answering the site in its own error vocabulary.
@@ -1477,13 +1516,15 @@ async function refuseStarvedBatchCall(check) {
 
 async function prepareGenericAction(req, deps, params, spendFromAddress) {
     const screened = screenSiteActionParams(params);
+    if (screened.invalid) refuseInvalidFields(screened.fields);
     if (!screened.ok) {
         const named = screened.fields.length > 0 ? `: ${screened.fields.join(', ')}` : '';
         throw bridgeError('INVALID_PARAMS', `action params contain unsupported fields${named}`);
     }
 
     const actionName = req.action;
-    const safeParams = screened.params;
+    refuseUnclearFlag(unclearFlagInParams(actionName, screened.params));
+    const safeParams = uniformSiteActionParams(screened.params);
     assertSupportedSweepParams(actionName, safeParams);
     const sdk = deps.sdkRegistry.get(req.chainId);
     if (typeof sdk?.validateAction !== 'function') {
@@ -1559,18 +1600,16 @@ async function prepareGenericAction(req, deps, params, spendFromAddress) {
         params: safeParams,
         fromSource: null,
         payload: {
-            ...safeParams,
+            ...readBackForApproval(actionName, safeParams, composed?.actionString),
             from: { address: spendFromAddress },
             requested: params,
-            ...(typeof composed?.actionString === 'string'
-                ? { actionString: composed.actionString }
-                : {}),
+            actionString: composed.actionString,
         },
     };
 }
 
 // Page params that may reach the flow call, per action. The list is the
-// approval payload's own vocabulary and nothing else: approvalPayload renders
+// approval payload's own vocabulary and nothing else: transferFields composes
 // SEND as TICK / AMOUNT / DESTINATION / MEMO and SWEEP as DESTINATION plus the
 // five category flags, so every key here is a value the user was SHOWN.
 // `from` / `to` / `tick` / `amount` are absent on purpose: they are assigned
@@ -1581,7 +1620,7 @@ async function prepareGenericAction(req, deps, params, spendFromAddress) {
 // `fee` / `feePerKb` / `rbf` (which sendToken and sweepToken DO honour, and
 // which no approval screen renders) can no longer be chosen by the page.
 // `memo` is on BOTH entries, and that is load-bearing rather than tidy:
-// approvalPayload puts MEMO in `common`, which the SWEEP branch spreads, so the
+// transferFields puts MEMO in both of its branches, so the
 // approval screen renders a memo for a sweep and sweepToken then signs it
 // (flows/sweepToken.js sets params.MEMO from opts.memo). Allowing it for SEND
 // alone stripped it from a SWEEP after the screen had already shown it, which
@@ -1864,21 +1903,23 @@ async function decimalAmountFromBaseUnits({ deps, chainId, address, tick, amount
     return amount;
 }
 
-// The protocol-shaped params the approval screen describes, built from the same
-// values the flow call signs. SEND renders TICK / AMOUNT / DESTINATION; SWEEP
-// renders DESTINATION plus the category flags, defaulted exactly as
-// sweepToken defaults them, so the sentence on screen matches what settles.
-function approvalPayload(actionName, { params, toAddress, tick, amount, spendFromAddress }) {
+// The field each name of a transfer belongs to.
+const TRANSFER_FIELD_NAMES = {
+    FROM: 'FROM_ADDRESS',
+    TO: 'TO_ADDRESS',
+    DESTINATION: 'TO_ADDRESS',
+    ASSET: 'TICK',
+};
+
+// The protocol fields sendToken and sweepToken will compose from these values:
+// SEND trimmed as sendToken trims it, SWEEP with its flags defaulted the same way.
+function transferFields(actionName, { params, toAddress, sendTick, sendAmount }) {
     const flag = (v, dflt) => ((v ?? dflt) ? '1' : '0');
-    const common = {
-        DESTINATION: toAddress,
-        ...(params.memo !== undefined ? { MEMO: params.memo } : {}),
-        from: { address: spendFromAddress },
-        requested: params,
-    };
+    const trimmed = (v) => String(v ?? '').trim();
     if (actionName === 'SWEEP') {
         return {
-            ...common,
+            DESTINATION: toAddress,
+            ...(params.memo !== undefined ? { MEMO: params.memo } : {}),
             BALANCES: flag(params.balances, true),
             OWNERSHIPS: flag(params.ownerships, true),
             ORDERS: flag(params.orders, false),
@@ -1886,22 +1927,12 @@ function approvalPayload(actionName, { params, toAddress, tick, amount, spendFro
             DISPENSERS: flag(params.dispensers, false),
         };
     }
-    return { ...common, TICK: tick, AMOUNT: amount };
-}
-
-function legacyTransferActionString(actionName, payload) {
-    const fields = actionName === 'SWEEP'
-        ? [
-            payload.DESTINATION,
-            payload.BALANCES,
-            payload.OWNERSHIPS,
-            payload.ORDERS,
-            payload.SWAPS,
-            payload.DISPENSERS,
-        ]
-        : [payload.TICK, payload.AMOUNT, payload.DESTINATION];
-    if (payload.MEMO !== undefined) fields.push(payload.MEMO);
-    return [actionName, '0', ...fields].join('|');
+    return {
+        TICK: trimmed(sendTick),
+        AMOUNT: trimmed(sendAmount),
+        DESTINATION: trimmed(toAddress),
+        ...(isSet(params.memo) ? { MEMO: String(params.memo) } : {}),
+    };
 }
 
 // ---------------------------------------------------------------------------

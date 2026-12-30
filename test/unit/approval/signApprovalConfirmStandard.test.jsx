@@ -134,7 +134,7 @@ describe('SignApproval Confirm Standard', () => {
         expect(screen.getByTestId('confirm-facts').querySelector('dd'))
             .toBe(screen.getByTestId('confirm-address'));
         expect(screen.queryByTestId('confirm-total-main')).toBeNull();
-        expect(screen.getByTestId('confirm-fee-network')).toHaveTextContent('0.000015 BTC');
+        expect(screen.getByTestId('confirm-fee-network')).toHaveTextContent('Not known yet');
         expect(screen.getByTestId('confirm-fee-network').closest('[data-testid="confirm-facts"]')).not.toBeNull();
         expect(screen.getByTestId('confirm-network')).toHaveTextContent('Bitcoin');
         expect(screen.getByTestId('confirm-facts')).toHaveTextContent('Invoice 42');

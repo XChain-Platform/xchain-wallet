@@ -39,6 +39,7 @@ import { withUnlocked } from './unlockWallet.js';
 import { decodeWif } from '../crypto/wif.js';
 import { buildAccountWindowStore } from '../cosigner/vaultWindowPersistence.js';
 import { passiveCoSign } from './passiveCoSign.js';
+import { refuseCoSignRequest } from './coSignCoinFlow.js';
 import {
     assertSigningAllowed,
     isPanicFreezeSelfArmed,
@@ -158,6 +159,11 @@ async function decideForAccount({
         ?? (sdk && sdk.wallet && typeof sdk.wallet.getBitcoinNetwork === 'function'
             ? sdk.wallet.getBitcoinNetwork()
             : null);
+
+    const refusal = refuseCoSignRequest({
+        sdk, psbt: request.psbt, account, chainRegistry, network: resolvedNetwork,
+    });
+    if (refusal) return refusal;
 
     return withUnlocked(
         { vault, walletId: account.walletId, password, bip39Passphrase, chainRegistry, sdkRegistry },

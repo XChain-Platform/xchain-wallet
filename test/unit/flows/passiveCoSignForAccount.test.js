@@ -68,6 +68,7 @@ function accountInput(overrides = {}) {
 function mockSdkRegistry(verdict, { recordBudget = false } = {}) {
     const seen = {};
     const sdk = {
+        wallet: { decomposePsbt: () => ({ inputs: [{ value: 10000 }], outputs: [{ value: 9000 }] }) },
         coSigner: {
             CoSigner: class {
                 constructor(config) {

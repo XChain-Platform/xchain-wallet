@@ -2759,6 +2759,21 @@ export async function waitForTokenBalance(address, tick, min, timeoutMs = INDEX_
 }
 
 /**
+ * Makes this browser forget the explorer answers it has stored, so the next
+ * page load reads the venue as it stands now.
+ *
+ * The explorer serves `balances/<address>` with max-age=5 and
+ * stale-while-revalidate=10. A confirm screen reads it just before a mint, so
+ * for 15 seconds a reloaded page can still be handed the balance from before
+ * that mint. `waitForTokenBalance` reads from Node and cannot see that copy.
+ */
+export async function forgetStoredReads(page) {
+    const session = await page.context().newCDPSession(page);
+    await session.send('Network.clearBrowserCache');
+    await session.detach();
+}
+
+/**
  * The environment row on the Network page (Network and Fees > Network). The
  * page lists Mainnet, Testnet and Regtest as rows named "Select <Name>"; there
  * is no dropdown. Click the row, then confirm the switch dialog.
