@@ -44,8 +44,9 @@ export function amountLabel(value, descriptor) {
 /**
  * Turn a bare native-coin PSBT into the same decoded and summary inputs the
  * shared confirm model receives for a composed SEND. Change outputs are not
- * recipients. Any positive output without an address stays unexplained and
- * refuses the presentation instead of being hidden.
+ * recipients, and an address paid by several outputs is one recipient. Any
+ * positive output without an address stays unexplained and refuses the
+ * presentation instead of being hidden.
  *
  * @param {object} args
  * @param {{ inputs?: Array<{value?: number|string}>, outputs?: Array<{address?: string|null, value?: number|string}> } | null} args.decomposed
@@ -66,16 +67,17 @@ export function barePsbtSendPresentation({ decomposed, ownAddresses, chainDescri
     });
     if (unexplained) return null;
 
-    const recipients = outputs
-        .filter((output) => output?.address && !own.has(output.address))
-        .map((output) => {
-            const amount = formatNativeBaseUnits(output.value, chainDescriptor);
-            return amount === null ? null : {
-                to: output.address,
-                tick: ticker,
-                amount,
-            };
-        });
+    // One recipient per address, with everything the transaction pays it.
+    const paid = new Map();
+    outputs.filter((output) => output?.address && !own.has(output.address)).forEach((output) => {
+        if (!paid.has(output.address)) paid.set(output.address, []);
+        paid.get(output.address).push(output.value);
+    });
+    const recipients = [...paid].map(([to, values]) => {
+        const sats = sumExactSats(values);
+        const amount = sats === null ? null : formatNativeBaseUnits(sats, chainDescriptor);
+        return amount === null ? null : { to, tick: ticker, amount };
+    });
     if (recipients.length === 0 || recipients.some((row) => row === null)) return null;
 
     const feeSats = exactNetworkFeeSats(decomposed);
@@ -112,9 +114,7 @@ export function barePsbtSendPresentation({ decomposed, ownAddresses, chainDescri
         };
     }
 
-    const total = sumExactSats(outputs
-        .filter((output) => output?.address && !own.has(output.address))
-        .map((output) => output.value));
+    const total = sumExactSats([...paid.values()].flat());
     const totalAmount = total === null ? null : formatNativeBaseUnits(total, chainDescriptor);
     if (totalAmount === null) return null;
     const shownTotal = formatWithThousands(totalAmount) || totalAmount;
@@ -124,7 +124,8 @@ export function barePsbtSendPresentation({ decomposed, ownAddresses, chainDescri
             summary: `Send ${shownTotal} ${ticker} to ${recipients.length} recipients.`,
             details: recipients.map((recipient, index) => ({
                 label: `Recipient ${index + 1}`,
-                value: `${formatWithThousands(recipient.amount) || recipient.amount} ${ticker} to ${recipient.to}`,
+                // The plain amount, as in a decoded send: the sentence's total is added up from these rows.
+                value: `${recipient.amount} ${ticker} to ${recipient.to}`,
             })),
             warnings: [],
         },
