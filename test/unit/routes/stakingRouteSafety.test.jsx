@@ -10,6 +10,7 @@ import { MessagingProvider } from '../../../packages/core/src/shared/MessagingPr
 import { publishWalletModes, resetWalletModes } from '../../../packages/core/src/shared/hooks/useWalletMode.js';
 import { openSection } from '../../helpers/openFormSections.js';
 import { KEY_PUB, KEY_SEED } from '../../helpers/signingKeyFixture.js';
+import { slowTimeout } from '../../helpers/testEnvSpeed.js';
 // The staking routes render the one Staking form on their target and action.
 import {
     NetworkPositionRoute as StakingActionForm,
@@ -20,6 +21,9 @@ import { StakingList } from '../../../packages/core/src/shared/routes/StakingLis
 const MAINNET = 'bitcoin-mainnet';
 const TESTNET = 'bitcoin-testnet';
 const PUBKEY = 'a'.repeat(64);
+// Limits for waits that follow a load or a click, scaled for instrumented runs.
+const WAIT = { timeout: slowTimeout(10000) };
+const TEST_TIMEOUT = slowTimeout(60000);
 const MAIN_ADDRESS = {
     id: 'main-1',
     address: 'bc1qexampleexampleexampleexampleexampleex',
@@ -57,7 +61,10 @@ function methods({ walletMode = 'watcher', ...overrides } = {}) {
         getContractStakesForAddress: vi.fn().mockResolvedValue([]),
         getContractUnstakesForAddress: vi.fn().mockResolvedValue([]),
         getIndexerWatermark: vi.fn().mockResolvedValue({ watermark: 100 }),
-        getWalletBalances: vi.fn().mockResolvedValue({}),
+        // Covers every stake below: the form refuses an amount over the loaded balance.
+        getWalletBalances: vi.fn().mockResolvedValue({
+            [MAINNET]: [{ address: MAIN_ADDRESS.address, balances: { tokens: [{ tick: 'XCHAIN', quantity: '10000000000', divisibility: 8 }] } }],
+        }),
         buildActionPsbtRequest: vi.fn(() => new Promise(() => {})),
         ...overrides,
     };
@@ -95,24 +102,25 @@ describe('staking route request safety', () => {
 
         view.rerender(app(<StakeForm {...props} chainId={TESTNET} />, messaging));
 
-        await waitFor(() => expect(messaging.getAddressesByChain).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(messaging.getAddressesByChain).toHaveBeenCalledTimes(2), WAIT);
         await openSection('From');
-        expect(await screen.findByLabelText('From address')).toHaveValue(TEST_ADDRESS.address);
+        expect(await screen.findByLabelText('From address', {}, WAIT)).toHaveValue(TEST_ADDRESS.address);
 
         await act(async () => { oldLoad.resolve({ [MAINNET]: [MAIN_ADDRESS] }); });
         expect(screen.getByLabelText('From address')).toHaveValue(TEST_ADDRESS.address);
-    });
+    }, TEST_TIMEOUT);
 
     it('keeps the reviewed stake request stable and starts one watcher build', async () => {
         const detection = deferred();
         const messaging = methods({ getStakesForAddress: vi.fn(() => detection.promise) });
         render(app(<StakeForm walletId="w" chainId={MAINNET} onBack={() => {}} />, messaging));
 
-        fireEvent.change(await screen.findByLabelText(/^Amount/), { target: { value: '1' } });
+        fireEvent.change(await screen.findByLabelText(/^Amount/, {}, WAIT), { target: { value: '1' } });
+        await screen.findByText('100 XCHAIN available', {}, WAIT);
         fireEvent.change(screen.getByLabelText('Signing public key'), { target: { value: KEY_PUB } });
         fireEvent.change(screen.getByLabelText('Signing key secret'), { target: { value: KEY_SEED } });
-        fireEvent.click(await screen.findByRole('button', { name: 'Review Stake' }));
-        expect(await screen.findByText(/Stake 1 XCHAIN for signing public key/)).toBeInTheDocument();
+        fireEvent.click(await screen.findByRole('button', { name: 'Review Stake' }, WAIT));
+        expect(await screen.findByText(/Stake 1 XCHAIN for signing public key/, {}, WAIT)).toBeInTheDocument();
 
         await act(async () => {
             detection.resolve([{ signing_pubkey: KEY_PUB, status: 'valid', amount: '5' }]);
@@ -125,36 +133,37 @@ describe('staking route request safety', () => {
             submit.click();
         });
 
-        await waitFor(() => expect(messaging.buildActionPsbtRequest).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(messaging.buildActionPsbtRequest).toHaveBeenCalledTimes(1), WAIT);
         expect(messaging.buildActionPsbtRequest.mock.calls[0][0].actionData.params).toEqual({
             VERSION: '1',
             AMOUNT: '1',
             SIGNING_PUBKEY: KEY_PUB,
             KEY_PROOF: expect.stringMatching(/^[0-9a-f]{128}$/),
         });
-    });
+    }, TEST_TIMEOUT);
 
     it('sends VERSION 2 and shows Top up in the review when Top up is chosen in the Mode dropdown', async () => {
         const messaging = methods({ getStakesForAddress: vi.fn().mockResolvedValue([]) });
         render(app(<StakeForm walletId="w" chainId={MAINNET} onBack={() => {}} />, messaging));
 
-        fireEvent.change(await screen.findByLabelText(/^Amount/), { target: { value: '2' } });
+        fireEvent.change(await screen.findByLabelText(/^Amount/, {}, WAIT), { target: { value: '2' } });
+        await screen.findByText('100 XCHAIN available', {}, WAIT);
         fireEvent.change(screen.getByLabelText('Signing public key'), { target: { value: PUBKEY } });
-        await screen.findByText(/No existing stake for this public key/);
+        await screen.findByText(/No existing stake for this public key/, {}, WAIT);
         fireEvent.click(screen.getByRole('button', { name: 'Mode: New stake' }));
         fireEvent.click(screen.getByRole('option', { name: 'Top up an existing stake' }));
         fireEvent.click(screen.getByRole('button', { name: 'Review Stake' }));
-        expect(await screen.findByText('Top up an existing stake')).toBeInTheDocument();
+        expect(await screen.findByText('Top up an existing stake', {}, WAIT)).toBeInTheDocument();
         expect(screen.getByText(/Top up 2 XCHAIN for signing public key/)).toBeInTheDocument();
 
         fireEvent.click(screen.getByRole('button', { name: 'Create Unsigned Transaction' }));
-        await waitFor(() => expect(messaging.buildActionPsbtRequest).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(messaging.buildActionPsbtRequest).toHaveBeenCalledTimes(1), WAIT);
         expect(messaging.buildActionPsbtRequest.mock.calls[0][0].actionData.params).toEqual({
             VERSION: '2',
             AMOUNT: '2',
             SIGNING_PUBKEY: PUBKEY,
         });
-    });
+    }, TEST_TIMEOUT);
 
     it('keeps a full-claim amount stable across a refreshed messaging client', async () => {
         const first = methods({
@@ -166,12 +175,12 @@ describe('staking route request safety', () => {
         const child = <StakingActionForm mode="claim-rewards" walletId="w" chainId={MAINNET} onBack={() => {}} />;
         const view = render(app(child, first));
 
-        await screen.findByText('10 XCHAIN available');
+        await screen.findByText('10 XCHAIN available', {}, WAIT);
         fireEvent.click(screen.getByRole('button', { name: 'Review Claim Rewards' }));
-        expect(await screen.findByText('10 XCHAIN (full pending rewards)')).toBeInTheDocument();
+        expect(await screen.findByText('10 XCHAIN (full pending rewards)', {}, WAIT)).toBeInTheDocument();
 
         view.rerender(app(child, second));
-        await waitFor(() => expect(second.getRewardsForAddress).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(second.getRewardsForAddress).toHaveBeenCalledTimes(1), WAIT);
         expect(screen.getByText('10 XCHAIN (full pending rewards)')).toBeInTheDocument();
 
         const submit = screen.getByRole('button', { name: 'Create Unsigned Transaction' });
@@ -180,10 +189,10 @@ describe('staking route request safety', () => {
             submit.click();
         });
 
-        await waitFor(() => expect(second.buildActionPsbtRequest).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(second.buildActionPsbtRequest).toHaveBeenCalledTimes(1), WAIT);
         expect(second.buildActionPsbtRequest.mock.calls[0][0].actionData.params)
             .toEqual({ VERSION: '0' });
-    });
+    }, TEST_TIMEOUT);
 
     it('surfaces an unexpected fan-out rejection instead of leaving the list loading', async () => {
         const messaging = methods({
@@ -195,8 +204,8 @@ describe('staking route request safety', () => {
             messaging,
         ));
 
-        expect(await screen.findByText(/Couldn't load staking positions\./)).toBeInTheDocument();
+        expect(await screen.findByText(/Couldn't load staking positions\./, {}, WAIT)).toBeInTheDocument();
         expect(screen.queryByText(/Cannot read properties/)).toBeNull();
         expect(screen.queryByLabelText('Loading staking positions')).toBeNull();
-    });
+    }, TEST_TIMEOUT);
 });

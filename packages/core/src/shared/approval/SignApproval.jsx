@@ -512,9 +512,11 @@ export function SignApproval({ id, kind, payload: request, onReject }) {
             params: resolvedPayload?.payload || {},
             balances: decoderLib.balancesFromSdk(previewBalances.sdkShape),
             feeEstimate: '0',
+            source: previewBalances.fromAddress,
             chainId,
             chainRegistry,
         });
+        if (result?.incomplete) return [];
         return (result?.deltas || [])
             .filter((delta) => !delta.isFee && delta.tick && delta.after !== '')
             .map((delta, index) => ({
@@ -1375,11 +1377,16 @@ export function SignApproval({ id, kind, payload: request, onReject }) {
             chainName: descriptor?.displayName || '',
         });
     const requestingSite = siteNameFromOrigin(origin);
+    // A transaction's origin has its own box above, so its sentence names the
+    // site only where it leads to the address row.
+    const leadsToAddress = kind === 'signPsbt' || kind === 'coSign'
+        ? sentenceLeadsToAddress(baseHead, confirmationDecoded)
+        : undefined;
     let confirmationHead = {
         ...baseHead,
-        sentence: kind === 'signPsbt'
+        sentence: kind === 'signPsbt' && !leadsToAddress
             ? baseHead.sentence
-            : sentenceForSite(baseHead.sentence, requestingSite),
+            : sentenceForSite(baseHead.sentence, requestingSite, leadsToAddress),
     };
     if (kind === 'signIn' && requestingSite) {
         confirmationHead = {
@@ -1457,8 +1464,8 @@ export function SignApproval({ id, kind, payload: request, onReject }) {
             sentence: confirmationHead.sentence,
             name: confirmationHead.name,
             address: confirmationHead.address,
-            // Every recipient a multi-send action names gets its own row.
-            kind: formattedIntent && confirmationHead.kind === 'multiSend' ? null : confirmationHead.kind,
+            // Every recipient of a multi-send gets its own row.
+            kind: confirmationHead.kind === 'multiSend' ? null : confirmationHead.kind,
             summary: confirmationSummary,
         // A batch step and a row that names a receiver are shown whole.
         }).map((fact) => (isShownWhole(fact.label) || fact.testId === 'confirm-raw-parameter'
@@ -1828,11 +1835,26 @@ function siteNameFromOrigin(origin) {
     }
 }
 
-function sentenceForSite(sentence, site) {
+/**
+ * True when the sentence stops where the address row takes over: the described
+ * action names that address at this place. A send always ends there, whatever
+ * the language.
+ *
+ * @param {{ kind: string, sentence: string, address: string|null }} head
+ * @param {{ summary?: string }|null|undefined} decoded
+ * @returns {boolean}
+ */
+function sentenceLeadsToAddress(head, decoded) {
+    const [described] = String(decoded?.summary || '').split('\n');
+    return Boolean(head.address) && described.includes(head.address)
+        && (head.kind === 'send' || /\b(?:to|for)$/i.test(head.sentence));
+}
+
+function sentenceForSite(sentence, site, leadsToAddress) {
     const sentenceText = String(sentence || '').trim();
     if (!site) return sentenceText;
     const base = sentenceText.replace(/[.]+$/, '');
-    if (/\bto$/i.test(base)) {
+    if (leadsToAddress ?? /\bto$/i.test(base)) {
         return t('screen.SignApproval.addressBelowForSite', {
             sentence: base,
             site,

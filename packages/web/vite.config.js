@@ -447,8 +447,8 @@ export default defineConfig({
     // The real-SDK venue also pre-bundles the pre-flight amount validators that
     // hostBridge loads by path; off the flag that load fails and reports pass through.
     optimizeDeps: process.env.VITE_XCHAIN_REAL_SDK === '1'
-        ? { include: ['xchain-sdk', 'xchain-sdk/src/wallet.js', 'xchain-sdk/src/carrier/bind_action_carrier.js', 'xchain-sdk/src/carrier/bind_reveal_inputs.js', 'xchain-sdk/src/protocol/formats.js', 'xchain-sdk/src/decoder/parse.js', 'xchain-sdk/src/decoder/describe.js', 'xchain-sdk/src/cosigner/envelope.js', 'xchain-sdk/src/preflight/numeric.js', 'xchain-sdk/src/preflight/checks/amount_format.js'] }
-        : { include: ['xchain-sdk/src/wallet.js', 'xchain-sdk/src/carrier/bind_action_carrier.js', 'xchain-sdk/src/carrier/bind_reveal_inputs.js', 'xchain-sdk/src/protocol/formats.js', 'xchain-sdk/src/decoder/parse.js', 'xchain-sdk/src/decoder/describe.js', 'xchain-sdk/src/cosigner/envelope.js'], exclude: ['xchain-sdk'] },
+        ? { include: ['xchain-sdk', 'xchain-sdk/src/wallet.js', 'xchain-sdk/src/carrier/bind_action_carrier.js', 'xchain-sdk/src/carrier/bind_reveal_inputs.js', 'xchain-sdk/src/protocol/formats.js', 'xchain-sdk/src/decoder/parse.js', 'xchain-sdk/src/decoder/describe.js', 'xchain-sdk/src/cosigner/envelope.js', 'xchain-sdk/src/protocol/format_selector.js', 'xchain-sdk/src/utils/utility/number_format.js', 'xchain-sdk/src/preflight/numeric.js', 'xchain-sdk/src/preflight/checks/amount_format.js'] }
+        : { include: ['xchain-sdk/src/wallet.js', 'xchain-sdk/src/carrier/bind_action_carrier.js', 'xchain-sdk/src/carrier/bind_reveal_inputs.js', 'xchain-sdk/src/protocol/formats.js', 'xchain-sdk/src/decoder/parse.js', 'xchain-sdk/src/decoder/describe.js', 'xchain-sdk/src/cosigner/envelope.js', 'xchain-sdk/src/protocol/format_selector.js', 'xchain-sdk/src/utils/utility/number_format.js'], exclude: ['xchain-sdk'] },
     // Old-but-capable WebViews (below the soft floor in
     // src/platform/webviewFloor.js) drop any declaration that uses
     // `color-mix()`; this appends an `@supports not (...)` copy of each

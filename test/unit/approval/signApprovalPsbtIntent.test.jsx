@@ -132,7 +132,7 @@ afterEach(() => {
 });
 
 describe('SignApproval signPsbt intent', () => {
-    it('summarizes a many-recipient bare payment without recipient rows or change', async () => {
+    it('summarizes a many-recipient bare payment with a row for each recipient and none for change', async () => {
         const recipientA = 'bcrt1qrecipientaaaaaaaaaaaaaaaaaaaaaaaaaa';
         const recipientB = 'bcrt1qrecipientbbbbbbbbbbbbbbbbbbbbbbbbbb';
         messaging.parsePsbt.mockResolvedValue({
@@ -167,14 +167,14 @@ describe('SignApproval signPsbt intent', () => {
             .toHaveTextContent('Send 0.0014 BTC to 2 recipients'));
         const facts = screen.getByTestId('confirm-facts');
         expect([...facts.querySelectorAll('dt')].map((node) => node.textContent)).toEqual([
+            'Recipient 1',
+            'Recipient 2',
             'Signing with',
             'Network',
             'Network fee',
         ]);
-        expect(facts).not.toHaveTextContent(recipientA);
-        expect(facts).not.toHaveTextContent(recipientB);
-        expect(facts).not.toHaveTextContent('0.0012 BTC');
-        expect(facts).not.toHaveTextContent('0.0002 BTC');
+        expect(facts).toHaveTextContent(`0.0012 BTC to ${recipientA}`);
+        expect(facts).toHaveTextContent(`0.0002 BTC to ${recipientB}`);
         expect(facts).toHaveTextContent('0.00005 BTC');
         expect(facts).not.toHaveTextContent('bcrt1qownaddressownaddress');
         expect(screen.queryByTestId('psbt-input')).toBeNull();
@@ -635,7 +635,7 @@ describe('SignApproval 360x600 layout', () => {
         expect(signCss).toMatch(/\.footer\s*\{[^}]*flex-direction:\s*column;[^}]*min-width:\s*0/s);
     });
 
-    it('keeps a many-recipient transaction to its decoded summary without raw output rows', async () => {
+    it('keeps a many-recipient transaction to its recipient rows without raw output rows', async () => {
         setApprovalViewport();
         const outputs = Array.from({ length: 24 }, (_, index) => ({
             address: `bcrt1q${String(index).padStart(2, '0')}${'destination'.repeat(16)}`,
@@ -666,12 +666,12 @@ describe('SignApproval 360x600 layout', () => {
             .toHaveTextContent('24 recipients'));
         const facts = screen.getByTestId('confirm-facts');
         expect([...facts.querySelectorAll('dt')].map((node) => node.textContent)).toEqual([
+            ...outputs.map((_output, index) => `Recipient ${index + 1}`),
             'Signing with',
             'Network',
             'Network fee',
         ]);
-        expect(facts).not.toHaveTextContent(outputs[0].address);
-        expect(facts).not.toHaveTextContent(outputs[23].address);
+        for (const { address } of outputs) expect(facts).toHaveTextContent(`BTC to ${address}`);
         expect(screen.queryByTestId('psbt-input')).toBeNull();
         expect(screen.queryByTestId('psbt-output')).toBeNull();
 

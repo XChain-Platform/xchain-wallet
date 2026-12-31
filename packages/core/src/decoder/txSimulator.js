@@ -89,6 +89,9 @@
  * @property {BalanceDelta[]} deltas
  * @property {SideEffect[]}   sideEffects
  * @property {string[]}       notes
+ * @property {true}           [incomplete]  set when the rows may leave out part of the change.
+ *                                          They still state what each projected step spends, but
+ *                                          `after` must not be shown as the final balance.
  */
 
 // `descriptor.coin` is long-form ('bitcoin' / 'litecoin' / 'dogecoin');
@@ -164,6 +167,7 @@ function simulateActionData({
     // principal in first), and so a new action type gets it for free.
     applyProtocolFee(result, balMap, coinTick, protocolFee);
     blankUnknownBalances(result, balances, coinTick);
+    if (!projectsEveryChange(action, p, source, result.deltas)) result.incomplete = true;
     // Say WHY the coin post-state is absent. Without this the row reads as a
     // rendering gap rather than as a fact about the transaction, and the token
     // rows beside it (which are still exact) lose their credibility with it.
@@ -188,6 +192,41 @@ function simulateBody(action, p, balMap, coinTick, feeEstimate, source, chainId,
     if (action === 'BATCH') return simulateBatch(p, balMap, coinTick, feeEstimate, source, chainId, chainRegistry);
 
     return genericFallback(action, balMap, coinTick, feeEstimate);
+}
+
+// Whether each row's `after` is the balance the whole action leaves. A step
+// the projector doesn't know makes every row of its batch uncertain, since it
+// can move any token the other steps touch.
+function projectsEveryChange(action, p, source, deltas) {
+    // An unresolved `^id` reference has no balance row to start from.
+    if (deltas.some((d) => String(d.tick).startsWith('^'))) return false;
+    if (action === 'BATCH') {
+        const commands = Array.isArray(p.COMMANDS) ? p.COMMANDS : [];
+        return commands.every((cmd) => projectsBatchStep(cmd?.action, cmd?.params ?? {}, source));
+    }
+    // An opening dispenser can owe an XCHAIN fee on top of its escrow.
+    if (action === 'DISPENSER' && upper(p.GIVE_TICK) === 'XCHAIN') return !dispenserOwesFee(p);
+    return true;
+}
+
+// Only steps whose full effect on the source follows from their own fields.
+// ISSUE and changes to a stored list are absent because they can charge an
+// XCHAIN fee, SWEEP because its result depends on the steps around it.
+function projectsBatchStep(action, p, source) {
+    if (!p || typeof p !== 'object' || Array.isArray(p)) return false;
+    const movesOneToken = (tick, amount) => !Array.isArray(tick) && str(tick) !== '' && isDecimal(amount);
+    if (action === 'SEND' || action === 'DESTROY') return movesOneToken(p.TICK, p.AMOUNT);
+    if (action === 'MINT') {
+        const destination = str(p.DESTINATION);
+        return movesOneToken(p.TICK, p.AMOUNT) && (destination === '' || destination !== str(source));
+    }
+    if (action === 'DISPENSER') return movesOneToken(p.GIVE_TICK, p.GIVE_ESCROW) && !dispenserOwesFee(p);
+    if (action === 'LIST') return str(p.LIST_ACTION_INDEX) === '';
+    return action === 'BROADCAST';
+}
+
+function dispenserOwesFee(p) {
+    return str(p.EXPIRATION) !== '' || str(p.GIVE_OWNERSHIP) === '1';
 }
 
 // --- per-action simulators -----------------------------------------------
@@ -876,11 +915,12 @@ function pos(amount) {
 }
 
 function unsignedDecimal(value) {
-    const decimal = String(value).trim();
-    if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(decimal)) {
-        throw new TypeError('Malformed decimal value');
-    }
-    return decimal;
+    if (!isDecimal(value)) throw new TypeError('Malformed decimal value');
+    return String(value).trim();
+}
+
+function isDecimal(value) {
+    return /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(String(value).trim());
 }
 
 function stripLeadingMinus(s) {

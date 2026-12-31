@@ -319,8 +319,9 @@
           "from": "tb1qexampleaddress",
           "action": "SEND",
           "params": {
-            "destination": "tb1qdestinationaddress",
-            "quantity": 1250
+            "tick": "PEPECREATURE",
+            "amount": "1250",
+            "destination": "tb1qdestinationaddress"
           }
         },
         "return": "https://request.example/connect/return",
