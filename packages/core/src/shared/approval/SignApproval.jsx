@@ -512,9 +512,11 @@ export function SignApproval({ id, kind, payload: request, onReject }) {
             params: resolvedPayload?.payload || {},
             balances: decoderLib.balancesFromSdk(previewBalances.sdkShape),
             feeEstimate: '0',
+            source: previewBalances.fromAddress,
             chainId,
             chainRegistry,
         });
+        if (result?.incomplete) return [];
         return (result?.deltas || [])
             .filter((delta) => !delta.isFee && delta.tick && delta.after !== '')
             .map((delta, index) => ({
