@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 vi.mock('../../../packages/core/src/shared/hooks/useFeeFiat.js', () => ({
     useFeeFiat: () => ({
@@ -62,6 +62,50 @@ afterAll(() => vi.unstubAllGlobals());
 afterEach(cleanup);
 
 describe('SignApproval Confirm Standard', () => {
+    async function renderAction(action, params) {
+        render(
+            <SignApproval
+                id="balance-after"
+                kind="signAction"
+                payload={{
+                    origin: 'https://app.example/request',
+                    chainId: 'bitcoin-mainnet',
+                    action,
+                    payload: { from: { address: 'bc1qsourceaddress' }, ...params },
+                }}
+                onReject={() => {}}
+            />,
+        );
+        await screen.findByTestId('confirm-signing-wallet');
+        // The balance read settles in the same turn as the wallet read.
+        await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 50); }); });
+    }
+    const send = (AMOUNT, DESTINATION = 'bc1qrecipientaddress') => ({
+        action: 'SEND', params: { TICK: 'ABC', AMOUNT, DESTINATION },
+    });
+
+    it('shows the balance after a batch whose every step is projected', async () => {
+        await renderAction('BATCH', { COMMANDS: [send('5'), send('20')] });
+        expect(screen.getByText('Balance after (ABC)')).toBeInTheDocument();
+        expect(screen.getByText('9,975 ABC')).toBeInTheDocument();
+    });
+
+    it('shows no balance after a batch with a step it does not project', async () => {
+        await renderAction('BATCH', {
+            COMMANDS: [send('5'), {
+                action: 'ORDER',
+                params: { VERSION: '0', GIVE_COIN: 'BTC', GIVE_TICK: 'ABC', GIVE_AMOUNT: '20', GET_COIN: 'BTC', GET_AMOUNT: '0.002' },
+            }],
+        });
+        expect(screen.getByTestId('confirm-network')).toHaveTextContent('Bitcoin');
+        expect(screen.queryByText(/Balance after/)).toBeNull();
+    });
+
+    it('shows no changed balance for a send to the signing address', async () => {
+        await renderAction('SEND', send('5', 'bc1qsourceaddress').params);
+        expect(screen.queryByText(/Balance after/)).toBeNull();
+    });
+
     it('renders sign-message provenance, signer facts, and the verbatim message without parsed rows', async () => {
         const message = [
             'app.example wants you to sign in with your account:',
@@ -134,7 +178,7 @@ describe('SignApproval Confirm Standard', () => {
         expect(screen.getByTestId('confirm-facts').querySelector('dd'))
             .toBe(screen.getByTestId('confirm-address'));
         expect(screen.queryByTestId('confirm-total-main')).toBeNull();
-        expect(screen.getByTestId('confirm-fee-network')).toHaveTextContent('0.000015 BTC');
+        expect(screen.getByTestId('confirm-fee-network')).toHaveTextContent('Not known yet');
         expect(screen.getByTestId('confirm-fee-network').closest('[data-testid="confirm-facts"]')).not.toBeNull();
         expect(screen.getByTestId('confirm-network')).toHaveTextContent('Bitcoin');
         expect(screen.getByTestId('confirm-facts')).toHaveTextContent('Invoice 42');

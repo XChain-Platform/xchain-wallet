@@ -26,6 +26,7 @@ const RELEASE_SDK_PINS = Object.freeze([
     `npm:@dankest-llc/xchain-sdk@${['1', '0', '0'].join('.')}`, // an SDK release, not a wallet version
     'npm:@dankest-llc/xchain-sdk@1.0.10',
     'npm:@dankest-llc/xchain-sdk@1.0.13',
+    'npm:@dankest-llc/xchain-sdk@1.0.14',
 ]);
 const SDK_PIN_PATTERN = /^npm:@dankest-llc\/xchain-sdk@[0-9]+\.[0-9]+\.[0-9]+$/;
 const repoFile = (path) => fileURLToPath(new URL(`../../../${path}`, import.meta.url));

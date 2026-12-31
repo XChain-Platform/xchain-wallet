@@ -28,7 +28,6 @@ const messages = {
     'extension.sign.providerSignInAs': 'Войти как',
     'extension.sign.providerNoSignInAddress': 'У этого сайта нет адреса, с которым разрешён вход.',
     'extension.sign.passwordHint': 'Для подписи нужен пароль. Он останется в этом окне.',
-    'extension.sign.feeSetBySite': 'Задано сайтом{rate}',
     'extension.sign.protocolFeeUnavailable': 'Не удалось проверить комиссию протокола. Повторите попытку.',
     'extension.sign.protocolFeeChecking': 'Кошелёк всё ещё проверяет комиссию протокола. Повторите попытку после завершения проверки.',
     'extension.sign.retry': 'Проверить снова',

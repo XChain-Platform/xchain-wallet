@@ -30,7 +30,7 @@
 // → signer → watcher round-trip is symmetrical at the wire format.
 
 import { normalizeSource } from './sendToken.js';
-import { isBareNativePayment, nativePaymentOutput } from './nativePayment.js';
+import { isBareNativePayment, nativeSendOutput } from './nativePayment.js';
 import { prepareGatedSend } from './gatedSendGuard.js';
 import { capRbfToDescriptor } from './rbfCap.js';
 import { withDefaultFeePerKb } from './feeEstimate.js';
@@ -147,12 +147,7 @@ export async function buildSendPsbt(opts) {
 
     // D-9: a native-coin send must pay the recipient a real output; the SEND
     // OP_RETURN alone moves no value. Token sends return null and are unchanged.
-    const nativeOut = nativePaymentOutput({
-        tick: legs[0].tick,
-        amount: legs[0].amount,
-        destination: legs[0].to,
-        descriptor,
-    });
+    const nativeOut = nativeSendOutput(actionData, descriptor);
 
     const encoded = await encoder.createTx({
         ...(bareNativePayment ? {} : { data: createResult.actionString }),

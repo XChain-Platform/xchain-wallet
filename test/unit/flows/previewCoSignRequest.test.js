@@ -24,7 +24,10 @@ const MASTER_KEY = new Uint8Array(32).fill(7);
 function mkSdkRegistry({ decoded, verdict }) {
     const calls = { decode: [], policy: [] };
     const sdk = {
-        wallet: { getBitcoinNetwork: () => ({ bech32: 'bcrt' }) },
+        wallet: {
+            getBitcoinNetwork: () => ({ bech32: 'bcrt' }),
+            decomposePsbt: () => ({ inputs: [{ value: 10000 }], outputs: [{ value: 9000 }] }),
+        },
         coSigner: {
             decodeActionFromPsbt: (psbt, opts) => { calls.decode.push({ psbt, opts }); return decoded; },
             evaluatePolicy: (policy, actionData, windowUsage) => {

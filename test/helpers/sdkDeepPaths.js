@@ -65,6 +65,7 @@ export const SDK_DEEP_PATHS = {
     musig2: ['src/musig2.js'],
     policyEvaluator: ['src/cosigner/policy_evaluator.js'],
     networks: ['src/networks.js'],
+    numberFormat: ['src/utils/utility/number_format.js'],
     pinnedCheckpoints: ['src/protocol/pinned_checkpoints.js'],
     preflightAmountFormat: ['src/preflight/checks/amount_format.js'],
     preflightNumeric: ['src/preflight/numeric.js'],

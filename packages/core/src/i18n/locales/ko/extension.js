@@ -41,7 +41,6 @@ const messages = {
     'extension.sign.providerSignInAs': "다음 계정으로 로그인",
     'extension.sign.providerNoSignInAddress': "이 사이트에는 로그인할 수 있는 주소가 없습니다.",
     'extension.sign.passwordHint': "서명하려면 비밀번호가 필요합니다. 비밀번호는 이 창 안에서만 사용됩니다.",
-    'extension.sign.feeSetBySite': "사이트에서 설정{rate}",
     'extension.sign.protocolFeeUnavailable': '프로토콜 수수료를 확인할 수 없습니다. 다시 시도하세요.',
     'extension.sign.protocolFeeChecking': '지갑에서 아직 프로토콜 수수료를 확인하고 있습니다. 확인이 끝나면 다시 시도하세요.',
     'extension.sign.retry': '다시 확인',

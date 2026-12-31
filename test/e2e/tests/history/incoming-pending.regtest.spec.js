@@ -83,6 +83,7 @@ import {
 import {
     expectConfirmModal,
     explorerJson,
+    forgetStoredReads,
     fundAddress,
     minerRpc,
     mintXchain,
@@ -217,6 +218,7 @@ async function payTheSubject(browser, page, { beforePayment, alsoPay } = {}) {
         // so the mint's change output has to be in a block already.
         await mintXchain(payer.page, MINT_AMOUNT);
         await waitForTokenBalance(payerAddress, TICK, MINT_AMOUNT);
+        await forgetStoredReads(payer.page);
         await payer.page.goto('/');
         await unlockAfterReload(payer.page, PASSWORD);
     });

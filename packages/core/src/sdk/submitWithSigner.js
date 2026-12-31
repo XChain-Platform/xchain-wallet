@@ -45,7 +45,7 @@ import { applyNativeFeePreflight } from './nativeFeePreflight.js';
 import { annotateEncoderFeeRequirement } from './encoderErrors.js';
 import { applyOracleFeePreflight } from './oracleFeePreflight.js';
 import {
-    isBareNativePayment, withNativePaymentOutput, hasNativePaymentOutput, nativePaymentOutput,
+    isBareNativePayment, withNativePaymentOutput, hasNativePaymentOutput, nativeSendOutput,
 } from '../flows/nativePayment.js';
 import { recordPendingCommit, clearPendingCommit } from '../shared/utils/envelopeRecoveryMemory.js';
 import { isAlreadyOnNetworkRejection, isBroadcastUnanswered } from '../flows/broadcastPermanence.js';
@@ -54,7 +54,7 @@ import { assertRevealSpendsCommitLegs } from './p2shRevealInputs.js';
 import { assertRevealPaysApprovedOutputs } from './p2shRevealOutputs.js';
 import { compiledPayloadByteLen, envelopeEncoderOpts } from '../flows/envelopeSelection.js';
 import { chunkLaneOpener, signerSubject } from '../shared/utils/chunkLaneCopy.js';
-import { assertBuiltActionMatchesIntent } from '../flows/verifyBuiltAction.js';
+import { assertActionWasApproved, assertBuiltActionMatchesIntent } from '../flows/verifyBuiltAction.js';
 import { isDeviceSignerKind } from '../schemas/constants.js';
 import { buildExpectedOutputs } from '../flows/confirmChecks.js';
 import { changeOutputsForPsbt } from '../signers/changeOutputs.js';
@@ -326,6 +326,7 @@ export function assertCompleteEnvelope(built, action) {
  * @property {boolean} [verifyBuiltTx]   accepted for existing callers and ignored: the atomic path always runs the
  *                                       confirm pipeline's tamper checks on the PSBT the encoder returns before the
  *                                       signer sees it (flows/verifyBuiltAction.js), whatever this says.
+ * @property {string} [approvedActionString] the string an approval showed before this build; any other action is refused unsigned
  */
 
 /**
@@ -363,6 +364,7 @@ export async function submitWithSigner({
     onProgress = () => {},
     beforeBroadcast,
     assertBroadcastAllowed,
+    approvedActionString,
 }) {
     if (!sdkRegistry) throw new Error('submitWithSigner: sdkRegistry is required');
     if (!actionData?.action) throw new Error('submitWithSigner: actionData.action is required');
@@ -500,6 +502,11 @@ export async function submitWithSigner({
         // would produce different bytes depending on which route built it.
         bareNativePayment = isBareNativePayment(actionData, chainRegistry?.get(chainId));
         createResult = bareNativePayment ? null : sdk.actions.createAction(actionData);
+        if (approvedActionString !== undefined) {
+            assertActionWasApproved({
+                approvedActionString, actionData, actionString: createResult ? createResult.actionString : null,
+            });
+        }
 
         const envelopeRequest = createResult
             ? envelopeEncoderOpts({
@@ -603,13 +610,7 @@ export async function submitWithSigner({
         // Step 1e: fail closed rather than sign a native send that pays nobody.
         // The Step 1a fold makes this unreachable today; it is here so the next
         // route that skips it fails loudly instead of broadcasting.
-        const paymentParams = actionData?.params || {};
-        const owedPayment = nativePaymentOutput({
-            tick: paymentParams.TICK,
-            amount: paymentParams.AMOUNT,
-            destination: paymentParams.DESTINATION,
-            descriptor: paymentDescriptor,
-        });
+        const owedPayment = nativeSendOutput(actionData, paymentDescriptor);
         if (owedPayment && !hasNativePaymentOutput(actionData, paymentDescriptor, effectiveEncoderOpts)) {
             throw new Error(
                 'submitWithSigner: a native-coin send must carry its destination payment output',

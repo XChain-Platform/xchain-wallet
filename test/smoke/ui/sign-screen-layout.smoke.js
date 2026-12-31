@@ -150,7 +150,7 @@ assert.equal(en['extension.sign.warningNoun.signIn'], 'sign-in', 'English warnin
 
 assert.match(signSrc, /const requestingSite = siteNameFromOrigin\(origin\)/,
     'the requesting origin is reduced to a safe site name');
-assert.match(signSrc, /sentence: kind === 'signPsbt'[\s\S]{0,120}sentenceForSite\(baseHead\.sentence, requestingSite\)/,
+assert.match(signSrc, /sentence: kind === 'signPsbt'[\s\S]{0,120}sentenceForSite\(baseHead\.sentence, requestingSite, leadsToAddress\)/,
     'the one confirmation sentence names the requesting site');
 assert.match(
     signSrc,
@@ -189,7 +189,7 @@ assert.match(sendSrc, /<ConfirmDecisionFooter\b/,
     'Send review renders the shared warning slot and button pair');
 assert.doesNotMatch(sendSrc, /^\s*<(?:ActionIntentSummary|PreflightPanel|BalanceChanges)\b/m,
     'Send review has none of the retired review panels');
-assert.match(confirmStandardSrc, /const addressFacts = withAddressFact\(\{ facts: actionFacts, address, addressIsSource, addressLabel \}\)/,
+assert.match(confirmStandardSrc, /const addressFacts = withAddressFact\(\{ facts: actionFacts, address, addressIsSource, addressLabel, wholeAddress \}\)/,
     'the primary address enters the facts card before every other detail');
 assert.match(confirmStandardSrc, /const orderedFacts = facts/,
     'the facts renderer preserves the order selected by Confirm Standard');

@@ -47,6 +47,7 @@ import { readShownTxid } from '../../fixtures/pendingHistory.js';
 import { createWallet, expect, gotoSection, mainButton, test } from '../../fixtures/wallet.js';
 import {
     REGTEST_CHAIN_LABEL,
+    forgetStoredReads,
     fundAddress,
     mintXchain,
     nudgeChain,
@@ -185,6 +186,7 @@ test.describe('multi-recipient SEND on regtest', () => {
 
             await mintXchain(page, MINT_XCHAIN);
             await waitForTokenBalance(sender, 'XCHAIN', MINT_XCHAIN);
+            await forgetStoredReads(page);
 
             // The mint left the shell on its terminal screen; come back to a
             // clean unlocked Home before composing.

@@ -132,7 +132,7 @@ afterEach(() => {
 });
 
 describe('SignApproval signPsbt intent', () => {
-    it('summarizes a many-recipient bare payment without recipient rows or change', async () => {
+    it('summarizes a many-recipient bare payment with a row for each recipient and none for change', async () => {
         const recipientA = 'bcrt1qrecipientaaaaaaaaaaaaaaaaaaaaaaaaaa';
         const recipientB = 'bcrt1qrecipientbbbbbbbbbbbbbbbbbbbbbbbbbb';
         messaging.parsePsbt.mockResolvedValue({
@@ -167,14 +167,14 @@ describe('SignApproval signPsbt intent', () => {
             .toHaveTextContent('Send 0.0014 BTC to 2 recipients'));
         const facts = screen.getByTestId('confirm-facts');
         expect([...facts.querySelectorAll('dt')].map((node) => node.textContent)).toEqual([
+            'Recipient 1',
+            'Recipient 2',
             'Signing with',
             'Network',
             'Network fee',
         ]);
-        expect(facts).not.toHaveTextContent(recipientA);
-        expect(facts).not.toHaveTextContent(recipientB);
-        expect(facts).not.toHaveTextContent('0.0012 BTC');
-        expect(facts).not.toHaveTextContent('0.0002 BTC');
+        expect(facts).toHaveTextContent(`0.0012 BTC to ${recipientA}`);
+        expect(facts).toHaveTextContent(`0.0002 BTC to ${recipientB}`);
         expect(facts).toHaveTextContent('0.00005 BTC');
         expect(facts).not.toHaveTextContent('bcrt1qownaddressownaddress');
         expect(screen.queryByTestId('psbt-input')).toBeNull();
@@ -523,6 +523,29 @@ describe('SignApproval signPsbt intent', () => {
         expect(status).toHaveTextContent("doesn't explain");
     });
 
+    it.each(['p2sh', 'p2wsh'])('names the service fee on a %s address', async (scriptType) => {
+        messaging.requoteNativeFee.mockResolvedValue({ feeDestination: 'script-fee-address' });
+        const open = (id, address) => {
+            messaging.parsePsbt.mockResolvedValue({
+                decomposed: {
+                    inputs: [{ address: 'bcrt1qownaddressownaddress', value: 150000 }],
+                    outputs: [
+                        { address, value: 5000, scriptType },
+                        { address: 'bcrt1qownaddressownaddress', value: 144500, scriptType: 'p2wpkh' },
+                    ],
+                },
+                action: { actionString: 'MINT|1|JDOG|1', action: 'MINT', version: 1 },
+                actionDecodeReason: null,
+            });
+            render(<SignApproval id={id} kind="signPsbt" payload={{
+                chainId: 'bitcoin-regtest', payload: { psbtHex: 'deadbeefcafe' },
+            }} onReject={() => {}} />);
+        };
+        open(`fee-${scriptType}`, 'script-fee-address');
+        await waitFor(() => expect(screen.getByTestId('confirm-facts')).toHaveTextContent('Service fee'));
+        expect(document.body).not.toHaveTextContent("doesn't explain");
+    });
+
     it('shows the native amount paid to a decoded destination', async () => {
         render(<SignApproval id="shown-output" kind="signPsbt" payload={{
             chainId: 'bitcoin-regtest', payload: { psbtHex: 'deadbeefcafe' },
@@ -612,7 +635,7 @@ describe('SignApproval 360x600 layout', () => {
         expect(signCss).toMatch(/\.footer\s*\{[^}]*flex-direction:\s*column;[^}]*min-width:\s*0/s);
     });
 
-    it('keeps a many-recipient transaction to its decoded summary without raw output rows', async () => {
+    it('keeps a many-recipient transaction to its recipient rows without raw output rows', async () => {
         setApprovalViewport();
         const outputs = Array.from({ length: 24 }, (_, index) => ({
             address: `bcrt1q${String(index).padStart(2, '0')}${'destination'.repeat(16)}`,
@@ -643,12 +666,12 @@ describe('SignApproval 360x600 layout', () => {
             .toHaveTextContent('24 recipients'));
         const facts = screen.getByTestId('confirm-facts');
         expect([...facts.querySelectorAll('dt')].map((node) => node.textContent)).toEqual([
+            ...outputs.map((_output, index) => `Recipient ${index + 1}`),
             'Signing with',
             'Network',
             'Network fee',
         ]);
-        expect(facts).not.toHaveTextContent(outputs[0].address);
-        expect(facts).not.toHaveTextContent(outputs[23].address);
+        for (const { address } of outputs) expect(facts).toHaveTextContent(`BTC to ${address}`);
         expect(screen.queryByTestId('psbt-input')).toBeNull();
         expect(screen.queryByTestId('psbt-output')).toBeNull();
 

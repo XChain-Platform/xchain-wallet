@@ -496,6 +496,73 @@ describe('simulateAction', () => {
         });
     });
 
+    describe('incomplete projections', () => {
+        const SEND = { action: 'SEND', params: { TICK: 'XCHAIN', AMOUNT: '5', DESTINATION: 'bc1qother' } };
+        const project = (action, params) => simulateAction({
+            action,
+            params,
+            balances: balances('BTC', '1', [['XCHAIN', '1000'], ['ABC', '50']]),
+            feeEstimate: '0',
+            source: 'bc1qsource',
+            chainId: 'bitcoin-mainnet',
+            chainRegistry,
+        });
+        const batch = (...steps) => project('BATCH', { COMMANDS: [SEND, ...steps] });
+
+        it.each([
+            ['ORDER', { VERSION: '0', GIVE_TICK: 'XCHAIN', GIVE_AMOUNT: '20', GET_COIN: 'BTC', GET_AMOUNT: '0.002' }],
+            ['ORDER', { VERSION: '1', ORDER_ACTION_INDEX: '41' }],
+            ['SWAP', { VERSION: '0', GIVE_TICK: 'XCHAIN', GIVE_AMOUNT: '20', GET_TICK: 'ABC', GET_AMOUNT: '2' }],
+            ['STAKE', { VERSION: '2', AMOUNT: '20', SIGNING_PUBKEY: '02' }],
+            ['DEPOSIT', { CONTRACT_ACTION_INDEX: '41', TICK: 'XCHAIN', QUANTITY: '20' }],
+            ['AIRDROP', { TICK: 'XCHAIN', AMOUNT: '2', LIST_ACTION_INDEX: '41' }],
+            ['DIVIDEND', { TICK: 'ABC', DIVIDEND_TICK: 'XCHAIN', AMOUNT: '1' }],
+            ['SWEEP', { DESTINATION: 'bc1qother', BALANCES: '1' }],
+            ['ISSUE', { VERSION: '0', TICK: 'NEW', MAX_SUPPLY: '10' }],
+            ['LIST', { VERSION: '2', LIST_ACTION_INDEX: '41' }],
+            ['DISPENSER', { VERSION: '2', DISPENSER_ACTION_INDEX: '41', GIVE_ESCROW: '20' }],
+            ['DISPENSER', {
+                VERSION: '0', GIVE_TICK: 'ABC', GIVE_AMOUNT: '1', GIVE_ESCROW: '20', GET_AMOUNT: '1', EXPIRATION: '1900000000',
+            }],
+            ['SEND', { VERSION: '1', TICK: 'XCHAIN', AMOUNT: ['1', '2'], DESTINATION: ['bc1qa', 'bc1qb'] }],
+            ['SEND', { TICK: '^41', AMOUNT: '1', DESTINATION: 'bc1qother' }],
+            ['MINT', { TICK: 'XCHAIN', AMOUNT: '3', DESTINATION: 'bc1qsource' }],
+            ['FUTURE_ACTION', {}],
+            ['BATCH', { COMMANDS: [SEND] }],
+        ])('marks a batch with a %s step %j', (action, params) => {
+            const r = batch({ action, params });
+            expect(r.incomplete).toBe(true);
+        });
+
+        it('marks a batch with an unreadable step', () => {
+            expect(batch(null).incomplete).toBe(true);
+            expect(batch({ action: 'SEND', params: 'x' }).incomplete).toBe(true);
+        });
+
+        it.each([
+            ['SEND', { TICK: 'XCHAIN', AMOUNT: '7', DESTINATION: 'bc1qother' }, '988'],
+            ['SEND', { TICK: 'XCHAIN', AMOUNT: '7', DESTINATION: 'bc1qsource' }, '995'],
+            ['DESTROY', { TICK: 'XCHAIN', AMOUNT: '7' }, '988'],
+            ['MINT', { TICK: 'XCHAIN', AMOUNT: '7' }, '1002'],
+            ['MINT', { TICK: 'XCHAIN', AMOUNT: '7', DESTINATION: 'bc1qother' }, '995'],
+            ['BROADCAST', { MESSAGE: 'hello' }, '995'],
+            ['LIST', { VERSION: '0', TYPE: '1', ITEM: ['ABC'] }, '995'],
+            ['DISPENSER', { VERSION: '0', GIVE_TICK: 'XCHAIN', GIVE_AMOUNT: '1', GIVE_ESCROW: '20', GET_AMOUNT: '1' }, '975'],
+        ])('leaves a batch with a %s step %j unmarked', (action, params, after) => {
+            const r = batch({ action, params });
+            expect(r).not.toHaveProperty('incomplete');
+            expect(r.deltas.find((d) => d.tick === 'XCHAIN').after).toBe(after);
+        });
+
+        it('marks a single action only when its own row is not exact', () => {
+            const dispenser = { VERSION: '0', GIVE_AMOUNT: '1', GIVE_ESCROW: '20', GET_AMOUNT: '1', EXPIRATION: '1900000000' };
+            expect(project('DISPENSER', { ...dispenser, GIVE_TICK: 'XCHAIN' }).incomplete).toBe(true);
+            expect(project('DISPENSER', { ...dispenser, GIVE_TICK: 'ABC' })).not.toHaveProperty('incomplete');
+            expect(project('SEND', { TICK: '^41', AMOUNT: '1', DESTINATION: 'bc1qother' }).incomplete).toBe(true);
+            expect(project('SEND', SEND.params)).not.toHaveProperty('incomplete');
+        });
+    });
+
     describe('generic fallback', () => {
         it('produces a fee row and a not-simulated note', () => {
             const r = simulateAction({

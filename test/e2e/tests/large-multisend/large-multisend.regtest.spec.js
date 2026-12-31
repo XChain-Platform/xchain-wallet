@@ -31,6 +31,7 @@ import {
     approveConfirm,
     expectConfirmModal,
     explorerJson,
+    forgetStoredReads,
     fundAddress,
     mintXchain,
     readReceiveAddress,
@@ -408,6 +409,7 @@ test.describe('large multi-send on regtest', () => {
                 await waitForTokenBalance(sender, 'XCHAIN', minted);
             }
             await waitForTokenBalance(sender, 'XCHAIN', mintXchainTotal);
+            await forgetStoredReads(page);
             await page.reload();
             await unlockAfterReload(page, WALLET_UNLOCK);
         });

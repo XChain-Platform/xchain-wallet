@@ -27,6 +27,7 @@ import { WINDOW_HISTORY_PENDING, historyReadyAt } from '../cosigner/windowCovera
 import { evaluateAllowedTicks, nativeTickForChain, sdkValueUnreadable } from '../cosigner/allowedTicks.js';
 import { policyForSdk } from '../cosigner/sdkPolicy.js';
 import { CoSignerAccountNotFoundError } from './passiveCoSignForAccount.js';
+import { readableCoSignAction, shownCoSignParams, withCoSignCoins } from './coSignCoinFlow.js';
 
 /**
  * @typedef {Object} CoSignPreview
@@ -43,6 +44,8 @@ import { CoSignerAccountNotFoundError } from './passiveCoSignForAccount.js';
  * @property {number|null} [windowReadyAt]      epoch-ms approvals start again, set with policyReason WINDOW_HISTORY_PENDING
  * @property {boolean} needsConfirmation        policy flagged it above the confirm threshold
  * @property {string[]} clockWarnings           spending-window clock anomalies noticed at load; empty when none
+ * @property {string|null} [actionString]       the decoded action string (when decodeOk)
+ * @property {import('./coSignCoinFlow.js').CoSignCoins|null} [coins]  the coin the transaction moves
  */
 
 /**
@@ -89,7 +92,10 @@ export async function previewCoSignRequest({ vault, sdkRegistry, accountId, requ
         : null;
 
     // 1. Decode the action FROM the PSBT (authority is the PSBT, not the caller).
-    const decoded = sdk.coSigner.decodeActionFromPsbt(request.psbt, { network: network || undefined });
+    const decoded = readableCoSignAction(
+        sdk.coSigner.decodeActionFromPsbt(request.psbt, { network: network || undefined }),
+    );
+    const withCoins = (preview) => withCoSignCoins(preview, { sdk, psbt: request.psbt, account, decoded });
     if (!decoded || !decoded.ok) {
         return {
             account: accountSummary,
@@ -149,27 +155,27 @@ export async function previewCoSignRequest({ vault, sdkRegistry, accountId, requ
         )
         : null;
     if (tokenVerdict && !tokenVerdict.ok) {
-        return {
+        return withCoins({
             account: accountSummary,
             decodeOk: true,
             decodeReason: null,
             action: decoded.action,
-            params: decoded.params,
+            params: shownCoSignParams(decoded),
             amount: evalu.amount,
             tick: tokenVerdict.violation.details.tick ?? evalu.tick,
             destinations: Array.isArray(evalu.destinations) ? evalu.destinations : [],
             policyOk: false,
             policyReason: tokenVerdict.violation.code,
             needsConfirmation: false,
-        };
+        });
     }
     const waiting = verdict.ok === true && windowReadyAt !== null;
-    return {
+    return withCoins({
         account: accountSummary,
         decodeOk: true,
         decodeReason: null,
         action: decoded.action,
-        params: decoded.params,
+        params: shownCoSignParams(decoded),
         amount: evalu.amount,
         tick: evalu.tick,
         destinations: Array.isArray(evalu.destinations) ? evalu.destinations : [],
@@ -180,5 +186,5 @@ export async function previewCoSignRequest({ vault, sdkRegistry, accountId, requ
         windowReadyAt: waiting ? windowReadyAt : null,
         needsConfirmation: Boolean(evalu.needsConfirmation),
         clockWarnings,
-    };
+    });
 }

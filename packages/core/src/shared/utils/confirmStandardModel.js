@@ -77,7 +77,7 @@ function unreachedPoint(f, key) {
 }
 
 // Decoded labels that name where the action goes.
-export const ADDRESS_LABEL = /^(?:to|destination|recipient|receive address|dispenser address|delegate to|transfer ownership to|transfer initial supply to|transfer minted supply to|credit to|release to)$/i;
+export const ADDRESS_LABEL = /^(?:to|destination|recipient|receive address|dispenser address|delegate to|transfer ownership to|transfer initial supply to|transfer minted supply to|credit to|release to|paid to)$/i;
 // Decoded labels whose value the sentence already says.
 const SENTENCE_LABEL = /^(?:token|amount|quantity|give|get|name|token \(give\))$/i;
 
@@ -508,12 +508,13 @@ export function confirmHeadline({ variant = 'action', actionName = '', decoded =
  * Put the confirmation's primary address at the start of the facts card.
  * AddressText can then show it whole when it fits and preserve both ends when
  * it does not. A caller-supplied copy is removed before the canonical row is
- * added, so the address still appears once.
+ * added, so the address still appears once. With `wholeAddress` an address
+ * other than the source takes the lines it needs.
  *
- * @param {{ facts?: ConfirmFact[], address?: string|null, addressIsSource?: boolean, addressLabel?: string }} args
+ * @param {{ facts?: ConfirmFact[], address?: string|null, addressIsSource?: boolean, addressLabel?: string, wholeAddress?: boolean }} args
  * @returns {ConfirmFact[]}
  */
-export function withAddressFact({ facts = [], address = null, addressIsSource = false, addressLabel = '' } = {}) {
+export function withAddressFact({ facts = [], address = null, addressIsSource = false, addressLabel = '', wholeAddress = false } = {}) {
     const rows = Array.isArray(facts) ? facts : [];
     const value = String(address || '').trim();
     if (!value) {
@@ -532,6 +533,7 @@ export function withAddressFact({ facts = [], address = null, addressIsSource = 
             value,
             address: true,
             testId: addressIsSource ? 'confirm-source' : 'confirm-address',
+            ...(wholeAddress && !addressIsSource ? { wrap: true } : {}),
         },
         ...rows.filter((fact) => String(fact?.value || '').trim() !== value),
     ];

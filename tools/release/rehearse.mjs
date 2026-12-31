@@ -117,9 +117,10 @@ export function artifactArch(name) {
 //   automated check  a machine performed the same swap and reported what
 //                    it observed (`check`, which demands `--runner` and
 //                    REFUSES `--by`). It can fail a release. It can never
-//                    satisfy the swap requirement, because a job that
-//                    signs its own homework is the witness removed rather
-//                    than the witness automated.
+//                    satisfy the swap requirement by itself, because a job
+//                    that signs its own homework is the witness removed
+//                    rather than the witness automated. The one exception is
+//                    a recorded waiver for a tag in WATCHING_WAIVER_TAGS.
 //
 // So checks live in their own array, never in `swaps`; they never enter
 // the per-OS swap tally; a FAILING check is a release problem; and a
@@ -220,6 +221,94 @@ export function makeSwapCheck({
     };
     if (builtFromTag != null) check['built-from-tag'] = builtFromTag;
     return check;
+}
+
+// ------------------------------------------------- the waiver of watching
+//
+// A decision, not evidence: for a tag named here, the operator ruled that
+// automated checks stand in for the updates a person would have watched.
+// The entry has its own key in the record, never `swaps`, and `assert`
+// says on every use that nobody watched. A new tag needs a source change.
+export const WATCHING_WAIVER_TAGS = Object.freeze(['v1.0.3']);
+
+const WAIVER_STATEMENT = 'No person watched the updates this entry stands in for.';
+
+/** Compose the record's `watching-waiver` entry. */
+export function makeWatchingWaiver({ tag, ruling, ruledOn, at = null }) {
+    return {
+        kind: 'watching-waiver',
+        tag,
+        'watched-by-a-person': false,
+        statement: WAIVER_STATEMENT,
+        ruling,
+        'ruled-on': ruledOn,
+        at: at || new Date().toISOString(),
+    };
+}
+
+/**
+ * Validate a `watching-waiver` entry for the tag being published.
+ *
+ * @param {any} entry
+ * @param {string} tag
+ * @returns {{ok: boolean, reason?: string}}
+ */
+export function validateWatchingWaiver(entry, tag) {
+    const no = (reason) => ({ ok: false, reason });
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return no('not an object');
+    if (entry.kind !== 'watching-waiver') return no(`kind is "${entry.kind}", not "watching-waiver"`);
+    if (entry.tag !== tag) return no(`it names ${entry.tag}, not ${tag}`);
+    if (!WATCHING_WAIVER_TAGS.includes(tag)) {
+        return no(`${tag} is not a tag this can be waived for (only ${WATCHING_WAIVER_TAGS.join(', ')})`);
+    }
+    if (entry['watched-by-a-person'] !== false || entry.statement !== WAIVER_STATEMENT) {
+        return no('it does not say that no person watched');
+    }
+    // A witness or a device would make the waiver read as a watched update.
+    for (const forbidden of ['attested-by', 'device', 'witness']) {
+        if (entry[forbidden] != null) return no(`carries "${forbidden}", which belongs to a watched update`);
+    }
+    if (typeof entry.ruling !== 'string' || !entry.ruling.trim()) return no('it quotes no ruling');
+    if (/[\r\n]/.test(entry.ruling)) return no('its ruling is not one line');
+    if (!isCalendarDate(entry['ruled-on'])) {
+        return no(`ruled-on is "${entry['ruled-on']}", not a date written YYYY-MM-DD`);
+    }
+    return { ok: true };
+}
+
+function isCalendarDate(value) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value ?? ''))) return false;
+    const time = Date.parse(`${value}T00:00:00Z`);
+    return !Number.isNaN(time) && new Date(time).toISOString().startsWith(value);
+}
+
+/**
+ * What an automated check lacks to stand in for a watched update, or null when it lacks nothing.
+ *
+ * The production manifest hash is the record's own binding. The checked bytes are the test
+ * channel's, which differ from production, so only the check itself can say which release it was for.
+ *
+ * @param {any} check
+ * @param {Object} record
+ * @returns {string|null}
+ */
+export function standInGap(check, record) {
+    const valid = validateSwapCheck(check);
+    if (!valid.ok) return valid.reason;
+    if (!LANES.some((l) => l.id === check.lane)) return `${check.lane} is not a desktop lane`;
+    if (check.result !== 'pass') return `its result is ${check.result}`;
+    if (check['built-from-tag'] != null) return 'it swapped a throwaway build, not this release';
+    const target = String(record.tag).replace(/^v/, '');
+    if (check.to !== target) return `it updated to ${check.to}, not ${target}`;
+    const previous = String(record['previous-tag'] ?? '').replace(/^v/, '');
+    if (!previous) return 'the record names no previous release to update from';
+    if (check.from !== previous) return `it updated from ${check.from}, not ${previous}`;
+    const manifest = check['prod-manifest-sha256'];
+    if (!manifest) return 'it carries no prod-manifest-sha256, so it is not bound to this release';
+    if (manifest !== record['prod-manifest-sha256']) {
+        return `it was made for the production manifest ${short(manifest)}, not ${short(record['prod-manifest-sha256'])}`;
+    }
+    return null;
 }
 
 // ------------------------------------------------------------ yml parsing
@@ -1334,7 +1423,8 @@ export function inCi(env = process.env) {
  * @param {string} params.tag
  * @param {string} params.prodManifestSha256
  * @param {string[]} [params.releaseArtifacts]
- * @returns {{ok: boolean, problems: string[], notes: string[]}}
+ * @returns {{ok: boolean, problems: string[], notes: string[], unwatched?: string[]}}
+ *          `unwatched` names the OSes a watching waiver stood in for, and is absent without one
  */
 export function assertRecord({ record, tag, prodManifestSha256, releaseArtifacts }) {
     const problems = [];
@@ -1492,6 +1582,26 @@ export function assertRecord({ record, tag, prodManifestSha256, releaseArtifacts
         swaps.filter((s) => swapExercisesLane(s) && !sameVersion(s))
             .map((s) => LANES.find((l) => l.id === s.lane)?.os).filter(Boolean),
     );
+    // An entry that does not hold is a problem on every record, needed or not.
+    const waiver = record['watching-waiver'];
+    const waiverValid = waiver === undefined ? null : validateWatchingWaiver(waiver, tag);
+    if (waiverValid && !waiverValid.ok) problems.push(`the watching waiver is not usable: ${waiverValid.reason}`);
+    let unwatched = [];
+    // True when the waiver covers `missing`. Every demanded OS needs its own check, watched or not.
+    const waived = (missing, demanded) => {
+        if (!waiverValid?.ok) return false;
+        const uncovered = demanded.filter((os) => !automated
+            .some((c) => laneById(c?.lane)?.os === os && standInGap(c, record) === null));
+        for (const os of uncovered) {
+            const gaps = automated.filter((c) => laneById(c?.lane)?.os === os)
+                .map((c) => `the check on ${c.lane} does not count: ${standInGap(c, record)}`);
+            problems.push(`the watching waiver needs a passing automated check on ${os}, and `
+                + `${gaps.length ? gaps.join('; ') : 'none is filed'}`);
+        }
+        if (uncovered.length) return false;
+        unwatched = missing;
+        return true;
+    };
     const requirement = record['swap-requirement'];
     // Checked whatever the release contains: this is the record's SHAPE,
     // not a claim about a lane, and an unrecognised value must not become
@@ -1517,13 +1627,18 @@ export function assertRecord({ record, tag, prodManifestSha256, releaseArtifacts
         const bootstrapOses = new Set(
             Array.isArray(record['swap-bootstrap-oses']) ? record['swap-bootstrap-oses'] : [],
         );
+        const demanded = [];
         for (const os of lanesByOs().keys()) {
             if (releaseOses !== null && !releaseOses.has(os)) continue;
             if (bootstrapOses.has(os)) {
                 notes.push(`${os}: swap waived, ${record['swap-bootstrap-reason'] || 'no published predecessor'}`);
                 continue;
             }
-            if (!swappedOs.has(os)) {
+            demanded.push(os);
+        }
+        const missing = demanded.filter((os) => !swappedOs.has(os));
+        if (missing.length > 0 && !waived(missing, demanded)) {
+            for (const os of missing) {
                 problems.push(
                     `this release requires an observed swap on every OS (${record['requirement-reason']}), `
                     + `and ${os} has none`,
@@ -1540,7 +1655,8 @@ export function assertRecord({ record, tag, prodManifestSha256, releaseArtifacts
         const demandable = [...lanesByOs().keys()]
             .filter((os) => (releaseOses === null || releaseOses.has(os)) && !bootstrapOses.has(os));
         // The swap has to land on a demanded OS, not merely somewhere, as the all-os branch requires.
-        if (demandable.length > 0 && !demandable.some((os) => swappedOs.has(os))) {
+        if (demandable.length > 0 && !demandable.some((os) => swappedOs.has(os))
+            && !waived(demandable, demandable)) {
             problems.push('no observed swap on any OS; §7.5 requires at least one per release');
         }
     }
@@ -1610,7 +1726,10 @@ export function assertRecord({ record, tag, prodManifestSha256, releaseArtifacts
         }
     }
 
-    return { ok: problems.length === 0, problems, notes };
+    if (waiverValid?.ok && unwatched.length === 0 && problems.length === 0) {
+        notes.push('the record holds a watching waiver, which these artifacts did not need');
+    }
+    return { ok: problems.length === 0, problems, notes, ...(unwatched.length ? { unwatched } : {}) };
 }
 
 /**
@@ -1673,8 +1792,15 @@ const USAGE = `usage: rehearse.mjs <command> [args]
         --result pass|fail|error [--silicon native|emulated]
       File an AUTOMATED swap check as evidence, separate from the human
       attestation. A failing check stops a publish; a passing one never
-      satisfies §7.5's swap requirement, which stays owed to a person on
-      the lane's named device.
+      satisfies §7.5's swap requirement by itself, which stays owed to a
+      person on the lane's named device.
+
+  waive-watching --record <file> --tag <vX.Y.Z> --ruling "<text>" --ruled-on <YYYY-MM-DD>
+      Record the ruling that no person watches this release's updates.
+      Only for a tag listed in this file (${WATCHING_WAIVER_TAGS.join(', ')}). It is not evidence:
+      \`assert\` accepts it only with a passing automated check on every OS
+      that owes a swap, from the previous release to this one and bound to
+      the same production manifest, and says that no person watched.
 
   assert --record <file> --tag <vX.Y.Z> --prod-input <dir>
       Check a record covers the release in hand. This is the gate
@@ -2060,6 +2186,28 @@ async function main(argv) {
         return result.result === 'pass' ? 0 : 1;
     }
 
+    if (command === 'waive-watching') {
+        const file = flag(argv, '--record') || fail('waive-watching needs --record <file>');
+        const tag = flag(argv, '--tag') || fail('waive-watching needs --tag');
+        if (flag(argv, '--by') !== undefined) {
+            fail('waive-watching takes no --by: nobody watched. A person who did belongs to `attest`.');
+        }
+        const ruling = flag(argv, '--ruling');
+        if (!ruling?.trim() || ruling.startsWith('--')) fail('waive-watching needs --ruling "<the ruling, quoted>"');
+        const entry = makeWatchingWaiver({ tag, ruling, ruledOn: flag(argv, '--ruled-on') });
+        const valid = validateWatchingWaiver(entry, tag);
+        if (!valid.ok) fail(`this waiver is refused: ${valid.reason}`);
+        const record = JSON.parse(readFileSync(file, 'utf8'));
+        if (record.tag !== tag) fail(`the record is for ${record.tag}, not ${tag}`);
+        if (record['watching-waiver'] !== undefined) fail('the record already holds a watching waiver');
+        record['watching-waiver'] = entry;
+        writeFileSync(file, `${JSON.stringify(record, null, 2)}\n`);
+        process.stdout.write(`ok   watching waived for ${tag} by the ruling of ${entry['ruled-on']}: "${ruling}"\n`);
+        process.stderr.write('rehearse.mjs: this is NOT an attestation and NOT a check. `assert` still needs a passing\n'
+            + '  automated check on every OS that owes a swap.\n');
+        return 0;
+    }
+
     if (command === 'assert') {
         const file = flag(argv, '--record') || fail('assert needs --record <file>');
         const tag = flag(argv, '--tag') || fail('assert needs --tag');
@@ -2075,7 +2223,7 @@ async function main(argv) {
         } catch (err) {
             fail(`${file} is not readable JSON: ${String(err?.message || err)}`);
         }
-        const { ok, problems, notes } = assertRecord({
+        const { ok, problems, notes, unwatched } = assertRecord({
             record,
             tag,
             prodManifestSha256: manifestSha(prodInput),
@@ -2098,6 +2246,11 @@ async function main(argv) {
             + `requirement ${record['swap-requirement']}`
             + `${swaps ? `, swap observed: ${swaps}` : ''}\n`,
         );
+        if (unwatched) {
+            const { ruling, 'ruled-on': ruledOn } = record['watching-waiver'];
+            process.stdout.write(`NO PERSON WATCHED THE UPDATE ON: ${unwatched.join(', ')}. AUTOMATED CHECKS ONLY, `
+                + `by the ruling of ${ruledOn}: "${ruling}"\n`);
+        }
         return 0;
     }
 

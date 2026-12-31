@@ -35,7 +35,6 @@ const messages = {
     'extension.sign.providerSignInAs': 'ログインするアドレス',
     'extension.sign.providerNoSignInAddress': 'このサイトがログインに使用できるアドレスはありません。',
     'extension.sign.passwordHint': '署名に必要です。パスワードがこのウィンドウの外へ送られることはありません。',
-    'extension.sign.feeSetBySite': 'サイトが設定{rate}',
     'extension.sign.protocolFeeUnavailable': 'プロトコル手数料を確認できませんでした。もう一度お試しください。',
     'extension.sign.protocolFeeChecking': 'ウォレットはまだプロトコル手数料を確認中です。確認が完了してからもう一度お試しください。',
     'extension.sign.retry': 'もう一度確認',
