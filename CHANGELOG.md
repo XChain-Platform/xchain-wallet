@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The notification about an older recovery phrase no longer keeps the bell lit.
 - A notification you read stays read.
 - History keeps showing new actions when the wallet stays open past midnight.
+- Issue Token says what to enter when a subtoken's name holds a dot, for example the parent's name.
 - The fee shown for publishing in several parts follows the chosen rate instead of a fixed minimum per transaction.
 - A new transaction right after the last one waits for its change instead of being refused.
 - A network fee rate above the wallet's highest rate is kept at that highest rate instead of a small built-in one.
