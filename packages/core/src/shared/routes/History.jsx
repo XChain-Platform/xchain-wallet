@@ -420,9 +420,9 @@ export function History({ walletId, accountId, onBack, onReceive, onSelectEntry,
     const [statusFilter, setStatusFilter] = useState(
         /** @type {Set<string>} */ (new Set(rememberedView?.statuses || [])),
     );
-    // The inclusive endpoints cover exactly 30 local calendar days.
-    const [dateFrom, setDateFrom] = useState(() => rememberedView?.dateFrom ?? isoDateDaysAgo(29));
-    const [dateTo, setDateTo] = useState(() => rememberedView?.dateTo ?? isoDateDaysAgo(0));
+    // A preset keeps its name, never its dates, so its last day is always today.
+    const [dateRange, setDateRange] = useState(() => rememberedDateRange(rememberedView));
+    const { dateFrom, dateTo } = datesOfRange(dateRange);
     const [dateError, setDateError] = useState('');
     // The filter panel no longer has a More filters toggle; the remembered
     // value is carried through so a saved view keeps it.
@@ -433,6 +433,7 @@ export function History({ walletId, accountId, onBack, onReceive, onSelectEntry,
             searchQuery,
             actionTypes: Array.from(actionTypeFilter),
             statuses: Array.from(statusFilter),
+            datePreset: dateRange.preset,
             dateFrom,
             dateTo,
             crossChainOnly,
@@ -441,7 +442,7 @@ export function History({ walletId, accountId, onBack, onReceive, onSelectEntry,
         });
     }, [
         walletId, accountId, initialSearchQuery, searchQuery, actionTypeFilter,
-        statusFilter, dateFrom, dateTo, crossChainOnly, multisigOnly, moreFiltersOpen,
+        statusFilter, dateRange.preset, dateFrom, dateTo, crossChainOnly, multisigOnly, moreFiltersOpen,
     ]);
     // The export modal controls only the file representation. Row selection
     // remains owned by the History filters so the file matches the list.
@@ -1446,8 +1447,7 @@ export function History({ walletId, accountId, onBack, onReceive, onSelectEntry,
             searchQuery,
             actionTypeFilter: new Set(actionTypeFilter),
             statusFilter: new Set(statusFilter),
-            dateFrom,
-            dateTo,
+            dateRange,
             enabledChains: new Set(enabledChains),
             chainFilterActive,
             crossChainOnly,
@@ -1457,8 +1457,7 @@ export function History({ walletId, accountId, onBack, onReceive, onSelectEntry,
         setSearchQuery('');
         setActionTypeFilter(new Set());
         setStatusFilter(new Set());
-        setDateFrom('');
-        setDateTo('');
+        setDateRange({ preset: 'all' });
         setDateError('');
         setEnabledChains(new Set(activeChainIds));
         setCrossChainOnly(false);
@@ -1472,8 +1471,7 @@ export function History({ walletId, accountId, onBack, onReceive, onSelectEntry,
                     setSearchQuery(snapshot.searchQuery);
                     setActionTypeFilter(snapshot.actionTypeFilter);
                     setStatusFilter(snapshot.statusFilter);
-                    setDateFrom(snapshot.dateFrom);
-                    setDateTo(snapshot.dateTo);
+                    setDateRange(snapshot.dateRange);
                     setEnabledChains(snapshot.enabledChains);
                     setCrossChainOnly(snapshot.crossChainOnly);
                     setMultisigOnly(snapshot.multisigOnly);
@@ -1495,7 +1493,7 @@ export function History({ walletId, accountId, onBack, onReceive, onSelectEntry,
             ));
             return;
         }
-        setDateFrom(value);
+        setDateRange({ preset: 'custom', dateFrom: value, dateTo });
         setDateError('');
     };
 
@@ -1508,18 +1506,12 @@ export function History({ walletId, accountId, onBack, onReceive, onSelectEntry,
             ));
             return;
         }
-        setDateTo(value);
+        setDateRange({ preset: 'custom', dateFrom, dateTo: value });
         setDateError('');
     };
 
-    const setDatePreset = (days) => {
-        if (days == null) {
-            setDateFrom('');
-            setDateTo('');
-        } else {
-            setDateFrom(isoDateDaysAgo(days - 1));
-            setDateTo(isoDateDaysAgo(0));
-        }
+    const setDatePreset = (preset) => {
+        setDateRange({ preset });
         setDateError('');
     };
 
@@ -1585,6 +1577,9 @@ export function History({ walletId, accountId, onBack, onReceive, onSelectEntry,
         };
     }, []);
 
+    // A preset counts by name: a new day must not close the pages already open.
+    const dateScope = dateRange.preset === 'custom' ? `${dateFrom}/${dateTo}` : dateRange.preset;
+
     // Filtering and grouping still run over the complete result set, while the
     // DOM grows in bounded steps. This keeps exports and group membership exact
     // without making the browser lay out thousands of row buttons at once.
@@ -1593,15 +1588,14 @@ export function History({ walletId, accountId, onBack, onReceive, onSelectEntry,
         accountId || '',
         groupingMode,
         searchQuery,
-        dateFrom,
-        dateTo,
+        dateScope,
         crossChainOnly ? 'cross-chain' : '',
         multisigOnly ? 'multisig' : '',
         [...enabledChains].sort().join(','),
         [...actionTypeFilter].sort().join(','),
         [...statusFilter].sort().join(','),
     ].join('\u0000'), [
-        walletId, accountId, groupingMode, searchQuery, dateFrom, dateTo, crossChainOnly, multisigOnly,
+        walletId, accountId, groupingMode, searchQuery, dateScope, crossChainOnly, multisigOnly,
         enabledChains, actionTypeFilter, statusFilter,
     ]);
     const [listWindow, setListWindow] = useState(() => ({
@@ -2005,15 +1999,15 @@ export function History({ walletId, accountId, onBack, onReceive, onSelectEntry,
                     <div className={styles.datePresets} role="group" aria-label={t('history.filters.datePresets')}>
                         <Chip
                             pressed={activeDatePreset === '7'}
-                            onPressedChange={() => setDatePreset(7)}
+                            onPressedChange={() => setDatePreset('7')}
                         >{t('history.filters.last7Days')}</Chip>
                         <Chip
                             pressed={activeDatePreset === '30'}
-                            onPressedChange={() => setDatePreset(30)}
+                            onPressedChange={() => setDatePreset('30')}
                         >{t('history.filters.last30Days')}</Chip>
                         <Chip
                             pressed={activeDatePreset === 'all'}
-                            onPressedChange={() => setDatePreset(null)}
+                            onPressedChange={() => setDatePreset('all')}
                         >{t('history.filters.allDates')}</Chip>
                     </div>
                     <span className={styles.dateZone}>{t('history.filters.dateZone')}</span>
@@ -2031,7 +2025,7 @@ export function History({ walletId, accountId, onBack, onReceive, onSelectEntry,
                             variant="ghost"
                             size="sm"
                             icon={<Icon.XIcon />}
-                            onClick={() => setDatePreset(null)}
+                            onClick={() => setDatePreset('all')}
                         >
                             {t('history.filters.clearDateRange')}
                         </Button>
@@ -2898,13 +2892,40 @@ function localDayEndMs(iso) {
     return d.getTime() - 1;
 }
 
-function isoDateDaysAgo(days) {
-    const d = new Date();
+function isoDateDaysAgo(days, lastDay = new Date()) {
+    const d = new Date(lastDay);
     d.setDate(d.getDate() - days);
     const y = d.getFullYear();
     const m = String(d.getMonth() + 1).padStart(2, '0');
     const day = String(d.getDate()).padStart(2, '0');
     return `${y}-${m}-${day}`;
+}
+
+// The day presets and the local calendar days each covers, today included.
+const DATE_PRESET_DAYS = Object.freeze({ 7: 7, 30: 30 });
+
+/** The dates a range covers today; one picked by hand keeps its own. */
+function datesOfRange({ preset, dateFrom = '', dateTo = '' }) {
+    if (preset === 'custom') return { dateFrom, dateTo };
+    const days = DATE_PRESET_DAYS[preset];
+    if (!days) return { dateFrom: '', dateTo: '' };
+    return { dateFrom: isoDateDaysAgo(days - 1), dateTo: isoDateDaysAgo(0) };
+}
+
+/**
+ * The range of a remembered view, or the 30 day default. A view saved without
+ * a preset counts as one when its dates fit that preset as of its last day.
+ */
+function rememberedDateRange(view) {
+    const { datePreset, dateFrom, dateTo } = view || {};
+    if (datePreset === 'all' || DATE_PRESET_DAYS[datePreset]) return { preset: datePreset };
+    if (dateFrom == null || dateTo == null) return { preset: '30' };
+    if (datePreset === 'custom') return { preset: 'custom', dateFrom, dateTo };
+    if (!dateFrom && !dateTo) return { preset: 'all' };
+    const lastDayMs = localDayStartMs(dateTo);
+    const preset = lastDayMs == null ? undefined : Object.keys(DATE_PRESET_DAYS)
+        .find((id) => isoDateDaysAgo(DATE_PRESET_DAYS[id] - 1, lastDayMs) === dateFrom);
+    return preset ? { preset } : { preset: 'custom', dateFrom, dateTo };
 }
 
 function chainScopeLabel(enabledChains, activeChainIds) {
