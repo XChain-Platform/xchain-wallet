@@ -48,6 +48,7 @@ import {
     formatAmount,
     smallBalanceKeys,
 } from '../BalanceList.jsx';
+import { readActiveAddresses, shownAddresses } from '../../utils/activeAddresses.js';
 import { readBalanceCache } from '../../utils/balanceCache.js';
 import { readActiveWallet } from '../../utils/activeWalletMemory.js';
 import { readActiveAccount } from '../../utils/activeAccountMemory.js';
@@ -104,14 +105,29 @@ function usePreviewRows({ walletId, accountId, settings }) {
         () => (walletId && network ? readBalanceCache(walletId, accountId, network) : null),
         [walletId, accountId, network],
     );
+    // The active address can have changed since Home saved this copy, so it is
+    // read here; a failed read lists nothing, as with no saved copy.
+    const [active, setActive] = useState(/** @type {{ scope: any, byChain: Record<string, any> | null } | null} */ (null));
+    useEffect(() => {
+        if (!cached) return undefined;
+        let cancelled = false;
+        readActiveAddresses(messaging, walletId, accountId)
+            .then((byChain) => { if (!cancelled) setActive({ scope: cached, byChain }); })
+            .catch(() => { if (!cancelled) setActive({ scope: cached, byChain: null }); });
+        return () => { cancelled = true; };
+    }, [messaging, walletId, accountId, cached]);
+    const activeByChain = useMemo(
+        () => (cached && active?.scope === cached && active.byChain ? shownAddresses(cached.balances, active.byChain) : null),
+        [cached, active],
+    );
     const withEscrow = useEscrowedBalances({
-        balances: cached?.balances || null,
-        activeByChain: cached?.activeByChain || null,
+        balances: activeByChain ? cached.balances : null,
+        activeByChain,
         messaging,
     });
     const rows = useMemo(
-        () => (withEscrow ? buildBalanceRows(withEscrow, defaultRegistry(), cached?.activeByChain) : []),
-        [withEscrow, cached],
+        () => (withEscrow ? buildBalanceRows(withEscrow, defaultRegistry(), activeByChain) : []),
+        [withEscrow, activeByChain],
     );
     const demo = isDemoWallet(walletId);
     const fiatCurrency = settings?.fiatCurrency || 'USD';
@@ -131,7 +147,7 @@ function usePreviewRows({ walletId, accountId, settings }) {
         // Test coins have no market price, as on Home; the demo wallet prices its own.
         return demo ? out : out.map((r) => (isMainnetChainId(r.chainId) ? r : { ...r, fiatRate: null }));
     }, [rows, nativeRates, tokenRates, demo]);
-    return { rows: priced, loaded: Boolean(cached) };
+    return { rows: priced, loaded: Boolean(activeByChain), pending: Boolean(cached) && active?.scope !== cached };
 }
 
 function RowIcon({ icon: Glyph }) {
@@ -163,7 +179,7 @@ export function HideSmallBalancesPage({ walletId: walletIdProp = null, accountId
         // The stored amount fills the field, and a value saved elsewhere refills it.
         if (stored !== null) setDraft(draftFor(stored));
     }, [stored]);
-    const { rows, loaded } = usePreviewRows({ walletId, accountId, settings });
+    const { rows, loaded, pending } = usePreviewRows({ walletId, accountId, settings });
 
     if (error) return <SettingsLoadError error={error} />;
 
@@ -270,6 +286,7 @@ export function HideSmallBalancesPage({ walletId: walletIdProp = null, accountId
                     <HiddenBalancesPreview
                         rows={rows}
                         loaded={loaded}
+                        pending={pending}
                         on={on}
                         threshold={threshold}
                         settings={settings}
@@ -285,7 +302,7 @@ export function HideSmallBalancesPage({ walletId: walletIdProp = null, accountId
  * The wallet's balances with the ones under the amount greyed and tagged:
  * "Hidden" while the switch is on, "Would hide" while it is off.
  */
-function HiddenBalancesPreview({ rows, loaded, on, threshold, settings, walletId }) {
+function HiddenBalancesPreview({ rows, loaded, pending, on, threshold, settings, walletId }) {
     const hiddenKeys = useMemo(
         () => new Set(Array.isArray(settings?.hiddenTokens) ? settings.hiddenTokens : []),
         [settings?.hiddenTokens],
@@ -303,7 +320,7 @@ function HiddenBalancesPreview({ rows, loaded, on, threshold, settings, walletId
         () => (threshold ? smallBalanceKeys(listed, threshold, pinnedKeys) : new Set()),
         [listed, threshold, pinnedKeys],
     );
-    if (!settings) return null;
+    if (!settings || pending) return null;
     if (!loaded || listed.length === 0) {
         return <StatusMessage variant="info">{t('settings.smallBalances.previewEmpty')}</StatusMessage>;
     }

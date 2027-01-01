@@ -21,10 +21,7 @@ import {
     bip39MnemonicToSeed,
     isValidBip39Mnemonic,
 } from '../crypto/mnemonic.js';
-import {
-    counterwalletMnemonicToSeedBytes,
-    isValidCounterwalletMnemonic,
-} from '../crypto/counterwallet.js';
+import { freeWalletMnemonicToSeedBytes, validateFreeWalletMnemonic } from '../crypto/freewallet.js';
 import { sha256 } from '@noble/hashes/sha2';
 import { accountXpub, derive, hdKeyFromSeed, masterFingerprint, zeroDerivedKey } from '../crypto/hd.js';
 import { encodeWif } from '../crypto/wif.js';
@@ -39,6 +36,7 @@ import {
     signMessageOptsFromAddressType,
     signMessageOptsFromPath,
 } from './messageSignOptions.js';
+import { isFreeWalletFormat } from '../schemas/constants.js';
 import { bip39PassphraseRefusal } from '../schemas/wallet.js';
 
 /**
@@ -47,14 +45,14 @@ import { bip39PassphraseRefusal } from '../schemas/wallet.js';
  * @property {import('../crypto/kdf.js').KdfParams} kdfParams
  * @property {boolean} [passphraseEnabled]                  §15.6: the wallet's seed derivation includes a BIP39 passphrase (BIP39 only)
  * @property {string|null} [encryptedPassphrase]            §15.6: base64 passphrase blob sealed under this wallet's own master key; null on a legacy record awaiting capture
- * @property {'bip39' | 'counterwallet-legacy' | 'wif-only'} [format]    Wallet.format; defaults to 'bip39'
+ * @property {'bip39' | 'counterwallet-legacy' | 'freewallet-bip39' | 'wif-only'} [format]    Wallet.format; defaults to 'bip39'
  * @property {Array<{ encryptedWif: string }>} [importedKeys]            §15.4: wif-only unlock validates password by decrypting the first entry
  */
 
 /**
  * @typedef {Object} UnlockedState
  * @property {Uint8Array} mnemonicBytes   UTF-8 bytes of the decrypted BIP39 or Counterwallet mnemonic; empty for wif-only
- * @property {Uint8Array} seed            BIP32 seed: 64 bytes for BIP39 or 16 raw bytes for Counterwallet; empty for wif-only
+ * @property {Uint8Array} seed            BIP32 seed: 64 bytes for BIP39 or the 16 to 32 raw bytes a FreeWallet phrase encodes; empty for wif-only
  * @property {Map<string, Uint8Array>} importedWifs   decrypted WIFs keyed by addressId (bytes, so we can zero on lock)
  */
 
@@ -110,7 +108,8 @@ export class SoftwareSigner extends Signer {
      *     passphrase comes from the wallet's own stored blob whenever it
      *     has one, and only from the caller's `bip39Passphrase` when it
      *     does not (a legacy record, mid-capture).
-     *   - `'counterwallet-legacy'`: 16-byte raw seed via §15.2. No
+     *   - `'counterwallet-legacy'` and `'freewallet-bip39'`: the raw bytes
+     *     the phrase encodes (§15.2, crypto/freewallet.js). No
      *     passphrase concept; BIP39 passphrase must be omitted.
      *
      * Throws on bad password (the AEAD tag check fails) or if the
@@ -145,7 +144,7 @@ export class SoftwareSigner extends Signer {
         }
         if (passphraseRefusal === 'legacy-passphrase') {
             throw new Error(
-                'SoftwareSigner.unlock: counterwallet-legacy wallets do not support a BIP39 passphrase',
+                `SoftwareSigner.unlock: ${format} wallets do not support a BIP39 passphrase`,
             );
         }
         if (passphraseRefusal === 'wif-only-passphrase') {
@@ -243,15 +242,15 @@ export class SoftwareSigner extends Signer {
             } finally {
                 if (passphraseBytes) passphraseBytes.fill(0);
             }
-        } else if (format === 'counterwallet-legacy') {
-            if (!isValidCounterwalletMnemonic(mnemonic)) {
+        } else if (isFreeWalletFormat(format)) {
+            if (!validateFreeWalletMnemonic(mnemonic, format).ok) {
                 plaintext.fill(0);
                 if (sessionMasterKey) sessionMasterKey.fill(0);
                 throw new Error(
-                    'SoftwareSigner.unlock: decrypted blob is not a valid Counterwallet mnemonic',
+                    `SoftwareSigner.unlock: decrypted blob is not a valid ${format === 'counterwallet-legacy' ? 'Counterwallet' : 'BIP39'} mnemonic`,
                 );
             }
-            seed = counterwalletMnemonicToSeedBytes(mnemonic);
+            seed = freeWalletMnemonicToSeedBytes(mnemonic, format);
         } else {
             plaintext.fill(0);
             if (sessionMasterKey) sessionMasterKey.fill(0);

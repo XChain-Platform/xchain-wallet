@@ -26,6 +26,8 @@ const messages = {
     'screen.TokenPicker.receiveEmptyBody': 'Choose a network to display a fresh receive address for it.',
     'screen.TokenPicker.sendEmptyBody': 'Sendable coin and token balances appear here after funds are received.',
     'screen.TokenPicker.networkEmptyBody': 'Balances on this network appear here after this wallet receives funds.',
+    'screen.TokenPicker.heldElsewhereFrom': 'Another address in this wallet holds {tokens}. Choose that address in From.',
+    'screen.TokenPicker.heldElsewhereActive': 'Another address in this wallet holds {tokens}. Set that address active to use it here.',
     'screen.TokenPicker.onPlatform': 'On the platform',
     'screen.TokenPicker.searchingPlatform': 'Searching platform',
 

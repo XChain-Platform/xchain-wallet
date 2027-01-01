@@ -26,6 +26,8 @@ export function createWebApprovalAdapter(send) {
         listWallets: () => send('wallet.list'),
         fetchApproval: (id) => send('approval.fetch', { id }),
         resolveApproval: (id, result) => send('approval.resolve', { id, result }),
+        changePending: (id) => send('utxos.changePending', { id }),
+        networkFee: (id) => send('approval.networkFee', { id }),
         getAddressBalances: (chainId, address) => send('balances.address', { chainId, address }),
         getTokenInfo: (req) => send('token.info', req),
         getAddressesByChain: (walletId, accountId) => send('addresses.byChain', { walletId, accountId }),
@@ -35,6 +37,7 @@ export function createWebApprovalAdapter(send) {
         preflight: (opts) => send('action.preflight', opts),
         describeAction: (opts) => send('action.describe', opts),
         parseCoSign: (opts) => send('coSign.parse', opts),
+        getFeeSchedule: (req) => send('sdk.getFeeSchedule', req),
         getDispenserDestinationMessaging: () => dispenserDestinationMessaging,
     };
 }

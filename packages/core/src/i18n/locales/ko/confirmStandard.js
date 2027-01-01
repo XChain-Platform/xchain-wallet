@@ -11,6 +11,10 @@
 const messages = {
 
     'confirmStandard.feeNotKnown': "아직 알려지지 않음",
+    'confirmStandard.feeUnavailable': '계산할 수 없음',
+    'confirmStandard.warning.feeFarAboveRate': '이 네트워크 수수료는 이 지갑의 빠른 거래 요율보다 {times}배 넘게 높습니다. 승인하기 전에 확인하세요.',
+    'confirmStandard.reviewChanged': '트랜잭션 세부 정보가 변경되었습니다. 업데이트된 세부 정보를 검토한 후 다시 승인하세요.',
+    'confirmStandard.paidBefore': '같은 결제가 이미 전송되었거나 곧 전송됩니다. 한 번 더 결제하려면 두 번 승인하세요.',
     'confirmStandard.facts': "작업 세부정보",
     'confirmStandard.fact.actionCode': "작업 코드",
     'confirmStandard.fact.locks': "잠금",

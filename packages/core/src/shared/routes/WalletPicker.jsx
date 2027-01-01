@@ -27,8 +27,8 @@ import { IdentityAvatar } from '../components/WalletIdentity.jsx';
 import { readWalletTile, tileRadius, walletTileText } from '../utils/walletTile.js';
 
 /**
- * The wallet's kind on its My Wallets row: Hardware wallet, Legacy, Imported
- * key or BIP39. A hardware wallet has no phrase, so it never reads as BIP39;
+ * The wallet's kind on its My Wallets row: Hardware wallet, Legacy,
+ * FreeWallet, Imported key or BIP39. A hardware wallet has no phrase, so it never reads as BIP39;
  * its word is the one Wallet Details uses for a connected hardware wallet.
  * @param {{ format?: string } | null | undefined} wallet
  * @returns {string}
@@ -36,6 +36,7 @@ import { readWalletTile, tileRadius, walletTileText } from '../utils/walletTile.
 export function walletKindLabel(wallet) {
     if (wallet?.format === 'hardware') return t('walletDetails.originLabel.connectedHardware');
     if (wallet?.format === 'counterwallet-legacy') return t('walletPicker.legacy');
+    if (wallet?.format === 'freewallet-bip39') return t('walletPicker.freewallet');
     if (wallet?.format === 'wif-only') return t('walletPicker.importedKey');
     return t('walletPicker.bip39');
 }

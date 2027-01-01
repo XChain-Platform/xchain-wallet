@@ -59,9 +59,17 @@ describe('fee estimate guard and boundary branches', () => {
         await expect(fetchNativeSendFeeTiers({ chainId: 'btc', chainRegistry })).resolves.toBeNull();
     });
 
+    it('keeps a live rate above the chain maximum at that maximum', async () => {
+        const tiers = await fetchNativeSendFeeTiers({
+            chainId: 'btc',
+            chainRegistry: bitcoinRegistry,
+            messaging: { estimateFee: async () => ({ normal: { rate: 100_000 } }) },
+        });
+        expect(tiers.normal).toMatchObject({ source: 'sdk', rateValue: 1_000, sats: 250_000 });
+    });
+
     it.each([
         ['below the relay floor', 0.005],
-        ['above the chain sanity ceiling', 100_000],
     ])('falls back when a live rate is %s', async (_label, rate) => {
         const tiers = await fetchNativeSendFeeTiers({
             chainId: 'btc',

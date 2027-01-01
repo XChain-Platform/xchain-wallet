@@ -19,10 +19,11 @@ const { XChainSDK } = createRequire(import.meta.url)('xchain-sdk');
 const TXID = '11'.repeat(32);
 const MAGIC = Buffer.from('XCHN');
 
-/** The real SDK for a chain, with only its fee quote replaced. */
+/** The real SDK for a chain, with its fee quote replaced and no published fee schedule. */
 export function sdkWithQuote(chainId, quoteNativeFee) {
     const sdk = new XChainSDK({ network: chainId, preflight: false });
     sdk.quoteNativeFee = quoteNativeFee;
+    sdk.getFeeSchedule = async () => null;
     return sdk;
 }
 

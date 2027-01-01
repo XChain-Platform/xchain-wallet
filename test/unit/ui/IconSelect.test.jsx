@@ -22,6 +22,16 @@ describe('<IconSelect>', () => {
         );
     });
 
+    it('lets a long chosen label wrap only where the caller asks for it', () => {
+        const { rerender } = render(<IconSelect label="Encryption" value="private" options={OPTIONS} onChange={() => {}} wrapSelectedLabel />);
+        const trigger = screen.getByRole('button', { name: 'Encryption: Encrypted' });
+        expect(trigger.className).toMatch(/triggerWrapLabel/);
+        rerender(<IconSelect label="Encryption" value="private" options={OPTIONS} onChange={() => {}} />);
+        expect(trigger.className).not.toMatch(/triggerWrapLabel/);
+        expect(iconSelectCss).toMatch(/\.triggerWrapLabel\s*\{[^}]*height:\s*auto;/s);
+        expect(iconSelectCss).toMatch(/\.triggerWrapLabel \.labelText\s*\{[^}]*white-space:\s*normal;/s);
+    });
+
     it('opens a named listbox and marks the selected option', () => {
         render(<IconSelect label="Encryption" value="private" options={OPTIONS} onChange={() => {}} />);
         const trigger = screen.getByRole('button', { name: 'Encryption: Encrypted' });

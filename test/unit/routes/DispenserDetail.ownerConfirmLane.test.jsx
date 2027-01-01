@@ -273,7 +273,7 @@ describe('dispenser owner actions sign through the confirm page', () => {
 
         const review = utils.getByTestId('refill-review-summary');
         expect(review).toHaveTextContent('Dispenser#2868');
-        expect(review).toHaveTextContent('Add to escrow37.50 XCHAIN');
+        expect(review).toHaveTextContent('More for sale37.50 XCHAIN');
         expect(calls.find((c) => c.method === 'composeForConfirm').args.actionData.params.GIVE_ESCROW).toBe('37.50');
 
         await step(() => fireEvent.click(utils.getByRole('button', { name: 'Back to previous screen' })));
@@ -358,7 +358,7 @@ describe('dispenser owner actions sign through the confirm page', () => {
             buildActionPsbtRequest: () => new Promise((resolve) => { resolveBuild = resolve; }),
         });
         await step(() => fireEvent.click(success.utils.getByRole('button', { name: CLOSE_ROW })));
-        expect(success.utils.getByTestId('close-escrow-destination')).toHaveTextContent('Remaining escrow: 100 XCHAIN.');
+        expect(success.utils.getByTestId('close-escrow-destination')).toHaveTextContent('Still for sale: 100 XCHAIN.');
         await domAct(async () => {
             fireEvent.click(success.utils.getByRole('button', { name: 'Create Unsigned Transaction' }));
             await Promise.resolve();

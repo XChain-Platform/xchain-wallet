@@ -27,7 +27,7 @@
 // the public pre-flight will not run caller-supplied VM code. The fee is authoritative, so the
 // output can be sized and the transaction broadcast; what was never judged is whether the action
 // ITSELF will be accepted. That is a payable answer, not a refusal, and it is the only way those
-// two are payable at all on LTC/DOGE (no XCHAIN fee lane to fall back to). The forfeiture risk is
+// two are payable in coin at all. The forfeiture risk is
 // real and unhedged there, so a form that submits on a null verdict must SAY so:
 // NATIVE_FEE_UNVERIFIED_NOTICE is that sentence.
 //
@@ -35,6 +35,7 @@
 // this single helper, so the guardrail covers every action surface.
 
 import { satsResponseAmount } from './amountValidation.js';
+import { isNativeFeeMandatory } from '../registry/nativeFee.js';
 import { nativeFeeOutputOf } from '../flows/nativeFeeLane.js';
 import { BatchExecuteGasError, assertBatchExecuteGasSafe } from '../flows/batchExecuteGas.js';
 import {
@@ -109,8 +110,8 @@ export class NativeFeeForfeitError extends Error {
  * The sentence to show a user when a NativeFeeForfeitError stopped their submission.
  *
  * The advice depends on whether the chain HAS another fee lane. On Bitcoin the fee can
- * fall back to an XCHAIN balance, so "turn it off" is a real fix. On LTC/DOGE the native-coin
- * output is the only way to pay a protocol fee, so telling the user to turn it off would send
+ * fall back to an XCHAIN balance, so "turn it off" is a real fix. Where the native-coin
+ * output is the only way to pay (`mandatory`), telling the user to turn it off would send
  * them to build a transaction the network rejects outright.
  *
  * The Bitcoin advice names the control by the words printed beside it
@@ -124,16 +125,19 @@ export class NativeFeeForfeitError extends Error {
  * @param {{ coinTicker?: string, mandatory?: boolean, chainId?: string, networkKind?: string }} [chain]
  *   `chainId` ('bitcoin-testnet') or `networkKind` ('testnet') - either one tells the message
  *   whether XCHAIN is mintable by anyone here; omitting both just drops that sentence.
+ *   `xchainAccepted` is true when the chain's servers also take the fee from an XCHAIN
+ *   balance: a screen that always pays in coin then must not call coin the only way.
  * @returns {string}
  */
 export function nativeFeeErrorMessage(
-    err, { coinTicker, mandatory = false, chainId, networkKind } = {},
+    err, { coinTicker, mandatory = false, chainId, networkKind, xchainAccepted = false } = {},
 ) {
     const coin = coinTicker || 'the native coin';
     const reason = forfeitReason(err);
-    // Only ever appended to the Bitcoin (non-mandatory) advice: XCHAIN exists on the
-    // bitcoin chain alone, and on LTC/DOGE there is no XCHAIN lane to send anyone to.
-    const mint = mandatory ? '' : xchainMintHint({ chainId, networkKind });
+    // Only ever appended to the Bitcoin advice: XCHAIN is issued on the bitcoin
+    // chain alone, and reaches any other chain over the bridge, never by minting.
+    const mint = mandatory || isNativeFeeMandatory(chainId || coinTicker)
+        ? '' : xchainMintHint({ chainId, networkKind });
     const untick = `Untick "${nativeFeeToggleLabel(coinTicker)}" on the form to pay it from your `
         + 'XCHAIN balance instead.';
     if (reason === 'increased') {
@@ -147,6 +151,9 @@ export function nativeFeeErrorMessage(
         const quoted = (err && err.quote && err.quote.requiredFeeNative)
             || dustAmountFromMessage(err);
         const amount = quoted ? ` (${quoted} ${coin})` : '';
+        if (mandatory && xchainAccepted) {
+            return t('preflightCopy.nativeFee.coinPaymentTooSmall', { amount, coin });
+        }
         return mandatory
             ? `This action's protocol fee${amount} is too small to send as a ${coin} payment, and ${coin} is ` +
               `the only way to pay a protocol fee on this network, so it cannot be submitted here.`
@@ -156,10 +163,18 @@ export function nativeFeeErrorMessage(
     if (reason === 'unsupported') {
         // A batch with an unpriced step is refused for that step, not for a missing price.
         const batch = mandatory ? batchFeeRefusal(err) : null;
+        if (batch && xchainAccepted) {
+            return batch.subAction === 'EXECUTE'
+                ? t('preflightCopy.nativeFee.batchContractCallInCoin', { coin })
+                : t('preflightCopy.nativeFee.batchStepUnpricedInCoin', { coin });
+        }
         if (batch) {
             return batch.subAction === 'EXECUTE'
                 ? t('preflightCopy.nativeFee.batchContractCall', { coin })
                 : t('preflightCopy.nativeFee.batchStepUnpriced', { coin });
+        }
+        if (mandatory && xchainAccepted) {
+            return t('preflightCopy.nativeFee.coinPaymentUnpriced', { coin });
         }
         return mandatory
             ? `This action cannot be submitted on this network: its protocol fee has no ${coin} price, ` +
@@ -414,12 +429,13 @@ export const NATIVE_FEE_WARNING =
  * Only a final refusal of this action throws. A busy service, a missing verdict
  * or no answer returns, and the review says the action was not checked.
  *
- * @param {{ sdk: any, actionData: { action: string, params: object }, source?: string, signal?: AbortSignal }} opts
+ * @param {{ sdk: any, actionData: { action: string, params: object }, source?: string, signal?: AbortSignal, feeMode?: 'xchain' }} opts
+ *   `feeMode` states the lane on a chain whose default is coin; elsewhere it is omitted
  * @returns {Promise<object | null>}
  */
-export async function quoteContractActionInXchain({ sdk, actionData, source, signal }) {
+export async function quoteContractActionInXchain({ sdk, actionData, source, signal, feeMode }) {
     if (typeof sdk?.quoteNativeFee !== 'function') return null;
-    const quote = await quoteNativeFeeAfterBusy(sdk, actionData, { source, signal }).catch(() => null);
+    const quote = await quoteNativeFeeAfterBusy(sdk, actionData, { source, signal, feeMode }).catch(() => null);
     if (feeQuoteIsDefiniteRefusal(quote)) throw new NativeFeeForfeitError({ reason: 'invalid', quote });
     return quote;
 }

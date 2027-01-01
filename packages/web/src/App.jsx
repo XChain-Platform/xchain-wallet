@@ -1653,6 +1653,10 @@ function AppInner({ pwaInstall }) {
                             setReceivePrefill(null);
                             goBack();
                         }}
+                        onShowPrivateKey={(addr) => {
+                            setPrivateKeyAddress(addr);
+                            setUnlockedView('view-private-key');
+                        }}
                     />
                 );
             }

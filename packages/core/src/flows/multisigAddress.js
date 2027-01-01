@@ -42,6 +42,7 @@ import { exceedsMultisigCeiling } from "../schemas/multisigConfig.js";
  * @property {number} threshold
  * @property {number} cosignerCount
  * @property {string[]} cosignerNames
+ * @property {string | null} localPublicKey    public key of this wallet's own cosigner
  * @property {string} schemeLabel              human-readable: "2-of-3 SegWit multi-signature (lower fees)"
  * @property {string | null} redeemScript      hex; populated for p2sh-multisig
  * @property {string | null} witnessScript     hex; populated for p2wsh-multisig
@@ -97,6 +98,7 @@ export async function receiveMultisigAddress(opts) {
             threshold:      config.threshold,
             cosignerCount:  config.cosigners.length,
             cosignerNames:  config.cosigners.map((c) => c.name),
+            localPublicKey: localPublicKey(config),
             schemeLabel:    formatSchemeLabel(config),
             redeemScript:   null,
             witnessScript:  null,
@@ -153,11 +155,16 @@ export async function receiveMultisigAddress(opts) {
         threshold:      config.threshold,
         cosignerCount:  config.cosigners.length,
         cosignerNames:  config.cosigners.map((c) => c.name),
+        localPublicKey: localPublicKey(config),
         schemeLabel:    formatSchemeLabel(config),
         redeemScript:   derived.redeemScript || null,
         witnessScript:  derived.witnessScript || null,
         outputPubkey:   derived.outputPubkey || null,
     };
+}
+
+function localPublicKey(config) {
+    return config.cosigners.find((cosigner) => cosigner.origin === 'local')?.pubkey || null;
 }
 
 /**

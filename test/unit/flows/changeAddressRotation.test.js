@@ -144,7 +144,7 @@ describe('branchOf reads the BIP44 tail end-relative', () => {
 describe('nextChangeIndex', () => {
     const scope = {
         accountId: 'acct-a', coin: 'bitcoin', network: 'regtest',
-        addressType: 'p2wpkh', sharedIndexSpace: false,
+        addressType: 'p2wpkh', sharedKeys: false,
     };
 
     it('starts at 0 when the internal branch is empty', () => {
@@ -173,11 +173,11 @@ describe('nextChangeIndex', () => {
         expect(nextChangeIndex(rows, scope).nextIndex).toBe(0);
     });
 
-    it('shares ONE index space when the wallet is counterwallet-legacy', () => {
+    it('numbers change across types when the wallet is counterwallet-legacy', () => {
         const rows = [
             sourceRecord({ derivationPath: "m/0'/1/9", address: 'legacy9', addressType: 'p2pkh' }),
         ];
-        expect(nextChangeIndex(rows, { ...scope, sharedIndexSpace: true }).nextIndex).toBe(10);
+        expect(nextChangeIndex(rows, { ...scope, sharedKeys: true }).nextIndex).toBe(10);
     });
 
     it('skips other accounts and other chains', () => {

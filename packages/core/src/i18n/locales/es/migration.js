@@ -24,11 +24,10 @@ const messages = {
     'migration.reviewSweep': 'Revisar barrido',
     'migration.dismissList': 'Cerrar lista',
     'migration.finish': 'Finalizar',
-    'migration.whyUpgrade': 'Esto crea una cartera nueva con una frase de recuperación estándar y direcciones nuevas. Anota la nueva frase y después mueve tus tokens de la cartera antigua a la nueva. Las monedas (BTC, LTC, DOGE) solo se mueven cuando las envías tú, así que conserva algunas para las comisiones de red. La cartera antigua permanece sin cambios en este dispositivo.',
+    'migration.whyUpgrade': 'Esta actualización es opcional. La cartera que importaste sigue funcionando sin ella. Esto crea una cartera nueva con una frase de recuperación estándar y direcciones nuevas. Anota la nueva frase y después mueve tus tokens de la cartera antigua a la nueva. Las monedas (BTC, LTC, DOGE) solo se mueven cuando las envías tú, así que conserva algunas para las comisiones de red. La cartera antigua permanece sin cambios en este dispositivo. La nueva cartera usa la contraseña de cartera que ya usas en este dispositivo.',
     'migration.generatePhrase': 'Generar frase de recuperación',
     'migration.walletNameLabel': 'Nombre de la nueva cartera',
-    'migration.passwordHelp': 'Cifra la nueva cartera en este dispositivo. Usa al menos {min} caracteres.',
-    'migration.confirmPasswordHelp': 'Vuelve a escribir la misma contraseña para confirmar la contraseña de la nueva cartera.',
+    'migration.passwordHelp': 'Usa tu contraseña de cartera actual, la que ya usas en este dispositivo.',
 };
 
 export default messages;

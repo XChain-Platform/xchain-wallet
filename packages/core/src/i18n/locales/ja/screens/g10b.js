@@ -141,7 +141,7 @@ const messages = {
     "screen.OracleForm.usageFeeTitle": "利用手数料",
     "screen.OracleForm.usageFee": "利用手数料",
     "screen.OracleForm.usageFeeInfoAria": "利用手数料の仕組み",
-    "screen.OracleForm.usageFeeInfo": "このオラクルを使ってディスペンサーを開設した人に課される割合です。手数料はエスクロー額に応じて増減します。利用手数料はごく低く設定してください。ほとんどのオラクルは1%を大きく下回ります。無料の場合は手数料がかかりません。",
+    "screen.OracleForm.usageFeeInfo": "このオラクルを使ってディスペンサーを開設した人に課される割合です。手数料は販売数量に応じて増減します。利用手数料はごく低く設定してください。ほとんどのオラクルは1%を大きく下回ります。無料の場合は手数料がかかりません。",
     "screen.OracleForm.percentValue": "{percent}パーセント",
     "screen.OracleForm.freePercent": "無料、0%",
     "screen.OracleForm.customUsageFee": "利用手数料を指定",

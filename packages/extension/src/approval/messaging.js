@@ -86,6 +86,30 @@ export function resolveApproval(id, result) {
 }
 
 /**
+ * Whether the coins this request needs went out with the wallet's last send
+ * and their change is not listed yet.
+ *
+ * @param {string} id
+ * @returns {Promise<{ changePending: boolean }>}
+ */
+export function changePending(id) {
+    return /** @type {any} */ (sendMessage('utxos.changePending', { id }));
+}
+
+/**
+ * The network fee of this request's transaction, and whether it is far above the
+ * wallet's own rate. `feeSats` is null when it cannot be worked out. `paidBefore`
+ * names the same payment when it already went out, and `refusal` is the error that
+ * kept the transaction from being built.
+ *
+ * @param {string} id
+ * @returns {Promise<{ feeSats: string | null, farAboveRate: boolean, paidBefore: string | null, refusal?: { name: string, message: string, code?: string } }>}
+ */
+export function networkFee(id) {
+    return /** @type {any} */ (sendMessage('approval.networkFee', { id }));
+}
+
+/**
  * Single-address balance read. Feeds the §21.2 simulator preview on
  * the SignApproval (signAction) screen. Routes to the same
  * `balances.address` host handler the popup + web shells use.
@@ -229,6 +253,8 @@ injectApprovalAdapter({
     listWallets,
     fetchApproval,
     resolveApproval,
+    changePending,
+    networkFee,
     getAddressBalances,
     getTokenInfo,
     getAddressesByChain,
@@ -238,5 +264,6 @@ injectApprovalAdapter({
     preflight,
     describeAction,
     parseCoSign,
+    getFeeSchedule: (req) => sendMessage('sdk.getFeeSchedule', req),
     getDispenserDestinationMessaging: () => dispenserDestinationMessaging,
 });

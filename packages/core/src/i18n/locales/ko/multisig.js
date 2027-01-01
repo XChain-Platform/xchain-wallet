@@ -32,6 +32,7 @@ const messages = {
     'multisig.share.copyPayload': "공동 서명자 공유 세부정보 복사",
     'multisig.share.xpub': "계정 공개 키",
     'multisig.share.account': "계정 {path}",
+    'multisig.sharedAddressNotice': '이 버전에서는 아직 공유 주소에서 보낼 수 없습니다. 당분간 이 주소로 코인을 보내지 마세요. 주소를 공유하는 모든 사람은 각자의 복구 문구를 보관해야 합니다.',
     'multisig.overCeilingNotice': "이 다중 서명 지갑에는 주소 유형에서 지원하는 것보다 많은 공동 서명자가 있어, 보낸 자금을 사용할 수 없습니다.",
     'multisig.share.publicKey': "공개 키",
     'multisig.share.masterFingerprint': "마스터 지문",
@@ -101,6 +102,7 @@ const messages = {
     'multisig.send.needsSignatures': "공동 서명자 {cosignerCount}명 중 {threshold}명의 서명 필요",
     'multisig.send.networkHelp': "이 다중 서명 주소가 속한 네트워크입니다. 다중 서명 주소는 하나의 네트워크에만 존재합니다.",
     'multisig.send.fromHelp': "충분한 공동 서명자가 서명하면 코인이 출금되는 공유 다중 서명 주소입니다.",
+    'multisig.send.coinsInUse': '이 결제에 충분한 코인은 모두 다른 서명 세션에서 사용 중입니다. 그 세션을 완료하거나 취소한 후 다시 시도하세요.',
     'multisig.send.toHelp': "충분한 공동 서명자가 서명한 후 코인을 받는 주소입니다.",
     'multisig.send.amountHelp': "수신자가 다중 서명 주소에서 받는 코인 수량입니다.",
 };

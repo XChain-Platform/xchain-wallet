@@ -9,8 +9,9 @@
 // contact legal@dankest.llc.
 
 // My Tokens' last complete ownership read, device-local and disposable. One
-// slot per wallet; the address set the read covered is stored with it, so an
-// account switch or an added or removed address never reuses the old list.
+// slot per wallet; the active addresses the read covered are stored with it,
+// so a list of any other address, or an older release's list of every address
+// of the account, is never reused.
 
 import { isWalletDataFresh, readTimeOf } from './walletDataFreshness.js';
 

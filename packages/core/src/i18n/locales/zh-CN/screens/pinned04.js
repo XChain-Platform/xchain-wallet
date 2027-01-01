@@ -8,7 +8,7 @@ const messages = {
     'screen.DispenserDetail.dispenserActions': '分发器操作',
     'screen.DispenserDetail.dispenserIsNotOpen': '分发器未开放',
     'screen.DispenserDetail.eachDispenseGivesLabel': '每次分发获得',
-    'screen.DispenserDetail.inEscrow': '托管中',
+    'screen.DispenserDetail.inEscrow': '出售中',
     'screen.DispenserDetail.notOpenDoesNotSell': '此分发器未开放，因此目前不出售。',
     'screen.DispenserDetail.payToBuy': '付款购买',
     'screen.DispenserDetail.pricePerDispense': '每次分发的价格',

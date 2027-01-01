@@ -172,7 +172,7 @@ const messages = {
     "screen.walletAlerts.somePaymentsDidNotLoad": "لم تُحمّل بعض المدفوعات",
     "screen.walletAlerts.unreadMessages": "رسائل غير مقروءة",
     "screen.walletAlerts.upgradeRecoveryPhrase": "ترقية عبارة الاسترداد",
-    "screen.walletAlerts.upgradeToAStandardBIP39Phrase": "الترقية إلى عبارة BIP39 قياسية",
+    "screen.walletAlerts.walletWorksUpgradingIsOptional": "المحفظة تعمل. الترقية اختيارية.",
 };
 
 export default messages;

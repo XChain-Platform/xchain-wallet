@@ -33,7 +33,7 @@ const PROTECTED_NAMES = new Set([
     'Cloudflare', 'Brave', 'Edge', 'Firefox', 'Safari', 'Sparrow', 'Coldcard',
     'SeedSigner', 'Keystone', 'Bitcoin', 'Litecoin', 'Dogecoin', 'Stax', 'Nano',
     'WebHID', 'WebUSB', 'MetaMask', 'XChain', 'DeFi', 'NFT', 'FreeWallet',
-    'PartyWallet', 'Counterparty', 'Counterwallet', 'Taproot', 'dApp', 'JavaScript',
+    'Dogewallet', 'PartyWallet', 'Counterparty', 'Counterwallet', 'Taproot', 'dApp', 'JavaScript',
     'Discord', 'Facebook', 'GitHub', 'Instagram', 'LinkedIn', 'Medium', 'Reddit', 'Telegram', 'Twitter', 'YouTube',
     'Unix', 'meta',
     'App Store', 'Chrome Web Store', 'Firefox Add-ons', 'Google Play', 'Mac App Store', 'Microsoft Edge Add-ons', 'Microsoft Store', 'Snap Store',

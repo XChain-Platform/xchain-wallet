@@ -129,10 +129,10 @@ export function AmountFieldSection() {
         >
             <Guidance
                 what={<>A composed block around the shared <code>Input</code> primitive: an amount input at the given <code>size</code> (see Field sizes), an in-field <b>Max</b> icon at the trailing edge (the shared <code>FieldIconButton</code> in the Input's <code>fieldAction</code> slot: no box, no text, named "Use max available amount"), and a footer row with the coin/fiat swap toggle + derived conversion (left) and caller-supplied balance text (right). The canonical <code>amount</code> is always coin-scale; in fiat mode the parent derives it via the price rate. Fiat affordances render only when a <code>fiatRate</code> is passed (native coins with an oracle price); token fields pass <code>null</code> and get a plain amount input.</>}
-                when={<>Any field where the user enters an amount of coin or tokens they hold or expect: Send, Receive request amounts, dispenser escrow (Create dispenser), dispenser refill, and future amount-bearing forms. Always use this instead of a bare <code>Input</code> so Max, balance context, and fiat conversion behave identically everywhere.</>}
+                when={<>Any field where the user enters an amount of coin or tokens they hold or expect: Send, Receive request amounts, the amount for sale (Create dispenser), dispenser refill, and future amount-bearing forms. Always use this instead of a bare <code>Input</code> so Max, balance context, and fiat conversion behave identically everywhere.</>}
                 whenNot={<>Rates and prices (fee rate, trigger price, fiat price) → default <code>Input</code>: they aren't balances, so Max and "available" are meaningless. Counts (number of fills) → default <code>Input</code>.</>}
                 variants={<>
-                    <code>size="md" | "lg"</code> (default md; Send/Receive pass lg). <code>label</code> (default "Amount"; the active unit is appended, e.g. "Escrow amount (PEPECREATURE)"). Omit <code>onMax</code> to show the Max icon disabled. Omit <code>balanceText</code> when the balance is meaningless (Receive). <code>fiatRate={'{null}'}</code> hides the fiat toggle + conversion line. <code>maxDisabled</code> greys Max while the balance loads.
+                    <code>size="md" | "lg"</code> (default md; Send/Receive pass lg). <code>label</code> (default "Amount"; the active unit is appended, e.g. "Amount for sale (PEPECREATURE)"). Omit <code>onMax</code> to show the Max icon disabled. Omit <code>balanceText</code> when the balance is meaningless (Receive). <code>fiatRate={'{null}'}</code> hides the fiat toggle + conversion line. <code>maxDisabled</code> greys Max while the balance loads.
                 </>}
                 doRule={<>✓ Keep <code>amount</code> coin-scale and canonical · strip commas + validate partial decimals in the change handler (copy the Send handler) · pass balance text as "X.XX TICK available" · wire <code>onMax</code> to the real spendable balance</>}
                 dontRule={<>✗ Build a bespoke amount input with its own Max button, or a boxed or text Max inside a field · show fiat for tokens with no oracle price · put units inside the typed value (the label + footer carry the units)</>}
@@ -143,7 +143,7 @@ export function AmountFieldSection() {
 {`import { AmountField } from '@xchain-wallet/core/shared/components/AmountField.jsx';
 
 <AmountField
-    label="Amount"              // "Escrow amount", "Refill amount", ...
+    label="Amount"              // "Amount for sale", "Refill amount", ...
     amount={amount}             // canonical coin-scale string
     fiatAmount={fiatAmount}     // raw fiat text while in fiat mode
     tick="BTC"
@@ -185,9 +185,9 @@ export function AmountFieldSection() {
                 />
             </LiveExample>
 
-            <LiveExample label="Token variant (md): no oracle price, so fiatRate is null and the swap toggle + USD line hide; Max + balance only (dispenser escrow / refill).">
+            <LiveExample label="Token variant (md): no oracle price, so fiatRate is null and the swap toggle + USD line hide; Max + balance only (dispenser amount for sale / refill).">
                 <AmountField
-                    label="Escrow amount"
+                    label="Amount for sale"
                     amount={tokenAmount}
                     tick="PEPECREATURE"
                     onAmountFieldChange={onTokenFieldChange}

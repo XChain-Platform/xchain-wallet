@@ -1450,6 +1450,9 @@ export function LargeMultiSend({
                                         : 'screen.LargeMultiSend.sameListWarning')}
                                 </StatusMessage>
                             ) : null}
+                            <StatusMessage variant="warning" role="note" testId="large-send-device-notice">
+                                {t('screen.LargeMultiSend.deviceNotice')}
+                            </StatusMessage>
                             {review.invalidCount > 0 ? (
                                 <StatusMessage
                                     variant="warning"

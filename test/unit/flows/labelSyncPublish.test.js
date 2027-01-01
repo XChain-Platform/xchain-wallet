@@ -102,11 +102,11 @@ async function openVault() {
     return vault;
 }
 
-async function makeWallet(vault, { passphraseEnabled, bip39Passphrase = '' } = {}) {
+async function makeWallet(vault, { passphraseEnabled, bip39Passphrase = '', format = 'bip39' } = {}) {
     const mnemonic = generateBip39Mnemonic(128);
     const { wallet } = await persistHdWallet({
         mnemonic,
-        format: 'bip39',
+        format,
         origin: 'created',
         passphraseEnabled,
         bip39Passphrase,
@@ -208,6 +208,17 @@ describe('publishLabelsNow: stored passphrase (§15.6) drives the commitment key
         const result = await publish(vault, wallet.id, { bip39Passphrase: typedPassphrase });
 
         expect(result.discoveryName).toBe(await discoveryNameForPassphrase(mnemonic, typedPassphrase));
+    });
+
+    it('publishes a FreeWallet BIP39 wallet under its own seed, not the standard one', async () => {
+        const vault = await openVault();
+        const { wallet, mnemonic } = await makeWallet(vault, { passphraseEnabled: false, format: 'freewallet-bip39' });
+
+        const { discoveryName } = await publish(vault, wallet.id);
+
+        const { bip39MnemonicToEntropy } = await import('../../../packages/core/src/crypto/mnemonic.js');
+        expect(discoveryName).toBe(discoveryNameForSeed(bip39MnemonicToEntropy(mnemonic)));
+        expect(discoveryName).not.toBe(await discoveryNameForPassphrase(mnemonic, ''));
     });
 
     it('refuses a passphrase on a legacy wallet before decrypting its seed', async () => {

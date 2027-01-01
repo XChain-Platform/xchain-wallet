@@ -32,6 +32,7 @@ const messages = {
     'multisig.share.copyPayload': 'انسخ تفاصيل مشاركة مشارك التوقيع',
     'multisig.share.xpub': 'المفتاح العام للحساب',
     'multisig.share.account': 'الحساب {path}',
+    'multisig.sharedAddressNotice': 'الإرسال من عنوان مشترك غير متاح بعد في هذا الإصدار. يُرجى عدم إرسال عملات إليه في الوقت الحالي. على كل من يشترك فيه أن يحتفظ بعبارة الاسترداد الخاصة به.',
     'multisig.overCeilingNotice': 'تحتوي محفظة التوقيع المتعدد هذه على مشاركي توقيع أكثر مما يدعمه نوع عنوانها، لذلك لا يمكن إنفاق الأموال المرسلة إليها.',
     'multisig.share.publicKey': 'المفتاح العام',
     'multisig.share.masterFingerprint': 'بصمة رئيسية',
@@ -101,6 +102,7 @@ const messages = {
     'multisig.send.needsSignatures': 'يحتاج إلى {threshold} من {cosignerCount} التوقيعات',
     'multisig.send.networkHelp': 'الشبكة التي ينتمي إليها عنوان التوقيع المتعدد هذا؛ فهو يوجد على شبكة واحدة فقط.',
     'multisig.send.fromHelp': 'عنوان التوقيع المتعدد المشترك الذي تغادر منه العملات المعدنية، بمجرد توقيع عدد كافٍ من الموقعين.',
+    'multisig.send.coinsInUse': 'كل العملات التي تغطي هذه الدفعة مستخدمة في جلسة توقيع أخرى. أكمل تلك الجلسة أو ألغها، ثم حاول مرة أخرى.',
     'multisig.send.toHelp': 'العنوان الذي يتلقى العملات المعدنية بعد توقيع عدد كاف من الموقعين.',
     'multisig.send.amountHelp': 'عدد العملات التي يحصل عليها المستلم من عنوان التوقيع المتعدد.',
 };

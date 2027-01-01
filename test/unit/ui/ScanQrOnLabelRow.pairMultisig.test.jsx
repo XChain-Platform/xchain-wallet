@@ -96,6 +96,10 @@ function fill(labelRe, value) {
 async function reachExchange() {
     mountWith({
         addImportedWallet: vi.fn(async () => ({ wallet: { id: 'w-1' } })),
+        // A standard wallet used the example phrase, so the lane asks nothing.
+        addressUsage: vi.fn(async ({ items }) => items.map((item) => ({
+            ...item, used: item.address === 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu',
+        }))),
         pairingPayloadRequest: vi.fn(async () => ({
             encoded: 'XCW-PAIR:ZmFrZQ',
             payload: { keys: [{ chainId: 'bitcoin-mainnet', keyId: 'ab'.repeat(32) }] },

@@ -260,7 +260,7 @@ test.describe(`the token-paid dispenser lane on ${REGTEST_CHAIN_LABEL}`, () => {
             await selectPickerAsset(page, 'XCHAIN');
 
             await fieldByLabel(main, 'Give amount per fill').fill(String(GIVE_PER_FILL));
-            await fieldByLabel(main, 'Escrow amount').fill(String(ESCROW));
+            await fieldByLabel(main, 'Amount for sale').fill(String(ESCROW));
 
             // The lane under test: buyers pay in a TOKEN, not the native coin.
             // Buyers pay with is an asset picker (a token field), so the

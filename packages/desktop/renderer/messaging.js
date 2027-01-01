@@ -162,6 +162,16 @@ export function addImportedWallet(opts) {
 }
 
 /**
+ * Check the password that opens this device's wallets, writing nothing.
+ * Rejects with `InvalidPasswordError` when it is not that password.
+ *
+ * @param {{ password: string }} opts
+ */
+export function verifyVaultPassword(opts) {
+    return /** @type {any} */ (sendMessage('wallet.verifyVaultPassword', opts));
+}
+
+/**
  * Add a hardware wallet (keys stay on the device) to the open vault.
  *
  * @param {{ name: string, device: { vendor: string, model: string, deviceIdentifier: string, firmwareVersion: string | null },
@@ -191,6 +201,16 @@ export function createHardwareWallet(opts) {
  */
 export function hardwareBalances(opts) {
     return /** @type {any} */ (sendMessage('wallet.hardware.balances', opts));
+}
+
+/**
+ * Whether each address was ever used, asked before a phrase is imported.
+ *
+ * @param {{ items: Array<{ chainId: string, address: string }> }} opts
+ * @returns {Promise<Array<{ chainId: string, address: string, used: boolean | null }>>}
+ */
+export function addressUsage(opts) {
+    return /** @type {any} */ (sendMessage('wallet.addresses.usage', opts));
 }
 
 /**
@@ -1993,7 +2013,7 @@ export function exportBackupFile(opts) {
  * caller is responsible for the reveal-screen guardrails.
  *
  * @param {{ walletId: string, password: string }} opts
- * @returns {Promise<{ mnemonic: string, format: 'bip39' | 'counterwallet-legacy', passphraseEnabled: boolean }>}
+ * @returns {Promise<{ mnemonic: string, format: 'bip39' | 'freewallet-bip39' | 'counterwallet-legacy', passphraseEnabled: boolean }>}
  */
 export function revealMnemonicRequest(opts) {
     return /** @type {any} */ (sendMessage('wallet.revealMnemonic', opts));

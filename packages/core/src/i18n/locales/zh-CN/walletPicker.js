@@ -15,6 +15,7 @@ const messages = {
     'walletPicker.emptyBody': '此应用程序可用的钱包出现在此处。',
     'walletPicker.demoPrefix': '演示钱包 · ',
     'walletPicker.legacy': '旧版',
+    'walletPicker.freewallet': 'FreeWallet',
     'walletPicker.importedKey': '已导入的密钥',
     'walletPicker.bip39': 'BIP39',
     'walletPicker.passphraseNeeded': ' · 解锁时需要额外密码',

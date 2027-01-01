@@ -47,7 +47,7 @@ describe('MyTokens list states and actions', () => {
             },
         );
 
-        expect(await screen.findByText('Tokens this wallet owns appear here.')).toBeInTheDocument();
+        expect(await screen.findByText('Tokens owned by the active address appear here.')).toBeInTheDocument();
         const actions = screen.getAllByRole('button', { name: 'Create Token' });
         fireEvent.click(actions[actions.length - 1]);
         expect(onIssue).toHaveBeenCalledTimes(1);

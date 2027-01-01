@@ -133,6 +133,7 @@ const messages = {
     'screen.LargeMultiSend.groupTitle.coming': '다른 보내기에서 대기 중',
     'screen.LargeMultiSend.groupTitle.unpaid': '아직 지급 안 됨',
     'screen.LargeMultiSend.stopNext.end': '이 보내기를 종료하여 나머지 코인을 풀어 주세요.',
+    'screen.LargeMultiSend.deviceNotice': '이 목록은 시작한 기기에서 끝까지 완료하세요. 다른 기기에서는 누가 이미 지급받았는지 알 수 없습니다.',
     'screen.LargeMultiSend.stopNext.checkFirst': '다른 사람에게 지급하기 전에 블록 탐색기에서 누가 이미 지급받았는지 확인하세요.',
     'screen.LargeMultiSend.stopNext.endThenPay': '이 보내기를 종료하여 나머지 코인을 풀어 준 다음, 아직 지급받지 못한 사람에게 새 목록으로 지급하세요.',
     'screen.LargeMultiSend.stopNext.payUnpaid': '아직 지급받지 못한 사람에게 지급하려면 지금 그 목록을 저장한 다음 그 목록으로 새 대량 보내기를 시작하세요. 이 페이지는 다시 열리지 않습니다. 대신 같은 파일을 불러오면 지갑이 이미 지급받은 사람을 보여 주고 나머지에게만 지급할 수 있게 해 줍니다.',

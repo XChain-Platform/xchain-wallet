@@ -186,7 +186,7 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
 
     // PC-51: native-coin protocol fee (ORDER is quotable); the
     // authoritative price check runs at submit via applyNativeFeePreflight.
-    const nativeFee = useNativeFee(coinTicker);
+    const nativeFee = useNativeFee(coinTicker, { messaging, chainId });
 
     // GIVE / GET side state. type: 'token' (a tick) or 'coin' (native).
     const [giveType, setGiveType] = useState(/** @type {'token' | 'coin'} */ ('token'));
@@ -861,6 +861,7 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
                 purpose={side === 'give' ? 'send' : 'receive'}
                 coinTicker={coinTicker}
                 walletId={walletId}
+                from={{ chainId, address: fromAddress?.address }}
                 title={side === 'give'
                     ? t('screen.CreateOrderForm.selectGiveAsset', {}, 'Select Give Asset')
                     : t('screen.CreateOrderForm.selectGetAsset', {}, 'Select Get Asset')}
@@ -1449,7 +1450,7 @@ export function TypedNameListPage({ intro, actions, ...rest }) {
 // `scoped` holds the list to `chainId`; unscoped it lists every
 // network and each pick carries its row's chainId. A typed name has no chain
 // of its own, so it is used on the order's current network.
-function OrderAssetPicker({ purpose, walletId, title, chainId, coinTicker, scoped = true, onPick, onBack }) {
+function OrderAssetPicker({ purpose, walletId, from, title, chainId, coinTicker, scoped = true, onPick, onBack }) {
     const [query, setQuery] = useState('');
     const typed = useMemo(() => ({
         query,
@@ -1465,6 +1466,7 @@ function OrderAssetPicker({ purpose, walletId, title, chainId, coinTicker, scope
             <TokenPicker
                 purpose={purpose}
                 walletId={walletId}
+                from={from}
                 title={title}
                 backLabel={t('screen.CreateOrderForm.backToCreateOrder', {}, 'Back to Create order')}
                 networkFilter={scoped ? coinFromChainId(chainId) : undefined}

@@ -1674,6 +1674,10 @@ function AppInner({ canOpenInTab, titleEnabled }) {
                             setReceivePrefill(null);
                             goBack();
                         }}
+                        onShowPrivateKey={(addr) => {
+                            setPrivateKeyAddress(addr);
+                            setUnlockedView('view-private-key');
+                        }}
                     />
                 );
             }

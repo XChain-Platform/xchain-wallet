@@ -244,7 +244,7 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
 
     // PC-51: native-coin protocol fee (CALLBACK is quotable); the
     // authoritative price check runs at submit via applyNativeFeePreflight.
-    const nativeFee = useNativeFee(coinTicker);
+    const nativeFee = useNativeFee(coinTicker, { messaging, chainId });
 
     // Token record: the callback config (CALLBACK_TICK/AMOUNT/BLOCK) and
     // owner, used for the payout preview and the block-height gate.
@@ -1049,6 +1049,7 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
             <TokenPicker
                 purpose="send"
                 walletId={walletId}
+                from={{ chainId, address: fromAddress?.address }}
                 // CALLBACK recalls a token's supply; the network coin cannot be called back.
                 kindFilter="tokens"
                 kindLocked

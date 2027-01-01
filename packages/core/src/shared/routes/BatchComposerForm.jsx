@@ -46,6 +46,8 @@ import { AddressText, Button, ChainBadge, FieldNote, FormPage, Icon, ListPage, L
 import { useSettings } from '../hooks/useSettings.js';
 import { useFeeFiat } from '../hooks/useFeeFiat.js';
 import { useNativeFee } from '../hooks/useNativeFee.js';
+import { useFeeSchedule } from '../hooks/useFeeSchedule.js';
+import { acceptsXchainFee } from '../utils/feeScheduleCache.js';
 import { isNativeFeeMandatory, protocolCoinTickerFor } from '../../registry/nativeFee.js';
 import { contractActionKind } from '../../flows/feeQuoteRetry.js';
 import { FeesCard } from '../components/FeesCard.jsx';
@@ -411,6 +413,10 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
         ? ({ bitcoin: 'BTC', litecoin: 'LTC', dogecoin: 'DOGE' }[descriptor.coin] || '')
         : '';
     const nativeFee = useNativeFee(chainId);
+    // A batch always pays in coin here, which is not the only way where the chain takes XCHAIN too.
+    const feeSchedule = useFeeSchedule({ messaging, chainId });
+    const nativeFeeProps = acceptsXchainFee(feeSchedule)
+        ? { ...nativeFee.toggleProps, onlyWay: false } : nativeFee.toggleProps;
     const hwSource = isHwSource(fromAddress);
 
     // Network fee: Low / Normal / Fast / Custom (mirrors BroadcastForm).
@@ -806,7 +812,7 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
         source: fromAddress?.address,
         actionData: quoteActionData,
     });
-    // Where coin is the only way to pay, a batch the network will not price is
+    // Where the batch pays in coin, a batch the network will not price is
     // refused at signing; the review says so first, in the same words.
     const feeRefusal = nativeFee.mandatory && protocolFeeQuote?.supported === false
         ? submitFailureMessage(new NativeFeeForfeitError({ reason: 'unsupported', quote: protocolFeeQuote }), {
@@ -1005,7 +1011,7 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
                 quote: protocolFeeQuote,
                 pending: protocolFeePending,
                 nativeSwitch: nativeFee.mandatory,
-                nativeFeeProps: nativeFee.toggleProps,
+                nativeFeeProps,
             }}
         />
     );
@@ -1023,7 +1029,7 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
             quote={protocolFeeQuote}
             pending={protocolFeePending}
             nativeSwitch={nativeFee.mandatory}
-            nativeFeeProps={nativeFee.toggleProps}
+            nativeFeeProps={nativeFeeProps}
             unpricedText={feeRefusal ? t('common.notAvailable') : t('confirmStandard.feeNotKnown')}
         />
     );

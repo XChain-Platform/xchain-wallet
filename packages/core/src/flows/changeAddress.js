@@ -39,7 +39,7 @@
 import { createAddress } from '../schemas/address.js';
 import { addressSourceForSignerKind, isDeviceAddressSource } from '../schemas/constants.js';
 import { tickerForCoin } from '../registry/coinTicker.js';
-import { indexSpaceSharedForAccount } from './_addressIndexSpace.js';
+import { typesShareKeysForAccount } from './_addressIndexSpace.js';
 
 /** BIP44 internal branch. m / purpose' / coin' / account' / 1 / index */
 export const CHANGE_BRANCH = 1;
@@ -104,9 +104,9 @@ export function branchOf(derivationPath) {
  * tuple, given every persisted Address record.
  *
  * A counterwallet-legacy wallet derives m/0'/C/I for EVERY address type, so
- * its types share one index space and the addressType filter must not apply
- * (see ./_addressIndexSpace.js): partitioning by type there would re-issue
- * a key the wallet already holds under another encoding.
+ * its change addresses are numbered across types: partitioning by type would
+ * re-issue a key the wallet already holds under another encoding. FreeWallet
+ * has no change addresses, so there is no order of its own to match here.
  *
  * @param {import('../schemas/address.js').Address[]} addresses
  * @param {Object} scope
@@ -114,11 +114,11 @@ export function branchOf(derivationPath) {
  * @param {string} scope.coin
  * @param {string} scope.network
  * @param {string} scope.addressType
- * @param {boolean} scope.sharedIndexSpace
+ * @param {boolean} scope.sharedKeys
  * @returns {{ nextIndex: number, changeCount: number }}
  */
 export function nextChangeIndex(addresses, {
-    accountId, coin, network, addressType, sharedIndexSpace,
+    accountId, coin, network, addressType, sharedKeys,
 }) {
     let highest = -1;
     let changeCount = 0;
@@ -126,7 +126,7 @@ export function nextChangeIndex(addresses, {
         if (a.accountId !== accountId) continue;
         if (a.chain !== coin) continue;
         if (a.network !== network) continue;
-        if (!sharedIndexSpace && a.addressType !== addressType) continue;
+        if (!sharedKeys && a.addressType !== addressType) continue;
         if (!isHdSource(a.source)) continue;
         const parsed = branchOf(a.derivationPath);
         if (!parsed || parsed.branch !== String(CHANGE_BRANCH)) continue;
@@ -213,7 +213,7 @@ export async function deriveChangeAddress({
         return null;
     }
 
-    const sharedIndexSpace = await indexSpaceSharedForAccount(vault, walletId, {
+    const sharedKeys = await typesShareKeysForAccount(vault, walletId, {
         account, addresses: allAddresses, signerKind: signer.kind,
     });
     const { nextIndex, changeCount } = nextChangeIndex(allAddresses, {
@@ -221,7 +221,7 @@ export async function deriveChangeAddress({
         coin: descriptor.coin,
         network: descriptor.networkKind,
         addressType,
-        sharedIndexSpace,
+        sharedKeys,
     });
 
     const [derived] = await signer.getAddresses({

@@ -28,7 +28,7 @@ const messages = {
     'actionWarnings.controllerUnbind.title': "현재로서는 정책이 유지됩니다.",
     'actionWarnings.controllerUnbind.cooldown': "컨트롤러 정책은 휴지 기간이 끝날 때까지 계속 적용됩니다.",
     'actionWarnings.dispenserClose.title': "닫는 데 1시간이 걸립니다",
-    'actionWarnings.dispenserClose.escrowReturns': "1시간의 종료 대기 시간이 지나면 남은 에스크로가 소유자에게 반환됩니다.",
+    'actionWarnings.dispenserClose.escrowReturns': "1시간의 종료 대기 시간이 지나면 판매되지 않은 토큰이 소유자에게 반환됩니다.",
     'actionWarnings.delegationClear.title': "내 대리인의 투표가 중단됩니다",
     'actionWarnings.delegationClear.stops': "이것이 확인되면 대리인은 더 이상 토큰 가중치로 투표하지 않습니다.",
     'actionWarnings.callback.recallsAll': "이는 콜백 조건에 따라 모든 보유자의 모든 단위를 회수합니다.",

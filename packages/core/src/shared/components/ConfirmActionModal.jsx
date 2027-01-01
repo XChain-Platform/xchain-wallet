@@ -381,10 +381,12 @@ export function ConfirmActionModal({
     // output below, so the helper returns null there rather than labelling
     // the same charge as an XCHAIN debit.
     //
-    // Action variant only. A caller-supplied PSBT (the psbt variant) was built
-    // elsewhere and the wallet cannot tell which lane paid its fee; a bare
-    // native payment has no protocol fee at all.
-    const protocolFee = (variant === 'action' && !preflightNotApplicable)
+    // A caller-supplied PSBT (the psbt variant) was built elsewhere: its fee is
+    // named only when its outputs showed that it pays from the XCHAIN balance.
+    // A bare native payment has no protocol fee at all.
+    const showsProtocolFee = (variant === 'action' && !preflightNotApplicable)
+        || (variant === 'psbt' && composed?.xchainFeeChosen === true);
+    const protocolFee = showsProtocolFee
         ? xchainProtocolFeeLine({ report, composed })
         : null;
     const protocolFeeFiat = protocolFee && typeof formatProtocolFee === 'function'
@@ -408,8 +410,7 @@ export function ConfirmActionModal({
         && typeof formatNativeFee === 'function'
         ? formatNativeFee(nativeProtocolFeeAmount)
         : null;
-    const protocolFeeUnavailable = variant === 'action'
-        && !preflightNotApplicable
+    const protocolFeeUnavailable = showsProtocolFee
         && !reportLoading
         && !protocolFee
         && !protocolFeeKnownFree
@@ -716,6 +717,8 @@ export function ConfirmActionModal({
                 ticker: 'sat/vB',
             });
         }
+    }
+    if (variant === 'action' || showsProtocolFee) {
         // The protocol fee as the screen knows it: the XCHAIN lane from the
         // pre-flight quote, the native lane from the composed output, else
         // the form's own positive figure. Only the confirmation data can show
@@ -736,6 +739,8 @@ export function ConfirmActionModal({
         } else if (protocolFeeUnavailable) {
             fees.push({ key: 'protocol', label: protocolLabel, amount: null, ticker: 'XCHAIN' });
         }
+    }
+    if (variant === 'action') {
         if (oracleFee) {
             fees.push({
                 key: 'oracle',

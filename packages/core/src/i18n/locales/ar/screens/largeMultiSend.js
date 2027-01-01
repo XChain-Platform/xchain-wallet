@@ -133,6 +133,7 @@ const messages = {
     'screen.LargeMultiSend.groupTitle.coming': 'تنتظر في إرسال آخر',
     'screen.LargeMultiSend.groupTitle.unpaid': 'لم تُدفع بعد',
     'screen.LargeMultiSend.stopNext.end': 'أنهِ هذا الإرسال لتحرير عملاته الأخرى.',
+    'screen.LargeMultiSend.deviceNotice': 'أكمل هذه القائمة على الجهاز الذي بدأتها عليه. لا يعرف أي جهاز آخر من استلم المبلغ بالفعل.',
     'screen.LargeMultiSend.stopNext.checkFirst': 'تحقق في مستكشف الكتل ممن استلم المبلغ قبل أن تدفع لأي شخص آخر.',
     'screen.LargeMultiSend.stopNext.endThenPay': 'أنهِ هذا الإرسال لتحرير عملاته الأخرى، ثم ادفع بقائمة جديدة لمن لم يستلموا المبلغ بعد.',
     'screen.LargeMultiSend.stopNext.payUnpaid': 'للدفع لمن لم يستلموا المبلغ بعد، احفظ قائمتهم الآن، ثم ابدأ بها إرسالًا جماعيًا جديدًا. لن تُفتح هذه الصفحة مرة أخرى. إذا حمّلت الملف نفسه بدلًا من ذلك، تعرض المحفظة من استلم المبلغ وتتيح لك الدفع للآخرين فقط.',

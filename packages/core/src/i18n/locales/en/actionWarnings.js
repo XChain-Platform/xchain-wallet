@@ -38,7 +38,7 @@ const messages = {
     'actionWarnings.controllerUnbind.title': 'The policy stays for now',
     'actionWarnings.controllerUnbind.cooldown': 'The controller policy stays in force until the cooldown ends.',
     'actionWarnings.dispenserClose.title': 'Closing takes an hour',
-    'actionWarnings.dispenserClose.escrowReturns': 'The remaining escrow returns to the owner after the 1-hour close window.',
+    'actionWarnings.dispenserClose.escrowReturns': 'What is still for sale returns to the owner after the 1-hour close window.',
     'actionWarnings.delegationClear.title': 'Your delegate stops voting',
     'actionWarnings.delegationClear.stops': 'Once this confirms, your delegate no longer votes with your token weight.',
     'actionWarnings.callback.recallsAll': 'This recalls every unit from all holders at the callback terms.',

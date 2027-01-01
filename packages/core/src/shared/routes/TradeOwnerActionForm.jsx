@@ -178,7 +178,7 @@ export function TradeOwnerActionForm({
     });
     // Off Bitcoin a protocol fee (an edit re-charges the expiration fee) is a
     // native-coin output the transaction must carry, or the indexer rejects it.
-    const nativeFee = useNativeFee(chainId);
+    const nativeFee = useNativeFee(chainId, { messaging, chainId });
 
     // Held above the picker page (an early return) so the open state survives it.
     const sections = useFormSections({ from: false, main: true, memo: false, fee: false });
@@ -279,7 +279,7 @@ export function TradeOwnerActionForm({
             const res = await lane.run({
                 actionData: { action: kind.action, params },
                 encoderOpts: {
-                    ...(nativeFee.flag ? { payFeeInNativeCoin: true } : {}),
+                    ...(nativeFee.flag === undefined ? {} : { payFeeInNativeCoin: nativeFee.flag }),
                     ...(feePerKb != null ? { feePerKb } : {}),
                 },
                 submitExtra: kind.submitExtra(ctx),

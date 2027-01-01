@@ -9,7 +9,7 @@
 // contact legal@dankest.llc.
 
 // The recovery-phrase wallet type: BIP39, or the legacy FreeWallet /
-// PartyWallet word list. Every screen that takes a recovery phrase draws this
+// Dogewallet / PartyWallet word list. Every screen that takes a recovery phrase draws this
 // one control, so a phrase refused on one screen is refused the same way, with
 // the same choice offered, on every other.
 
@@ -35,6 +35,7 @@ export function WalletTypeSelect({ id, value, onChange, disabled }) {
             value={value}
             onChange={onChange}
             disabled={disabled}
+            wrapSelectedLabel
             options={[
                 {
                     value: 'bip39',

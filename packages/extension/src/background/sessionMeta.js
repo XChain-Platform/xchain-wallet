@@ -18,6 +18,7 @@
 //   - `wallet.import`   Fresh install: onboard with an existing mnemonic.
 //   - `wallet.create.hardware`    Fresh install: onboard with a hardware wallet.
 //   - `wallet.hardware.balances`  The connect flow's account balances, vault or not.
+//   - `wallet.addresses.usage`    The import screens' used-address check, vault or not.
 //
 // Anything outside `PRE_HOST_MESSAGE_TYPES` falls through to the host
 // listener. `ChromeRuntimeAdapter` imports that set to know which types
@@ -45,6 +46,7 @@ import {
     handleWalletImport,
     handleWalletImportBackup,
 } from './walletCreate.js';
+import { handleAddressUsage } from './addressUsage.js';
 import { SIGNING_SECRET_SESSION_KEY } from './signingSecretSession.js';
 import { isTrustedExtensionSender } from '../bridge/publicSurface.js';
 import { ChromeUnlockThrottleStore } from './unlockThrottle.js';
@@ -110,6 +112,8 @@ export const PRE_HOST_MESSAGE_TYPES = new Set([
     // The connect flow's accounts step reads balances before any vault
     // exists on a fresh install, so this read answers in every session state.
     'wallet.hardware.balances',
+    // An import tells which wallet a phrase came from before any vault exists.
+    'wallet.addresses.usage',
     // Forgot Password (operator ruling 2026-11-16): the lock screen asks which
     // ways back exist, resets with a recovery phrase (a session start), and
     // proves a backup file restores before anything is erased.
@@ -329,6 +333,8 @@ export async function dispatchPreHost(type, request, deps) {
                 readSettings: deps.readSettings,
                 ...('priceOracle' in deps ? { priceOracle: deps.priceOracle } : {}),
             });
+        case 'wallet.addresses.usage':
+            return handleAddressUsage(request, { sdkRegistry: deps.sdkRegistry });
         default:
             throw new Error(`pre-host: no dispatcher for "${type}"`);
     }

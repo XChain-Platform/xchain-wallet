@@ -37,6 +37,7 @@ import { simulateAction } from '../decoder/txSimulator.js';
 import { balancesFromSdk } from '../decoder/balanceAdapter.js';
 import { withListRemovalDescriptions } from '../decoder/list_removal_description.js';
 import { withContractCallDescriptions } from '../decoder/contract_call_description.js';
+import { withDispenserSaleDescriptions } from '../decoder/dispenser_sale_description.js';
 import { actionWarningIds } from './actionWarnings.js';
 import { quoteContractActionInXchain, resolveDustThreshold } from '../sdk/nativeFeePreflight.js';
 import { selectDeployConstructorFee } from './deployFeeQuote.js';
@@ -86,6 +87,8 @@ function hasOwnChangeOutput(outputs, expectedOutputs, ownAddresses) {
  * @property {string[]} [ownAddresses]           wallet-owned addresses on this chain (change is allowed there)
  * @property {{ source?: string }|null} [signer]  the spending Address record; lets an oversized payload ride the Taproot envelope
  * @property {AbortSignal} [signal]
+ * @property {boolean} [adsPayout]               false leaves the automatic donation out of the build
+ * @property {boolean} [simulate]                false skips the balance read; `simulation` is then null
  */
 
 /**
@@ -120,6 +123,7 @@ function hasOwnChangeOutput(outputs, expectedOutputs, ownAddresses) {
  * @property {string|null} encoding          the encoder's chosen encoding; NULL on a bare native payment
  * @property {object|null} quote             native-fee quote, when native-fee mode was active
  * @property {boolean} payFeeInNativeCoin    which lane pays the protocol fee
+ * @property {boolean} xchainFeeChosen       true when the user chose the XCHAIN balance on a chain whose default is coin
  * @property {{ address: string, value: number|string }|null} deferredFeeOutput  protocol-fee output the reveal emits
  * @property {Array<{ address: string, value: number|string }>} deferredOutputs  every output the reveal emits
  * @property {{ change: string|null, rawData: string|null, rbf?: boolean|null, feePerKb?: number|null, fee?: number|null }|null} revealOpts     what the reveal must be built with
@@ -158,6 +162,7 @@ function hasOwnChangeOutput(outputs, expectedOutputs, ownAddresses) {
  */
 export async function composeActionForConfirm({
     vault, chainRegistry, sdkRegistry, chainId, actionData, encoderOpts, source, ownAddresses, signal, signer = null,
+    adsPayout = true, simulate = true,
 }) {
     if (!sdkRegistry) throw new Error('composeActionForConfirm: sdkRegistry is required');
     if (!chainRegistry) throw new Error('composeActionForConfirm: chainRegistry is required');
@@ -170,7 +175,7 @@ export async function composeActionForConfirm({
     // serializing it behind the encoder would add its round-trip to the
     // pre-open compose of every single action for no reason. Pre-rejected to
     // null so a dead explorer never fails the compose.
-    const balancesPromise = source
+    const balancesPromise = source && simulate
         ? addressBalances({ vault, sdkRegistry, chainRegistry, chainId, address: source })
             .catch(() => null)
         : Promise.resolve(null);
@@ -202,6 +207,7 @@ export async function composeActionForConfirm({
         ? quoteXchainFeeState({
             sdkRegistry, chainId, actionData, source, signal,
             fundConstructor: encoderOpts.fundDeployConstructor,
+            feeMode: encoderOpts.payFeeInNativeCoin === false ? 'xchain' : undefined,
         })
             .catch((err) => ({
                 xchainFee: null,
@@ -212,7 +218,7 @@ export async function composeActionForConfirm({
         : Promise.resolve({ xchainFee: null, protocolFeeKnownFree: false });
 
     const composed = await composeForConfirm({
-        sdkRegistry, chainRegistry, vault, chainId, actionData, encoderOpts, source, signal, signer,
+        sdkRegistry, chainRegistry, vault, chainId, actionData, encoderOpts, source, signal, signer, adsPayout,
     });
 
     // Tamper check on the exact built PSBT, HOST-side (this is where
@@ -365,6 +371,7 @@ export async function composeActionForConfirm({
             });
             decoded = withListRemovalDescriptions(decoded, parsed);
             decoded = withContractCallDescriptions(decoded, parsed);
+            decoded = withDispenserSaleDescriptions(decoded, parsed);
         }
     } catch {
         // Leave it null: the confirm screen takes no caller-supplied `decoded`,
@@ -457,6 +464,10 @@ export async function composeActionForConfirm({
         // correct action would fail. A field the popup cannot see may as well
         // not exist.
         payFeeInNativeCoin: !!composed.payFeeInNativeCoin,
+        // The line above is false for every action composed without a flag, so
+        // a stated XCHAIN choice needs its own field: only then may the dry run
+        // be asked about the XCHAIN lane instead of the chain's default.
+        xchainFeeChosen: encoderOpts.payFeeInNativeCoin === false,
         // The protocol fee output the two-phase lane moved to the
         // reveal. Rides the envelope so the form can hand it back on Approve
         // and the submit path attaches it without re-quoting.
@@ -588,14 +599,14 @@ function checkedEnvelopeFees({ sdk, composed, commit, own, rawData }) {
  *   - a zero fee. Its amount stays null while `protocolFeeKnownFree` preserves
  *     the positive result so the confirmation screen does not call it unavailable.
  */
-async function quoteXchainFeeState({ sdkRegistry, chainId, actionData, source, signal, fundConstructor }) {
+async function quoteXchainFeeState({ sdkRegistry, chainId, actionData, source, signal, fundConstructor, feeMode }) {
     const sdk = sdkRegistry.get(chainId);
     if (!sdk || typeof sdk.quoteNativeFee !== 'function') {
         return { xchainFee: null, protocolFeeKnownFree: false };
     }
     const quote = selectDeployConstructorFee(
         contractActionKind(actionData)
-            ? await quoteContractActionInXchain({ sdk, actionData, source, signal })
+            ? await quoteContractActionInXchain({ sdk, actionData, source, signal, feeMode })
             : await sdk.quoteNativeFee(actionData, { source, signal }),
         {
             sdk,

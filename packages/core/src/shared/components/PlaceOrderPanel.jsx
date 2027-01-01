@@ -224,8 +224,8 @@ export function PlaceOrderPanel({
         };
     }, [stage]);
 
-    const { payFeeInNativeCoin, setPayFeeInNativeCoin, mandatory: nativeFeeMandatory } =
-        useNativeFee(chainId);
+    const { payFeeInNativeCoin, setPayFeeInNativeCoin, mandatory: nativeFeeMandatory, flag: nativeFeeFlag } =
+        useNativeFee(chainId, { messaging, chainId });
 
     // The Trade page's Network fee section: Slow / Normal / Fast / Custom, as
     // on Swap and Create order. The pick prices the broadcast (feePerKb) and
@@ -572,13 +572,13 @@ export function PlaceOrderPanel({
                 chainId,
                 from,
                 actionData: { action: 'ORDER', params },
-                encoderOpts: { payFeeInNativeCoin: payFeeInNativeCoin || undefined, ...feePerKbOpts },
+                encoderOpts: { payFeeInNativeCoin: nativeFeeFlag, ...feePerKbOpts },
                 onApprove: (prebuiltPsbt) => submitConfirmed({
                     walletId,
                     chainId,
                     from,
                     params,
-                    payFeeInNativeCoin: payFeeInNativeCoin || undefined,
+                    payFeeInNativeCoin: nativeFeeFlag,
                     ...feePerKbOpts,
                     autopay: autopayArm ? { enabled: true } : undefined,
                     prebuiltPsbt,
@@ -731,7 +731,7 @@ export function PlaceOrderPanel({
                     signerId: fromAddress.signerId,
                 },
                 params: buildParams(),
-                payFeeInNativeCoin: payFeeInNativeCoin || undefined,
+                payFeeInNativeCoin: nativeFeeFlag,
                 ...feePerKbOpts,
                 autopay: autopayArm ? { enabled: true } : undefined,
             };
@@ -741,7 +741,7 @@ export function PlaceOrderPanel({
                     chainId,
                     from: base.from,
                     actionData: { action: 'ORDER', params: base.params },
-                    encoderOpts: { payFeeInNativeCoin: payFeeInNativeCoin || undefined, ...feePerKbOpts },
+                    encoderOpts: { payFeeInNativeCoin: nativeFeeFlag, ...feePerKbOpts },
                 });
             } else if (hw) {
                 res = await messaging.orderActionHw({ ...base, signerId: fromAddress.signerId });

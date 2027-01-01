@@ -122,7 +122,7 @@ describe('crypto/counterwallet interop vector', () => {
             expect(path).toBe("m/0'/0/0");
         });
 
-        it('ignores the address type: one index space for every type', () => {
+        it('ignores the address type: one key per index for every type', () => {
             const legacy = registry.derivationPathFor(
                 'bitcoin-mainnet', 'p2pkh', 0, 0, 1, { format: 'counterwallet-legacy' },
             );

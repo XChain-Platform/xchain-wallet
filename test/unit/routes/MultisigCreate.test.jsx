@@ -671,6 +671,27 @@ describe('MultisigCreate review', () => {
     });
 });
 
+describe('the notice about shared addresses', () => {
+    const NOTICE = "Sending from a shared address isn't available in this version yet. Please don't send coins to it for now. Everyone who shares it should keep their recovery phrase.";
+
+    it('shows on the form, on the review and after the address was made', async () => {
+        await fillValidDraft(mkMessaging({
+            createMultisigConfig: vi.fn(async ({ scheme, threshold, cosigners }) => ({
+                wallet: { name: 'Shared wallet' }, config: { scheme, threshold, cosigners },
+            })),
+        }));
+        expect(screen.getByText(NOTICE)).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Create Multisig' }));
+        const confirm = await screen.findByRole('button', { name: 'Confirm Multisig' });
+        expect(screen.getByText(NOTICE)).toBeTruthy();
+        fireEvent.click(confirm);
+        expect(await screen.findByText('Multisig configured')).toBeTruthy();
+        expect(screen.getByText(NOTICE)).toBeTruthy();
+        expect(screen.getByText('The shared address now appears on the Receive screen.')).toBeTruthy();
+        expect(screen.queryByText(/signing session/)).toBeNull();
+    });
+});
+
 describe('MultisigCreate share as cosigner', () => {
     it('removes the disclosure and opens the dedicated page from the header action', async () => {
         const messaging = mkMessaging();

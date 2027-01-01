@@ -100,14 +100,16 @@ export function createAlertInbox(storage, { key = ALERT_INBOX_STORAGE_KEY, limit
         },
         // A warning the wallet derives (older recovery phrase format, unread
         // messages) is recorded on its first read, so later builds of the same
-        // id find it already read and do not offer it as new.
+        // id find it already read and do not offer it as new. A later read of
+        // the same id keeps the wording that was read (the unread count).
         markRead(id, alert) {
             return update((rows) => {
+                const recorded = alert && alert.id === id ? normalizeAlert({ ...alert, read: true }) : null;
                 if (!rows.some((row) => row.id === id)) {
-                    const recorded = alert && alert.id === id ? normalizeAlert({ ...alert, read: true }) : null;
                     return recorded ? [recorded, ...rows].sort((a, b) => b.at - a.at) : rows;
                 }
-                return rows.map((row) => row.id === id ? { ...row, read: true } : row);
+                return rows.map((row) => row.id === id ? { ...row, ...recorded, read: true } : row)
+                    .sort((a, b) => b.at - a.at);
             });
         },
         markAllRead() {

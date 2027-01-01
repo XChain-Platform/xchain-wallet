@@ -116,7 +116,7 @@ describe('DispenserForm numeric validation', () => {
         const give = utils.getByLabelText(/^Give amount/);
 
         fireEvent.change(give, { target: { value: '1.234' } });
-        fireEvent.change(utils.getByLabelText(/^Escrow amount/), { target: { value: '10' } });
+        fireEvent.change(utils.getByLabelText(/^Amount for sale/), { target: { value: '10' } });
         fireEvent.change(utils.getByLabelText(/^Trigger price/), { target: { value: '0.01' } });
         fireEvent.click(utils.getByRole('button', { name: 'Create Dispenser' }));
 
@@ -131,12 +131,12 @@ describe('DispenserForm numeric validation', () => {
         const give = utils.getByLabelText(/^Give amount/);
         give.focus();
 
-        // Escrow amount carries its help tip on the label line, so Tab
+        // Amount for sale carries its help tip on the label line, so Tab
         // reaches that tip first and the field next.
         await user.tab();
         expect(document.activeElement.tagName).toBe('BUTTON');
         await user.tab();
-        const escrow = utils.getByLabelText(/^Escrow amount/);
+        const escrow = utils.getByLabelText(/^Amount for sale/);
         expect(document.activeElement).toBe(escrow);
         fireEvent.change(give, { target: { value: 'invalid' } });
         fireEvent.change(escrow, { target: { value: '100' } });
@@ -163,7 +163,7 @@ describe('DispenserForm numeric validation', () => {
     it('refuses a malformed trigger price before composing', async () => {
         const utils = await mountForm();
         fireEvent.change(utils.getByLabelText(/^Give amount/), { target: { value: '10' } });
-        fireEvent.change(utils.getByLabelText(/^Escrow amount/), { target: { value: '100' } });
+        fireEvent.change(utils.getByLabelText(/^Amount for sale/), { target: { value: '100' } });
         fireEvent.change(utils.getByLabelText(/^Trigger price/), { target: { value: '0.001' } });
         fireEvent.change(utils.getByLabelText(/^Trigger price/), { target: { value: 'many' } });
         fireEvent.click(utils.getByRole('button', { name: 'Create Dispenser' }));
@@ -178,7 +178,7 @@ describe('DispenserForm numeric validation', () => {
     it('rejects malformed give and escrow decimals before composing', async () => {
         const utils = await mountForm();
         fireEvent.change(utils.getByLabelText(/^Give amount/), { target: { value: '1.' } });
-        fireEvent.change(utils.getByLabelText(/^Escrow amount/), { target: { value: '10' } });
+        fireEvent.change(utils.getByLabelText(/^Amount for sale/), { target: { value: '10' } });
         fireEvent.change(utils.getByLabelText(/^Trigger price/), { target: { value: '0.001' } });
         fireEvent.click(utils.getByRole('button', { name: 'Create Dispenser' }));
 
@@ -194,7 +194,7 @@ describe('DispenserForm numeric validation', () => {
         fireEvent.change(utils.getByLabelText(/^Give amount/), { target: { value: '1.1' } });
         expect(utils.getByText('Amount can have at most 0 decimal places.')).toBeInTheDocument();
         fireEvent.change(utils.getByLabelText(/^Give amount/), { target: { value: '1' } });
-        fireEvent.change(utils.getByLabelText(/^Escrow amount/), { target: { value: '10.1' } });
+        fireEvent.change(utils.getByLabelText(/^Amount for sale/), { target: { value: '10.1' } });
         expect(utils.getByText('Amount can have at most 0 decimal places.')).toBeInTheDocument();
         expect(utils.composeForConfirm).not.toHaveBeenCalled();
     });
@@ -205,7 +205,7 @@ describe('DispenserForm numeric validation', () => {
             getWalletBalances: holdingTokens(['PAY']),
         });
         fireEvent.change(utils.getByLabelText(/^Give amount/), { target: { value: '1' } });
-        fireEvent.change(utils.getByLabelText(/^Escrow amount/), { target: { value: '10' } });
+        fireEvent.change(utils.getByLabelText(/^Amount for sale/), { target: { value: '10' } });
         fireEvent.change(utils.getByLabelText(/^Trigger price/), { target: { value: '0.000000001' } });
         fireEvent.click(utils.getByRole('button', { name: 'Create Dispenser' }));
         expect(utils.getByRole('alert', { name: 'Form errors' })).toHaveTextContent('Trigger price can have at most 8 decimal places for BTC.');
@@ -230,7 +230,7 @@ describe('DispenserForm numeric validation', () => {
         });
         await waitFor(() => expect(utils.getAllByText('5 JDOG available')).toHaveLength(2));
         fireEvent.change(utils.getByLabelText(/^Give amount/), { target: { value: '1' } });
-        fireEvent.change(utils.getByLabelText(/^Escrow amount/), { target: { value: '6' } });
+        fireEvent.change(utils.getByLabelText(/^Amount for sale/), { target: { value: '6' } });
         fireEvent.change(utils.getByLabelText(/^Trigger price/), { target: { value: '0.001' } });
         fireEvent.click(utils.getByRole('button', { name: 'Create Dispenser' }));
 
@@ -246,21 +246,21 @@ describe('DispenserForm numeric validation', () => {
             }),
         });
         fireEvent.change(utils.getByLabelText(/^Give amount/), { target: { value: '10' } });
-        fireEvent.change(utils.getByLabelText(/^Escrow amount/), { target: { value: '100' } });
+        fireEvent.change(utils.getByLabelText(/^Amount for sale/), { target: { value: '100' } });
         fireEvent.change(utils.getByLabelText(/^Trigger price/), { target: { value: '0.001' } });
         fireEvent.click(utils.getByRole('button', { name: 'Create Dispenser' }));
         expect(await utils.findByText(/Each time someone sends 0.001 BTC/)).toBeInTheDocument();
 
         fireEvent.click(utils.getByRole('button', { name: 'Back to previous screen' }));
         expect(utils.getByLabelText(/^Give amount/)).toHaveValue('10');
-        expect(utils.getByLabelText(/^Escrow amount/)).toHaveValue('100');
+        expect(utils.getByLabelText(/^Amount for sale/)).toHaveValue('100');
         expect(utils.getByLabelText(/^Trigger price/)).toHaveValue('0.001');
     });
 
     it('validates the payment-token ticker before composing', async () => {
         const utils = await mountForm({ getWalletBalances: holdingTokens(['BAD/NAME']) });
         fireEvent.change(utils.getByLabelText(/^Give amount/), { target: { value: '10' } });
-        fireEvent.change(utils.getByLabelText(/^Escrow amount/), { target: { value: '100' } });
+        fireEvent.change(utils.getByLabelText(/^Amount for sale/), { target: { value: '100' } });
         await payWithToken(utils, 'BAD/NAME');
         fireEvent.change(utils.getByLabelText('Payment amount per fill'), { target: { value: '1' } });
         fireEvent.click(utils.getByRole('button', { name: 'Create Dispenser' }));
@@ -277,7 +277,7 @@ describe('DispenserForm numeric validation', () => {
     it('requires a currency for a fiat amount instead of silently dropping the field', async () => {
         const utils = await mountForm();
         fireEvent.change(utils.getByLabelText(/^Give amount/), { target: { value: '10' } });
-        fireEvent.change(utils.getByLabelText(/^Escrow amount/), { target: { value: '100' } });
+        fireEvent.change(utils.getByLabelText(/^Amount for sale/), { target: { value: '100' } });
         openTerms(utils);
         fireEvent.change(utils.getByLabelText(/^Fiat amount/), { target: { value: '12.34' } });
         fireEvent.click(utils.getByRole('button', { name: 'Create Dispenser' }));
@@ -289,7 +289,7 @@ describe('DispenserForm numeric validation', () => {
     it('rejects an oracle address that is invalid for the selected chain', async () => {
         const utils = await mountForm();
         fireEvent.change(utils.getByLabelText(/^Give amount/), { target: { value: '10' } });
-        fireEvent.change(utils.getByLabelText(/^Escrow amount/), { target: { value: '100' } });
+        fireEvent.change(utils.getByLabelText(/^Amount for sale/), { target: { value: '100' } });
         openTerms(utils);
         // G122: the Fiat currency field opens its picker page.
         fireEvent.click(utils.getByRole('button', { name: /^Fiat currency:/ }));
@@ -304,7 +304,7 @@ describe('DispenserForm numeric validation', () => {
     it('picks the fiat currency on the Fiat currency field and picker page, with None first (G122)', async () => {
         const utils = await mountForm();
         fireEvent.change(utils.getByLabelText(/^Give amount/), { target: { value: '10' } });
-        fireEvent.change(utils.getByLabelText(/^Escrow amount/), { target: { value: '100' } });
+        fireEvent.change(utils.getByLabelText(/^Amount for sale/), { target: { value: '100' } });
         openTerms(utils);
         expect(utils.queryByText('Priced in fiat')).toBeNull();
         expect(utils.queryByRole('combobox', { name: /fiat/i })).toBeNull();
@@ -344,7 +344,7 @@ describe('DispenserForm numeric validation', () => {
             }),
         });
         fireEvent.change(utils.getByLabelText(/^Give amount/), { target: { value: '10' } });
-        fireEvent.change(utils.getByLabelText(/^Escrow amount/), { target: { value: '100' } });
+        fireEvent.change(utils.getByLabelText(/^Amount for sale/), { target: { value: '100' } });
         fireEvent.change(utils.getByLabelText(/^Trigger price/), { target: { value: 'not-a-price' } });
         await payWithToken(utils, 'PAY');
         fireEvent.change(utils.getByLabelText('Payment amount per fill'), { target: { value: '2' } });

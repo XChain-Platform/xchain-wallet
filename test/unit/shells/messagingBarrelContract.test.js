@@ -42,6 +42,8 @@ const { webSend, desktopSend, popupSend, webLocals } = vi.hoisted(() => {
         // A first hardware wallet: created, and its balances read, before any host exists.
         createHardwareWalletLocal: vi.fn(),
         hardwareBalancesLocal: vi.fn(),
+        // The import screens' used-address check, asked before any host exists.
+        addressUsageLocal: vi.fn(),
         // Forgot Password (operator ruling 2026-11-16), with the vault closed.
         recoveryStatusLocal: vi.fn(),
         resetPasswordWithPhraseLocal: vi.fn(),
@@ -90,7 +92,7 @@ const TRANSPORT_RE_EXPORTS = new Set(['sendMessage', 'getSessionStatus']);
 const WEB_LOCAL_HELPERS = new Set([
     'unlockWallet', 'lockWallet', 'createWallet', 'importMnemonic', 'importBackupFresh',
     'lockedAutopayStatus', 'stopLockedAutopay',
-    'createHardwareWallet', 'hardwareBalances',
+    'createHardwareWallet', 'hardwareBalances', 'addressUsage',
     // Forgot Password (operator ruling 2026-11-16): pre-host on the other shells.
     'recoveryStatus', 'resetPasswordWithPhrase', 'verifyBackupForRestore',
 ]);

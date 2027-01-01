@@ -107,8 +107,8 @@ assert.ok(
     'DispenserForm imports the shared AmountField',
 );
 assert.ok(
-    /label="Escrow amount"/.test(src),
-    'escrow AmountField keeps the "Escrow amount" label',
+    /label="Amount for sale"/.test(src),
+    'escrow AmountField keeps the "Amount for sale" label',
 );
 assert.ok(
     /setEscrow\(sourceTickBalance\)/.test(src),
@@ -127,11 +127,11 @@ assert.ok(
     'DispenserForm rejects zero give amount',
 );
 assert.ok(
-    /Escrow amount must be a positive number/.test(src),
+    /Amount for sale must be a positive number/.test(src),
     'DispenserForm rejects zero escrow',
 );
 assert.ok(
-    /Escrow is smaller than a single fill/.test(src),
+    /Less is for sale than one fill/.test(src),
     'DispenserForm rejects escrow < give',
 );
 assert.ok(
@@ -285,8 +285,8 @@ assert.ok(
         },
     });
     assert.ok(
-        v0small.warnings.some((w) => /smaller than a single fill/.test(w)),
-        'v0 warns when escrow < give',
+        v0small.warnings.some((w) => /Less is for sale than one fill/.test(w)),
+        'v0 warns when less is for sale than one fill',
     );
 
     // v0: oracle without FIAT_CODE warning
@@ -323,7 +323,7 @@ assert.ok(
     });
     assert.ok(/Edit dispenser/.test(v2.summary), 'v2 summary identifies edit lane');
     assert.ok(
-        v2.details.some((d) => d.label === 'Refill escrow by' && d.value === '100'),
+        v2.details.some((d) => d.label === 'More for sale' && d.value === '100'),
         'v2 surfaces escrow refill amount',
     );
     assert.ok(

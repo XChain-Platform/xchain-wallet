@@ -308,7 +308,7 @@ describe('Create dispenser field validation', () => {
         expectPlainCopy(negative);
 
         fireEvent.change(give, { target: { value: '10' } });
-        fireEvent.change(screen.getByLabelText(/^Escrow amount/), { target: { value: '100' } });
+        fireEvent.change(screen.getByLabelText(/^Amount for sale/), { target: { value: '100' } });
         fireEvent.click(screen.getByRole('button', { name: /Dispenser Terms/ }));
         // G122: the Fiat currency field opens its picker page.
         fireEvent.click(screen.getByRole('button', { name: /^Fiat currency:/ }));

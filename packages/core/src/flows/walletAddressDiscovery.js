@@ -21,7 +21,7 @@
 // exactly the ones the wallet derives for receive and change addresses (BIP39
 // purpose paths, or m/0'/C/I for a FreeWallet wallet). Nothing is derived
 // anywhere else. FreeWallet encodings share one gap counter because they also
-// share one key index space.
+// share one key per index.
 //
 // Usage is read through the explorer's batch route: one request answers 20
 // addresses with their token ledger and their native-coin figures. An explorer
@@ -41,7 +41,7 @@ import {
     rememberBatchUnsupported,
 } from './balances.js';
 import { branchOf } from './changeAddress.js';
-import { indexSpaceSharedAcrossTypes } from './_addressIndexSpace.js';
+import { typesShareKeys } from './_addressIndexSpace.js';
 import { defaultAddressLabelNumbered, highestDefaultAddressNumber } from './_defaultAddressLabel.js';
 import { importedAddressIdsOfWallet } from './_importedAddressIds.js';
 import { hardwareWalletRecord, isHardwareWallet } from './hardwareWallet.js';
@@ -252,7 +252,7 @@ export async function discoverWalletAddresses({
     const plan = await discoveryPlan({ vault, walletId, chainRegistry, activeNetwork });
     if (!plan) return { found: 0, chains: [] };
     const {
-        scopes, knownAddresses, changeCounts, labelNumbers, accountById, heldIndices, sharedIndexSpace,
+        scopes, knownAddresses, changeCounts, labelNumbers, accountById, heldIndices, sharedKeys,
     } = plan;
 
     const chainPlans = [];
@@ -276,7 +276,7 @@ export async function discoverWalletAddresses({
         };
         for (const [accountId, types] of byAccount) {
             const account = accountById.get(accountId);
-            const typeGroups = sharedIndexSpace && types.size > 1
+            const typeGroups = sharedKeys && types.size > 1
                 ? [[...types]]
                 : [...types].map((addressType) => [addressType]);
             for (const addressTypes of typeGroups) {
@@ -493,7 +493,7 @@ async function discoveryPlan({ vault, walletId, chainRegistry, activeNetwork }) 
     // derivation.
     if (!wallet || wallet.origin === 'demo' || wallet.format === 'wif-only'
         || isHardwareWallet(wallet)) return null;
-    const sharedIndexSpace = indexSpaceSharedAcrossTypes(wallet.format);
+    const sharedKeys = typesShareKeys(wallet.format);
     const accounts = await vault.accounts.findBy('walletId', walletId);
     const accountById = new Map(accounts.map((a) => [a.id, a]));
     // Every chain, account and address type the wallet already derives on.
@@ -539,7 +539,7 @@ async function discoveryPlan({ vault, walletId, chainRegistry, activeNetwork }) 
         const byAccount = scopes.get(chainId);
         if (!byAccount.has(account.id)) byAccount.set(account.id, new Set());
         const types = byAccount.get(account.id);
-        if (sharedIndexSpace) descriptor.addressTypes.forEach((type) => types.add(type));
+        if (sharedKeys) descriptor.addressTypes.forEach((type) => types.add(type));
         else types.add(a.addressType);
     }
     return {
@@ -549,7 +549,7 @@ async function discoveryPlan({ vault, walletId, chainRegistry, activeNetwork }) 
         labelNumbers,
         accountById,
         heldIndices,
-        sharedIndexSpace,
+        sharedKeys,
     };
 }
 

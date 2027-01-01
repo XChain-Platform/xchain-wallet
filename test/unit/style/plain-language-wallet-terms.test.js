@@ -16,7 +16,8 @@ const EN_DIR = resolve(ROOT, 'packages/core/src/i18n/locales/en');
 const DEVELOPER_KEY = /^settings\.(?:developer|testNetworks)\./;
 
 // The wallet list names a recovery-phrase wallet's type BIP39 beside its account count, matching the Wallet details card.
-const ALLOWED = new Set(['walletPicker.js walletPicker.bip39']);
+// The Import Wallet type choice names the standard, so a user can tell what "standard" means.
+const ALLOWED = new Set(['walletPicker.js walletPicker.bip39', 'importWallet.js importWallet.walletType.bip39']);
 
 export function jargonLabels(messages, file = 'fixture') {
     return Object.entries(messages)

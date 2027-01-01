@@ -24,6 +24,7 @@
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/preflightCopy.js';
 import '../../i18n/locales/en/batch.js';
+import { dispenserFindingWords } from '../../decoder/dispenser_sale_description.js';
 import {
     bridgeOutNotOpenMessage,
     consensusRefusalMessage,
@@ -91,7 +92,7 @@ export function warningText(f) {
         headline = t('preflightCopy.error.contractGasLimit', { limit: formattedGasLimit(f?.data?.limit) });
     }
     const detail = !HEADLINE_ONLY_WARNINGS.has(f?.code) && f?.message && f.message !== headline
-        ? f.message
+        ? dispenserFindingWords(f.message)
         : null;
     return { headline, detail };
 }
@@ -183,7 +184,7 @@ export function errorText(f) {
         }
     }
     const message = typeof f?.message === 'string' ? f.message.trim() : '';
-    return { headline, detail: message && message !== headline ? message : null };
+    return { headline, detail: message && message !== headline ? dispenserFindingWords(message) : null };
 }
 
 // Each entry names WHAT was not checked, so it stays true whatever the reason

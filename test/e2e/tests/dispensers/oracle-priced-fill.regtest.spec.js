@@ -331,7 +331,7 @@ test.describe(`user-oracle dispensers on ${REGTEST_CHAIN_LABEL}`, () => {
             await selectPickerAsset(page, 'XCHAIN');
 
             await fieldByLabel(main, 'Give amount per fill').fill(String(GIVE_PER_FILL));
-            await fieldByLabel(main, 'Escrow amount').fill(String(ESCROW));
+            await fieldByLabel(main, 'Amount for sale').fill(String(ESCROW));
 
             // The lane under test. Fiat code AND an oracle address, with the
             // fiat amount left EMPTY: that combination is what selects the

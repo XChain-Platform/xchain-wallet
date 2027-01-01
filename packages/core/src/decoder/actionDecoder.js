@@ -1120,7 +1120,7 @@ function decodeDividend(p, chainSuffix) {
  *     signing.
  *   - v1 Cancel: closes an existing dispenser; the v1 decoder is
  *     reached from the dispenser-detail "Close" path.
- *   - v2 Edit: refills escrow, updates expiration / lists.
+ *   - v2 Edit: adds tokens for sale, updates expiration / lists.
  */
 function decodeDispenser(p, chainSuffix) {
     const version = str(p.VERSION) || '0';
@@ -1141,7 +1141,7 @@ function decodeDispenser(p, chainSuffix) {
                 ...(memo ? [{ label: 'Memo', value: memo }] : []),
             ],
             warnings: [
-                'Cancelling a dispenser returns the remaining escrow to the owner after a 1-hour close window.',
+                'Cancelling a dispenser returns what is still for sale to the owner after a 1-hour close window.',
                 ...(!idx ? ['Dispenser action index is empty.'] : []),
                 ...baseWarnings,
             ],
@@ -1159,7 +1159,7 @@ function decodeDispenser(p, chainSuffix) {
             summary: `Edit dispenser${chainSuffix}${idx ? ` (#${idx})` : ''}`,
             details: [
                 ...(idx ? [{ label: 'Dispenser action index', value: idx }] : []),
-                ...(giveEscrow ? [{ label: 'Refill escrow by', value: giveEscrow }] : []),
+                ...(giveEscrow ? [{ label: 'More for sale', value: giveEscrow }] : []),
                 ...(expiration ? [{ label: 'Expiration (unix)', value: expiration }] : []),
                 ...(allowList ? [{ label: 'Allow list', value: listEditValue(allowList, 'allow') }] : []),
                 ...(blockList ? [{ label: 'Block list', value: listEditValue(blockList, 'block') }] : []),
@@ -1202,13 +1202,13 @@ function decodeDispenser(p, chainSuffix) {
         ? decimalQuotientFloor(giveEscrow, giveAmount)
         : null;
 
-    const summary = `Create dispenser${chainSuffix}: lock ${giveEscrow || '?'} ${giveTick || '?'}, give ${giveAmount || '?'} ${giveTick || '?'} per ${payPriceLabel}`;
+    const summary = `Create dispenser${chainSuffix}: put ${giveEscrow || '?'} ${giveTick || '?'} up for sale, ${giveAmount || '?'} ${giveTick || '?'} for ${payPriceLabel} each`;
 
     const details = [
         { label: 'Token (give)', value: giveTick },
         ...(giveCoin ? [{ label: 'Token chain', value: giveCoin }] : []),
         ...(giveAmount ? [{ label: 'Per-fill amount', value: giveAmount }] : []),
-        ...(giveEscrow ? [{ label: 'Escrow (locked)', value: giveEscrow }] : []),
+        ...(giveEscrow ? [{ label: 'Amount for sale', value: giveEscrow }] : []),
         ...(fillsEstimate !== null ? [{ label: 'Estimated fills', value: String(fillsEstimate) }] : []),
         ...(oracle ? [
             { label: 'Pricing mode', value: 'Oracle-priced (Mode B)' },
@@ -1235,10 +1235,10 @@ function decodeDispenser(p, chainSuffix) {
             ? ['Per-fill amount is not positive.']
             : []),
         ...(!isPositiveDecimal(giveEscrow)
-            ? ['Escrow amount is not positive.']
+            ? ['Amount for sale is not positive.']
             : []),
         ...(giveAmount && giveEscrow && compareDecimalStrings(giveEscrow, giveAmount) === -1
-            ? ['Escrow is smaller than a single fill, so the dispenser will never dispense.']
+            ? ['Less is for sale than one fill, so the dispenser will never dispense.']
             : []),
         ...(!getAmount ? ['Trigger amount is empty.'] : []),
         ...(!getTick && !getCoin

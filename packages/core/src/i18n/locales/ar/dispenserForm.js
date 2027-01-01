@@ -11,7 +11,7 @@
 const messages = {
     'dispenserForm.giveAmountPerFill': 'مقدار الصرف لكل عملية شراء',
     'dispenserForm.paymentAmountPerFill': 'مبلغ الدفع لكل عملية شراء',
-    'dispenserForm.tokenHelp': 'يتم قفل الرمز المميز في الموزع وإرساله إلى المشترين عند الدفع. تم إدراج الرموز المميزة المتاحة للإرسال من هذه المحفظة فقط.',
+    'dispenserForm.tokenHelp': 'الرمز المميز المعروض للبيع في الموزع ويُرسل إلى المشترين عند الدفع. تم إدراج الرموز المميزة المتاحة للإرسال من هذه المحفظة فقط.',
 };
 
 export default messages;

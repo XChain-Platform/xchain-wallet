@@ -189,7 +189,7 @@ export async function rollbackSettingsSeed(vault, delta) {
 /**
  * @typedef {Object} PersistOpts
  * @property {string} mnemonic                      already normalized + validated
- * @property {'bip39' | 'counterwallet-legacy'} format
+ * @property {'bip39' | 'counterwallet-legacy' | 'freewallet-bip39'} format
  * @property {'created' | 'imported-mnemonic' | 'imported-wif' | 'imported-xchain-backup' | 'imported-freewallet'} origin
  * @property {boolean} passphraseEnabled
  * @property {string} [bip39Passphrase]

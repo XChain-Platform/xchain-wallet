@@ -194,7 +194,7 @@ describe('ImportWallet recovery phrase entry', () => {
         const importMnemonic = submitPhrase(phrase);
 
         expect(await screen.findByRole('alert', { name: 'Form errors' })).toHaveTextContent(
-            'Word 12 ("notaword") is not in the BIP39 word list. Check its spelling.',
+            'Word 12 ("notaword") isn\'t in the BIP39 word list. Check its spelling.',
         );
         expect(importMnemonic).not.toHaveBeenCalled();
     });
@@ -203,7 +203,7 @@ describe('ImportWallet recovery phrase entry', () => {
         const importMnemonic = submitPhrase(BIP39_PHRASE.replace(/about$/, 'abandon'));
 
         expect(await screen.findByRole('alert', { name: 'Form errors' })).toHaveTextContent(
-            'Every word is in the BIP39 list, but the checksum does not match.',
+            "Every word is in the BIP39 list, but the checksum doesn't match.",
         );
         expect(importMnemonic).not.toHaveBeenCalled();
     });
@@ -241,7 +241,7 @@ describe('ImportWallet recovery phrase entry', () => {
             expect(labelRow).toContainElement(counter);
             expect(box.contains(counter)).toBe(false);
             expect(textarea.compareDocumentPosition(counter) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
-            expect(counter).toHaveTextContent(/0 (\/ 12 )?words/);
+            expect(counter).toHaveTextContent(/0 words/);
             expect(document.getElementById('xc-mnemonic-status')).toBeNull();
 
             fireEvent.click(scan);
@@ -249,15 +249,15 @@ describe('ImportWallet recovery phrase entry', () => {
         },
     );
 
-    it('names the FreeWallet word list and shows its 12-word target', () => {
+    it('names the FreeWallet word lists and counts the words', () => {
         renderFreeWallet();
-        expect(screen.getByText('Uses the legacy Counterwallet/FreeWallet word list.')).toBeTruthy();
-        expect(screen.getByText('0 / 12 words')).toBeTruthy();
+        expect(screen.getByText('Takes the old FreeWallet word list and standard recovery words. Taproot addresses aren\'t shown yet.')).toBeTruthy();
+        expect(screen.getByText('0 words entered')).toBeTruthy();
 
         fireEvent.change(screen.getByLabelText('Recovery phrase'), {
             target: { value: COUNTERWALLET_PHRASE },
         });
-        expect(screen.getByText('12 / 12 words')).toBeTruthy();
+        expect(screen.getByText('12 words entered')).toBeTruthy();
         expect(screen.getByText('FreeWallet / Counterwallet recovery phrase detected')).toBeTruthy();
     });
 });

@@ -115,11 +115,12 @@ export { ComposedFeeRateError } from './psbtFeeRate.js';
  * @param {AbortSignal} [args.signal]
  * @param {boolean} [args.claimAds]            default true. False for a probe that is never
  *   shown or signed (maxSendable): it plans the donation without claiming the queue
+ * @param {boolean} [args.adsPayout]           false leaves the automatic donation out of the build
  * @returns {Promise<ComposedAction>}
  */
 export async function composeForConfirm({
     sdkRegistry, chainRegistry, vault, chainId, actionData, encoderOpts: callerEncoderOpts, source, signal, signer = null,
-    claimAds = true,
+    claimAds = true, adsPayout = true,
 }) {
     assertSafeActionText(actionData);
     const descriptor = chainRegistry.get(chainId);
@@ -202,7 +203,7 @@ export async function composeForConfirm({
     if (adsResult.status === 'rejected') throw adsResult.reason;
     const feePreflight = feeResult.value;
     const oraclePreflight = oracleResult.value;
-    const initialAdsPlan = adsResult.value;
+    const initialAdsPlan = adsPayout ? adsResult.value : withoutAdsPayout(adsResult.value, 'not-shown');
     let quotedEncoderOpts = feePreflight.encoderOpts;
     if (oraclePreflight.oracleFeeQuote) {
         const baseOutputCount = Array.isArray(withNativeOut.customOutputs)

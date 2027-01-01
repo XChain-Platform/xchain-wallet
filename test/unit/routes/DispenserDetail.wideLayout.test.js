@@ -57,7 +57,7 @@ describe('Dispenser detail wide panel layout', () => {
             'Price per dispense',
             'Price per token',
             'Stock',
-            'In escrow',
+            'For sale',
             'Vended',
             'Status',
             'Opened',

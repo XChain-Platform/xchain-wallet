@@ -296,10 +296,8 @@ describe('dispenserAddress (§16)', () => {
     });
 });
 
-// Same index-space rule as receiveAddress: a counterwallet-legacy
-// wallet derives m/0'/C/I for every address type, so a dispenser allocated
-// per type would land on the key already serving as a personal receive
-// address - defeating the isolation this flow exists to provide.
+// Same rule as receiveAddress: every wallet format counts each address type
+// on its own from 0, and a dispenser takes the next address of its own type.
 describe('dispenserAddress index space by wallet format', () => {
     const LEGACY_RECEIVE = createAddress({
         accountId: 'acct-a',
@@ -336,21 +334,27 @@ describe('dispenserAddress index space by wallet format', () => {
         };
     }
 
-    it('does not reuse the legacy receive index for a p2wpkh dispenser', async () => {
+    it('starts a p2wpkh dispenser at 0 when a legacy wallet holds a p2pkh receive address there', async () => {
         const vault = vaultWithFormat('counterwallet-legacy');
         const emptyHistory = { get: () => ({ explorer: { getHistory: async () => [] } }) };
         const rec = await dispenserAddress(
-            base(vault, makeSigner(), { addressType: 'p2wpkh', sdkRegistry: emptyHistory }),
+            base(vault, legacySigner(), { addressType: 'p2wpkh', sdkRegistry: emptyHistory }),
         );
-        expect(rec.derivationPath.endsWith('/1')).toBe(true);
-        expect(rec.address).not.toBe(LEGACY_RECEIVE.address);
+        expect(rec.derivationPath).toBe("m/0'/0/0");
+        expect(rec.address).toBe('p2wpkh_0');
+        const next = await dispenserAddress(
+            base(vault, legacySigner(), { addressType: 'p2pkh', sdkRegistry: emptyHistory }),
+        );
+        expect(next.address).toBe('p2pkh_1');
     });
 
-    it('skips a frontier index funded under another encoding in a legacy wallet', async () => {
+    it('skips a used address past the last held one in a legacy wallet, by its own type only', async () => {
         const vault = vaultWithFormat('counterwallet-legacy');
         const fundedSdkRegistry = {
             get: () => ({
-                explorer: { getHistory: async (address) => (address === 'p2wpkh_1' ? [{}] : []) },
+                explorer: {
+                    getHistory: async (address) => (['p2pkh_1', 'p2wpkh_2'].includes(address) ? [{}] : []),
+                },
             }),
         };
         const rec = await dispenserAddress(base(vault, legacySigner(), {

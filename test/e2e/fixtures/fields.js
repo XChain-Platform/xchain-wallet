@@ -14,7 +14,7 @@
 // Every field with help carries an InfoTip button named "About <label>"
 // (ui.field.about), so a substring getByLabel('Ticker') matches the field AND
 // that button, and strict mode fails. An AmountField appends its active unit
-// to the label ("Escrow amount (BTC)"), so a plain exact lookup misses it.
+// to the label ("Amount for sale (BTC)"), so a plain exact lookup misses it.
 // `fieldByLabel` matches the whole label, with or without that unit, and never the
 // help button.
 

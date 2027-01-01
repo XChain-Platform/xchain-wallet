@@ -96,6 +96,7 @@ function fakeVault({
         settings: { get: async () => ({}) },
         addresses: { list: async () => addresses },
         accounts: { get: async (id) => accounts.find((a) => a.id === id) ?? null },
+        wallets: { list: async () => [{ id: 'wallet-1' }, { id: 'wallet-2' }] },
         coSignerAccounts: {
             findBy: async (field, value) => coSignerAccounts.filter((a) => a[field] === value),
         },
@@ -228,6 +229,51 @@ describe('bridge.coSign: connect-time account scope', () => {
 
         expect(approvals.calls).toHaveLength(1);
         expect(res.error.name).toBe('UserRejectedError');
+    });
+
+    it.each([
+        ['the granted account', ['acct-a'], 1],
+        ['another account', ['acct-b'], 0],
+    ])('counts a key held under two address types as one owner, for a grant of %s', async (_name, grantedAccounts, prompts) => {
+        const vault = fakeVault({
+            grantedAccounts,
+            addresses: [ADDR_A, { ...ADDR_A, id: 'addr-a-segwit' }, ADDR_B, ADDR_W2],
+        });
+        const approvals = fakeApprovals({ approved: false });
+        const res = await coSign(vault, { approvals, req: { aggregateAddress: COSIGNER_A.aggregateAddress } });
+
+        expect(approvals.calls).toHaveLength(prompts);
+        if (prompts) expect(res.error.name).toBe('UserRejectedError');
+        else expect(res.error.message).toMatch(/ADDRESS_NOT_PERMITTED/);
+    });
+
+    it.each([
+        ['two accounts', 'acct-b'],
+        ['an account and no account', null],
+    ])('refuses a key held by %s of the wallet, whichever the site was granted', async (_name, accountId) => {
+        const twin = { ...ADDR_A, id: 'addr-a-twin', accountId, signerId: 'wallet-1' };
+        for (const addresses of [[ADDR_A, twin], [twin, ADDR_A]]) {
+            for (const granted of ['acct-a', 'acct-b']) {
+                const vault = fakeVault({ grantedAccounts: [granted], addresses });
+                const approvals = fakeApprovals({ approved: false });
+                const res = await coSign(vault, { approvals, req: { aggregateAddress: COSIGNER_A.aggregateAddress } });
+
+                expect(approvals.calls).toHaveLength(0);
+                expect(res.error.message).toMatch(/ADDRESS_NOT_PERMITTED/);
+            }
+        }
+    });
+
+    it('gives a grant on another wallet with the same key and path no way in', async () => {
+        const vault = fakeVault({
+            grantedAccounts: ['acct-w2'],
+            addresses: [ADDR_A, { ...ADDR_A, id: 'addr-a-segwit' }, { ...ADDR_W2, publicKey: ADDR_A.publicKey }],
+        });
+        const approvals = fakeApprovals({ approved: false });
+        const res = await coSign(vault, { approvals, req: { aggregateAddress: COSIGNER_A.aggregateAddress } });
+
+        expect(approvals.calls).toHaveLength(0);
+        expect(res.error.message).toMatch(/ADDRESS_NOT_PERMITTED/);
     });
 
     it('refuses an owner whose daemon public key does not match the stored address', async () => {

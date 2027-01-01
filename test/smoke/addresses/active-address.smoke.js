@@ -43,8 +43,13 @@ assert.ok(/if \(activeAddr && entry\.address !== activeAddr\) continue/.test(bal
     'buildBalanceRows skips non-active addresses when activeByChain is set');
 const home = read('packages/core/src/shared/routes/Home.jsx');
 assert.ok(/activeByChain=\{activeByChain\}/.test(home), 'Home passes activeByChain to HomeTabs');
-assert.ok(/messaging\.getActiveAddresses\(walletId, accountId\)/.test(home),
-    'Home fetches the active map for the loaded account');
+assert.ok(/readActiveAddresses\(messaging, walletId, accountId\)/.test(home),
+    'Home reads the active map for the loaded account');
+assert.ok(/const balances = activeAddresses \? loadedBalances : null/.test(home),
+    'Home draws no balance before the active map is known');
+const myTokens = read('packages/core/src/shared/routes/MyTokens.jsx');
+assert.ok(/readActiveAddresses\(messaging, walletId, accountId\)/.test(myTokens),
+    'My Tokens reads the active map for the loaded account');
 
 // --- Send: defaults the from-address to the active address ---------------
 const send = read('packages/core/src/shared/routes/Send.jsx');

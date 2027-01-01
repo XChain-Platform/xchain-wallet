@@ -190,7 +190,7 @@ const SENDS_NOTHING = new RegExp('^(?:(?:actions|address|addresses|alertInbox|ba
     + '|dispensers|dispenses|executions|gatedContent|governance|history|holders|indexer|links|lists|markets|mempool|multisig|oracle|orders|pendingTxs|priceAlert'
     + '|prices|projects|psbt|receive|rewardClaims|rewards|sdk|session|settings|sites|sleep|stakes|swaps|sweep|token|tokens|utxos|validators|watchlist|withdrawals)\\..+'
     + '|action\\.(?:(?:.+\\.)?(?:composeForConfirm|psbt)|describe|inputLiveness|preflight|quote.+|requoteNativeFee|release.+|reserve)|largeMultiSend\\.(?:estimate|list)'
-    + '|auth\\.(?:signMessage|signPsbt(?:\\.hw)?|signWatcherBundle|verifyMessage)|wallet\\.(?:changePassword|create|import.*|lock|remove|rename|setActive|unlock))$');
+    + '|auth\\.(?:signMessage|signPsbt(?:\\.hw)?|signWatcherBundle|verifyMessage)|wallet\\.(?:changePassword|create|import.*|lock|remove|rename|setActive|unlock|verifyVaultPassword))$');
 export const mayHaveSent = (type) => !REPEATABLE_READS.has(type) && !SENDS_NOTHING.test(type);
 
 export const READ_RETRY_DELAYS_MS = Object.freeze([150, 400, 900]);

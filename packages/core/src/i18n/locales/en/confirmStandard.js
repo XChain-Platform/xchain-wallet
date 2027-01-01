@@ -24,6 +24,10 @@ const messages = {
     // A fee that will be paid but whose amount is not known yet keeps its row
     // in the facts card instead of being left out.
     'confirmStandard.feeNotKnown': 'Not known yet',
+    'confirmStandard.feeUnavailable': "Couldn't be worked out",
+    'confirmStandard.warning.feeFarAboveRate': "This network fee is more than {times} times the wallet's own rate for a fast transaction. Check it before you approve.",
+    'confirmStandard.reviewChanged': 'Transaction details changed. Review the updated details, then approve again.',
+    'confirmStandard.paidBefore': 'The same payment already went out or is about to. To pay it a second time, approve twice.',
     'confirmStandard.facts': 'Action details',
     'confirmStandard.fact.actionCode': 'Action code',
     'confirmStandard.fact.locks': 'Locks',

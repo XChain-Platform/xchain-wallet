@@ -128,6 +128,7 @@ const messages = {
     'screen.LargeMultiSend.groupTitle.coming': 'Waiting in Another Send',
     'screen.LargeMultiSend.groupTitle.unpaid': 'Not Paid Yet',
     'screen.LargeMultiSend.stopNext.end': 'End this send to free its other coins.',
+    'screen.LargeMultiSend.deviceNotice': "Finish this list on the device where you started it. Another device doesn’t know who has been paid already.",
     'screen.LargeMultiSend.stopNext.checkFirst': 'Check in a block explorer who has been paid before you pay anyone else.',
     'screen.LargeMultiSend.stopNext.endThenPay': 'End this send to free its other coins, then pay the people who aren’t paid yet with a new list.',
     'screen.LargeMultiSend.stopNext.payUnpaid': 'To pay the people who aren’t paid yet, save their list now, then start a new large send with it. This page won’t open again. If you load the same file instead, the wallet shows who was already paid and lets you pay only the others.',

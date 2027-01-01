@@ -247,7 +247,7 @@ test.describe(`fiat-priced dispensers on ${REGTEST_CHAIN_LABEL}`, () => {
             await selectPickerAsset(page, 'XCHAIN');
 
             await fieldByLabel(main, 'Give amount per fill').fill(String(GIVE_PER_FILL));
-            await fieldByLabel(main, 'Escrow amount').fill(String(ESCROW));
+            await fieldByLabel(main, 'Amount for sale').fill(String(ESCROW));
 
             // The lane under test. The trigger price is left EMPTY on purpose:
             // a fiat dispenser carries GET_AMOUNT 0 and derives the coin price

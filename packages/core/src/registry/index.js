@@ -16,6 +16,7 @@
 import { BUNDLED_DESCRIPTORS } from './descriptors/index.js';
 import { customChainReservedIdError, validateChainDescriptor } from './validate.js';
 import { counterwalletDerivationPath } from '../crypto/counterwallet.js';
+import { isFreeWalletFormat } from '../schemas/constants.js';
 
 export class ChainRegistry {
     /**
@@ -143,7 +144,7 @@ export class ChainRegistry {
      * account, change, index) tuple. Returns null if the chain or address
      * type isn't registered.
      *
-     * A `counterwallet-legacy` wallet does not use the descriptor's
+     * A FreeWallet wallet (either format) does not use the descriptor's
      * templates at all: it derives one chain, `m/0'/<change>/<index>`,
      * shared by every address type (§19.7). Resolving that here rather
      * than at each call site is deliberate - address derivation,
@@ -156,12 +157,12 @@ export class ChainRegistry {
      * @param {number} accountIndex
      * @param {0 | 1} change   BIP44 branch: 0 external (receive/dispenser), 1 internal change (§16)
      * @param {number} index
-     * @param {{ format?: 'bip39' | 'counterwallet-legacy' | 'wif-only' }} [opts]
+     * @param {{ format?: 'bip39' | 'counterwallet-legacy' | 'freewallet-bip39' | 'wif-only' }} [opts]
      */
     derivationPathFor(chainId, addressType, accountIndex, change, index, opts = {}) {
         const d = this._entries.get(chainId);
         if (!d) return null;
-        if (opts.format === 'counterwallet-legacy') {
+        if (isFreeWalletFormat(opts.format)) {
             // Counterwallet had a single account, so there is no path
             // level to put a second one on. Deriving account 1 from the
             // account-0 path would hand back addresses that already
@@ -169,7 +170,7 @@ export class ChainRegistry {
             // them - so refuse instead.
             if (accountIndex !== 0) {
                 throw new Error(
-                    'derivationPathFor: counterwallet-legacy wallets have a single account (m/0\'/C/I); '
+                    `derivationPathFor: ${opts.format} wallets have a single account (m/0'/C/I); `
                     + `cannot derive account ${accountIndex}`,
                 );
             }

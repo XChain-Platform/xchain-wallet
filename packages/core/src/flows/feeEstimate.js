@@ -490,9 +490,8 @@ export async function fetchNativeSendFeeTiers({
                 if (sdk.unit !== undefined && sdk.unit !== unit) {
                     return estimateNativeSendFeeTiers({ chainId, chainRegistry });
                 }
-                const minimumRate = usableRate(table, sdk.minimumRate)
-                    ? sdk.minimumRate
-                    : table.minimumRate;
+                const nodeMinimum = withinMaximum(table, sdk.minimumRate);
+                const minimumRate = usableRate(table, nodeMinimum) ? nodeMinimum : table.minimumRate;
                 return {
                     low: shapeSdkTier({ table, sdk: sdk.low, unit, fallback: table.tiers.low, speed: 'low', minimumRate }),
                     normal: shapeSdkTier({ table, sdk: sdk.normal, unit, fallback: table.tiers.normal, speed: 'normal', minimumRate }),
@@ -513,10 +512,9 @@ export async function fetchNativeSendFeeTiers({
 }
 
 function shapeSdkTier({ table, sdk, unit, fallback, speed, minimumRate }) {
-    const live = sdk && typeof sdk === 'object'
-        && usableRate(table, sdk.rate)
-        && sdk.rate >= minimumRate;
-    const ratePerByte = live ? sdk.rate : Math.max(fallback.rate, minimumRate);
+    const quoted = sdk && typeof sdk === 'object' ? withinMaximum(table, sdk.rate) : null;
+    const live = usableRate(table, quoted) && quoted >= minimumRate;
+    const ratePerByte = live ? quoted : Math.max(fallback.rate, minimumRate);
     const sats = computeSats(table, ratePerByte);
     return {
         sats,
@@ -532,11 +530,20 @@ function shapeSdkTier({ table, sdk, unit, fallback, speed, minimumRate }) {
     };
 }
 
+// A quote above the chain's highest rate is a busy network, so it becomes that
+// highest rate and never the small built-in one.
+function withinMaximum(table, rate) {
+    return isExactAtSize(table, rate) ? Math.min(rate, table.maximumRate) : rate;
+}
+
+function isExactAtSize(table, rate) {
+    return Number.isFinite(rate) && Number.isSafeInteger(Math.ceil(rate * table.txSize));
+}
+
 function usableRate(table, rate) {
-    return Number.isFinite(rate)
+    return isExactAtSize(table, rate)
         && rate >= table.minimumRate
-        && rate <= table.maximumRate
-        && Number.isSafeInteger(Math.ceil(rate * table.txSize));
+        && rate <= table.maximumRate;
 }
 
 function getDescriptor(chainRegistry, chainId) {

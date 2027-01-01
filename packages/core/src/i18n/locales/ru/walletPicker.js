@@ -15,6 +15,7 @@ const messages = {
     'walletPicker.emptyBody': 'Доступные этому приложению кошельки появятся здесь.',
     'walletPicker.demoPrefix': 'Демо-кошелек · ',
     'walletPicker.legacy': 'Устаревший',
+    'walletPicker.freewallet': 'FreeWallet',
     'walletPicker.importedKey': 'Импортированный ключ',
     'walletPicker.bip39': 'BIP39',
     'walletPicker.passphraseNeeded': ' · при разблокировке нужна парольная фраза',

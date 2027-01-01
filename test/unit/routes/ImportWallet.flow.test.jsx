@@ -181,7 +181,7 @@ describe('wallet import flow', () => {
         fillPhrase(PHRASE.replace(/about$/, 'notaword'));
 
         expect(await screen.findByRole('alert', { name: 'Form errors' })).toHaveTextContent(
-            'Word 12 ("notaword") is not in the BIP39 word list. Check its spelling.',
+            'Word 12 ("notaword") isn\'t in the BIP39 word list. Check its spelling.',
         );
         expect(messaging.importMnemonic).not.toHaveBeenCalled();
     });
@@ -201,7 +201,7 @@ describe('wallet import flow', () => {
         fillPhrase(PHRASE.replace(/about$/, 'abandon'));
 
         expect(await screen.findByRole('alert', { name: 'Form errors' })).toHaveTextContent(
-            'Every word is in the BIP39 list, but the checksum does not match.',
+            "Every word is in the BIP39 list, but the checksum doesn't match.",
         );
         expect(messaging.importMnemonic).not.toHaveBeenCalled();
     });

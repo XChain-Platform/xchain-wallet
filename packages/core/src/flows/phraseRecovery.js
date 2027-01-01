@@ -46,6 +46,7 @@ import {
     zeroRecoveryBundle,
 } from '../crypto/phraseRecovery.js';
 import { normalizeRecoveryPhrase } from '../crypto/recoveryPhrase.js';
+import { FREEWALLET_FORMATS } from '../schemas/constants.js';
 import { Vault } from '../storage/Vault.js';
 import { rekeyWalletRecord } from './backupFile.js';
 
@@ -78,7 +79,7 @@ export class PhraseResetStaleError extends Error {
 }
 
 const DECODER = new TextDecoder();
-const SEED_FORMATS = new Set(['bip39', 'counterwallet-legacy']);
+const SEED_FORMATS = new Set(['bip39', ...FREEWALLET_FORMATS]);
 export const MIN_RESET_PASSWORD_LENGTH = 8;
 
 /**

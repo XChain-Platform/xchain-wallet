@@ -71,7 +71,9 @@ assert.ok(create.includes('MnemonicGrid'), 'shared CreateWallet shows the mnemon
 
 const importR = readFileSync(join(sharedRoutes, 'ImportWallet.jsx'), 'utf8');
 assert.ok(
-    /ACCEPTED_WORD_COUNTS\s*=\s*\[12,\s*15,\s*18,\s*21,\s*24\]/.test(importR),
+    /PHRASE_WORD_COUNTS\.includes\(wordCount\)/.test(importR)
+        && /PHRASE_WORD_COUNTS\s*=\s*Object\.freeze\(\[12,\s*15,\s*18,\s*21,\s*24\]\)/
+            .test(readFileSync(join(sharedRoutes, '..', 'utils', 'importPhraseCheck.js'), 'utf8')),
     'shared ImportWallet validates BIP39 word counts',
 );
 

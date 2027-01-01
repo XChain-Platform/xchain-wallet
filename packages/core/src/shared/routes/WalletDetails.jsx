@@ -246,9 +246,11 @@ export function WalletDetails({ walletId, onBack, onRename, onMigrateToBip39, on
 
     const formatLabel = wallet.format === 'counterwallet-legacy'
         ? t('screen.WalletDetails.freewalletLegacy', undefined, 'FreeWallet (Counterwallet legacy)')
-        : wallet.format === 'wif-only'
-            ? t('walletPicker.importedKey', undefined, 'Imported key')
-            : t('walletPicker.bip39', undefined, 'BIP39');
+        : wallet.format === 'freewallet-bip39'
+            ? t('walletPicker.freewallet', undefined, 'FreeWallet')
+            : wallet.format === 'wif-only'
+                ? t('walletPicker.importedKey', undefined, 'Imported key')
+                : t('walletPicker.bip39', undefined, 'BIP39');
     const originLabel = walletOriginLabel(wallet.origin);
     const created = wallet.createdAt ? new Date(wallet.createdAt) : null;
     const createdLabel = created && !Number.isNaN(created.getTime())
@@ -264,9 +266,11 @@ export function WalletDetails({ walletId, onBack, onRename, onMigrateToBip39, on
     const walletModeText = walletModeLabel(wallet.walletMode);
     const typeShort = wallet.format === 'counterwallet-legacy'
         ? t('walletPicker.legacy', undefined, 'Legacy')
-        : wallet.format === 'wif-only'
-            ? t('walletPicker.importedKey', undefined, 'Imported key')
-            : t('walletPicker.bip39', undefined, 'BIP39');
+        : wallet.format === 'freewallet-bip39'
+            ? t('walletPicker.freewallet', undefined, 'FreeWallet')
+            : wallet.format === 'wif-only'
+                ? t('walletPicker.importedKey', undefined, 'Imported key')
+                : t('walletPicker.bip39', undefined, 'BIP39');
     const accountsText = accountCount === null
         ? '…'
         : t('walletPicker.accountCount', { count: accountCount }, '{count, plural, one {# account} other {# accounts}}');

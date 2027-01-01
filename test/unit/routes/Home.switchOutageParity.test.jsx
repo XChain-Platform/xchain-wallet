@@ -177,11 +177,12 @@ describe('Home under a partial balance outage', () => {
         expect(screen.queryByText('Fund your wallet')).toBeNull();
     });
 
-    it('marks the headline as incomplete when one address of a chain fails', async () => {
+    it('marks the headline as incomplete when the shown address of one chain fails', async () => {
         const messaging = baseMessaging({
             listWallets: vi.fn().mockResolvedValue([WALLET_A]),
             getWalletBalances: vi.fn().mockResolvedValue({
-                [CHAIN]: [nativeRow('bc1qgood', 'BTC', '100000000', 50000), unreadRow('bc1qunread')],
+                [CHAIN]: [nativeRow('bc1qgood', 'BTC', '100000000', 50000)],
+                'litecoin-mainnet': [unreadRow('ltc1qunread')],
             }),
         });
         render(tree(messaging, WALLET_A.id, 'account-a'));
@@ -190,6 +191,19 @@ describe('Home under a partial balance outage', () => {
         // The card is labelled with the wallet's name now, so find it by the floor it shows.
         const hero = screen.getAllByText(/At least/)[0].closest('section[aria-labelledby]');
         expect(hero.textContent).toMatch(/At least \$50,000\.00/);
+    });
+
+    it('states a full headline when only an address that is not shown fails', async () => {
+        const messaging = baseMessaging({
+            listWallets: vi.fn().mockResolvedValue([WALLET_A]),
+            getActiveAddresses: vi.fn().mockResolvedValue({ [CHAIN]: { id: 'g', address: 'bc1qgood' } }),
+            getWalletBalances: vi.fn().mockResolvedValue({
+                [CHAIN]: [nativeRow('bc1qgood', 'BTC', '100000000', 50000), unreadRow('bc1qunread')],
+            }),
+        });
+        render(tree(messaging, WALLET_A.id, 'account-a'));
+        await waitFor(() => expect(document.body.textContent).toMatch(/\$50,000\.00/));
+        expect(document.body.textContent).not.toMatch(/At least/);
     });
 
     it('keeps the last complete rows when a refresh read 500s on one chain', async () => {

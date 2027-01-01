@@ -158,13 +158,18 @@ async function expectVisualTabOrderAndFocusRings(page, form, label) {
         .toEqual([]);
 }
 
-async function installSubmitCounter(form) {
-    await form.evaluate((element) => {
+/** `hold` keeps a valid submit on the form, whose page would otherwise open before the next check. */
+async function installSubmitCounter(form, hold) {
+    await form.evaluate((element, held) => {
         element.dataset.e2eSubmitCount = '0';
-        element.addEventListener('submit', () => {
+        element.addEventListener('submit', (event) => {
+            if (held) {
+                event.preventDefault();
+                event.stopPropagation();
+            }
             element.dataset.e2eSubmitCount = `${Number(element.dataset.e2eSubmitCount || 0) + 1}`;
         }, { capture: true });
-    });
+    }, hold);
 }
 
 async function resetSubmitCounter(form) {
@@ -181,8 +186,9 @@ async function expectEnterSubmissionBoundaries(page, {
     lastField,
     submitButton,
     label,
+    hold = false,
 }) {
-    await installSubmitCounter(form);
+    await installSubmitCounter(form, hold);
 
     await firstField.focus();
     await page.keyboard.press('Enter');
@@ -309,6 +315,7 @@ test.describe('keyboard form contracts at 1280 by 800', () => {
                 lastField: form.getByRole('textbox', { name: /^Max supply/ }),
                 submitButton: form.getByRole('button', { name: 'Issue Token', exact: true }),
                 label: 'Create token',
+                hold: true,
             });
         });
 

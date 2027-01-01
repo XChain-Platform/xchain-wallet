@@ -22,7 +22,7 @@ const messages = {
     'actionWarnings.controllerUnbind.title': 'ポリシーは当面残ります',
     'actionWarnings.controllerUnbind.cooldown': 'コントローラーポリシーはクールダウンが終わるまで有効です。',
     'actionWarnings.dispenserClose.title': '終了には1時間かかります',
-    'actionWarnings.dispenserClose.escrowReturns': '残りのエスクローは1時間の終了待機時間後に所有者へ戻ります。',
+    'actionWarnings.dispenserClose.escrowReturns': '売れ残ったトークンは1時間の終了待機時間後に所有者へ戻ります。',
     'actionWarnings.delegationClear.title': '代理人による投票が停止します',
     'actionWarnings.delegationClear.stops': '承認後、代理人はあなたのトークン保有量に基づく投票を行わなくなります。',
     'actionWarnings.callback.recallsAll': 'コールバック条件に基づき、すべての保有者から全数量を回収します。',

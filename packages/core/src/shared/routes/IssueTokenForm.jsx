@@ -361,8 +361,8 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
     // says what the chain will do.
     const [transferTo, setTransferTo] = useState('');
     const [transferSupplyTo, setTransferSupplyTo] = useState('');
-    const { payFeeInNativeCoin, setPayFeeInNativeCoin, mandatory: nativeFeeMandatory } =
-        useNativeFee(chainId);
+    const { payFeeInNativeCoin, setPayFeeInNativeCoin, mandatory: nativeFeeMandatory, flag: nativeFeeFlag } =
+        useNativeFee(chainId, { messaging, chainId });
     const [password, setPassword] = useState('');
     const [sourcePickerOpen, setSourcePickerOpen] = useState(false);
     const [contactsPickerOpen, setContactsPickerOpen] = useState(false);
@@ -447,7 +447,7 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
         if (typeof v.callbackBlock === 'string') setCallbackBlock(v.callbackBlock);
         if (typeof v.transferTo === 'string') setTransferTo(v.transferTo);
         if (typeof v.transferSupplyTo === 'string') setTransferSupplyTo(v.transferSupplyTo);
-        if (typeof v.payFeeInNativeCoin === 'boolean') setPayFeeInNativeCoin(v.payFeeInNativeCoin);
+        if (typeof v.payFeeInNativeCoin === 'boolean') setPayFeeInNativeCoin(v.payFeeInNativeCoin, v.chainId);
         setDraftPending(true);
     }, [draft]);
     const discardSavedDraft = useCallback(() => {
@@ -1388,7 +1388,7 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
                 // FEE_DESTINATION output must be inside the PSBT the user
                 // approves, not folded in on a later rebuild.
                 encoderOpts: {
-                    payFeeInNativeCoin: payFeeInNativeCoin || undefined,
+                    payFeeInNativeCoin: nativeFeeFlag,
                     ...(feePerKb != null ? { feePerKb } : {}),
                 },
                 onApprove: (prebuiltPsbt) => submitConfirmed({
@@ -1396,7 +1396,7 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
                     chainId,
                     from,
                     params: actionParams,
-                    payFeeInNativeCoin: payFeeInNativeCoin || undefined,
+                    payFeeInNativeCoin: nativeFeeFlag,
                     ...(feePerKb != null ? { feePerKb } : {}),
                     prebuiltPsbt,
                 }),
@@ -1458,7 +1458,7 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
                     signerId: fromAddress.signerId,
                 },
                 params: actionParams,
-                payFeeInNativeCoin: payFeeInNativeCoin || undefined,
+                payFeeInNativeCoin: nativeFeeFlag,
                 ...(feePerKb != null ? { feePerKb } : {}),
             };
             let res;
@@ -1468,7 +1468,7 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
                     from: base.from,
                     actionData: { action: 'ISSUE', params: actionParams },
                     encoderOpts: {
-                        payFeeInNativeCoin: payFeeInNativeCoin || undefined,
+                        payFeeInNativeCoin: nativeFeeFlag,
                         ...(feePerKb != null ? { feePerKb } : {}),
                     },
                 });

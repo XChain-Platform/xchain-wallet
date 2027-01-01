@@ -223,8 +223,8 @@ export function AdvancedActionsForm({ walletId, onBack, hasDexSurface = true }) 
         /** @type {{ valid: boolean, errors: any[] } | null} */ (null),
     );
 
-    const { payFeeInNativeCoin, setPayFeeInNativeCoin, mandatory: nativeFeeMandatory } =
-        useNativeFee(chainId);
+    const { payFeeInNativeCoin, setPayFeeInNativeCoin, mandatory: nativeFeeMandatory, flag: nativeFeeFlag } =
+        useNativeFee(chainId, { messaging, chainId });
 
     const [stage, setStage] = useState(
         /** @type {'compose' | 'review' | 'submitting' | 'done'} */ ('compose'),
@@ -428,6 +428,7 @@ export function AdvancedActionsForm({ walletId, onBack, hasDexSurface = true }) 
         chainId,
         source: fromAddress?.address,
         actionData: quoteActionData,
+        feeMode: nativeFeeFlag === false ? 'xchain' : undefined,
         enabled: feeBearingAction,
     });
 
@@ -578,7 +579,7 @@ export function AdvancedActionsForm({ walletId, onBack, hasDexSurface = true }) 
                 from,
                 actionData: { action, params: actionParams },
                 encoderOpts: {
-                    payFeeInNativeCoin: payFeeInNativeCoin || undefined,
+                    payFeeInNativeCoin: nativeFeeFlag,
                     ...(feePerKb != null ? { feePerKb } : {}),
                 },
                 onApprove: (prebuiltPsbt) => submitConfirmed({
@@ -587,7 +588,7 @@ export function AdvancedActionsForm({ walletId, onBack, hasDexSurface = true }) 
                     from,
                     params: actionParams,
                     action,
-                    payFeeInNativeCoin: payFeeInNativeCoin || undefined,
+                    payFeeInNativeCoin: nativeFeeFlag,
                     ...(feePerKb != null ? { feePerKb } : {}),
                     prebuiltPsbt,
                 }),
@@ -639,7 +640,7 @@ export function AdvancedActionsForm({ walletId, onBack, hasDexSurface = true }) 
                     from: base.from,
                     actionData: { action, params: actionParams },
                     encoderOpts: {
-                        payFeeInNativeCoin: payFeeInNativeCoin || undefined,
+                        payFeeInNativeCoin: nativeFeeFlag,
                         ...(feePerKb != null ? { feePerKb } : {}),
                     },
                 });
@@ -647,13 +648,13 @@ export function AdvancedActionsForm({ walletId, onBack, hasDexSurface = true }) 
                 res = await messaging.advancedActionHw({
                     ...base,
                     signerId: fromAddress.signerId,
-                    payFeeInNativeCoin: payFeeInNativeCoin || undefined,
+                    payFeeInNativeCoin: nativeFeeFlag,
                 });
             } else {
                 res = await messaging.advancedAction({
                     ...base,
                     password,
-                    payFeeInNativeCoin: payFeeInNativeCoin || undefined,
+                    payFeeInNativeCoin: nativeFeeFlag,
                 });
             }
             setResult(res);

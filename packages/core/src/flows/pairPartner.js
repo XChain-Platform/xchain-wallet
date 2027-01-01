@@ -211,14 +211,14 @@ export function keySetIdOf(keys) {
  * Calls `getPublicKey({ chainId, path })` per the base Signer contract; a signer
  * without `getAccountXpub` yields a null xpub and pairs on publicKey + chainCode.
  * Pairing routes supply only software signers; Ledger accepts only BIP44/49/84
- * paths, so a counterwallet-legacy (`m/0'`) wallet cannot pair through one.
+ * paths, so a FreeWallet (`m/0'`) wallet cannot pair through one.
  *
  * @param {object} opts
  * @param {{ getPublicKey: (p: import('../signers/Signer.js').GetPublicKeyParams) => Promise<{ publicKey: string, chainCode: string }>, getAccountXpub?: (p: { path: string }) => Promise<string> }} opts.signer
  * @param {import('../registry/index.js').ChainRegistry} opts.chainRegistry
  * @param {string[]} opts.chainIds
  * @param {number} [opts.accountIndex]
- * @param {'bip39' | 'counterwallet-legacy' | 'wif-only'} opts.format
+ * @param {'bip39' | 'counterwallet-legacy' | 'freewallet-bip39' | 'wif-only'} opts.format
  * @returns {Promise<Array<{ chainId: string, addressType: string, path: string, publicKey: string, chainCode: string, xpub: string | null, keyId: string }>>}
  */
 export async function collectPairingKeys({
@@ -240,7 +240,7 @@ export async function collectPairingKeys({
     // Require the caller to preserve the wallet's seed derivation format.
     if (format === undefined) {
         throw new PartnerPairingError(
-            'collectPairingKeys: format is required ("bip39", "counterwallet-legacy" or "wif-only")',
+            'collectPairingKeys: format is required ("bip39", "counterwallet-legacy", "freewallet-bip39" or "wif-only")',
         );
     }
 
@@ -257,7 +257,7 @@ export async function collectPairingKeys({
         );
         if (!fullPath) continue;
         const path = accountPathOf(fullPath);
-        // A counterwallet-legacy wallet collapses every chain onto one
+        // A FreeWallet wallet collapses every chain onto one
         // `m/0'` account, and mainnet/testnet variants of a coin can share
         // a coin-type. Emitting the same node twice would inflate the key
         // set without adding evidence, so keep the first chain that

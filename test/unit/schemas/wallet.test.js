@@ -97,9 +97,10 @@ describe('WALLET_ORIGINS', () => {
 });
 
 describe('WALLET_FORMATS', () => {
-    it('contains bip39, counterwallet-legacy, wif-only', () => {
+    it('contains bip39, both FreeWallet kinds, wif-only', () => {
         expect(WALLET_FORMATS).toContain('bip39');
         expect(WALLET_FORMATS).toContain('counterwallet-legacy');
+        expect(WALLET_FORMATS).toContain('freewallet-bip39');
         expect(WALLET_FORMATS).toContain('wif-only');
     });
 });
@@ -132,6 +133,7 @@ describe('usesBip39Passphrase', () => {
         expect(usesBip39Passphrase({ format: 'bip39', passphraseEnabled: true })).toBe(true);
         expect(usesBip39Passphrase({ format: 'bip39', passphraseEnabled: false })).toBe(false);
         expect(usesBip39Passphrase({ format: 'counterwallet-legacy', passphraseEnabled: true })).toBe(false);
+        expect(usesBip39Passphrase({ format: 'freewallet-bip39', passphraseEnabled: true })).toBe(false);
         expect(usesBip39Passphrase({ format: 'wif-only', passphraseEnabled: true })).toBe(false);
         expect(usesBip39Passphrase({ passphraseEnabled: true })).toBe(true);
     });
@@ -151,6 +153,9 @@ describe('bip39PassphraseRefusal', () => {
         })).toBeNull();
         expect(bip39PassphraseRefusal({
             format: 'counterwallet-legacy', bip39Passphrase: 'typed',
+        })).toBe('legacy-passphrase');
+        expect(bip39PassphraseRefusal({
+            format: 'freewallet-bip39', bip39Passphrase: 'typed',
         })).toBe('legacy-passphrase');
         expect(bip39PassphraseRefusal({
             format: 'wif-only', bip39Passphrase: 'typed',

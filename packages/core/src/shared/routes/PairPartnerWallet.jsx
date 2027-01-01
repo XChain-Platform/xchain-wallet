@@ -8,7 +8,7 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     FieldIconButton, FieldNote,
     Screen, PageHeader, Button, FormPage, FormSection, Input, Textarea, Icon,
@@ -40,15 +40,16 @@ import { notifyWalletModesChanged } from '../hooks/useWalletMode.js';
 import styles from './PairPartnerWallet.module.css';
 import { ActionList, ActionListItem } from '../components/ActionList.jsx';
 import { WalletTypeSelect } from '../components/WalletTypeSelect.jsx';
+import { PhraseWalletQuestion, phraseWalletQuestionTitle } from '../components/PhraseWalletQuestion.jsx';
 import { formatWithThousands } from '../utils/amountFormat.js';
 import {
+    PHRASE_WORD_COUNTS,
     importPhraseFormat,
-    importPhraseFormatArg,
     importPhraseRefusal,
 } from '../utils/importPhraseCheck.js';
+import { findPhraseWallet } from '../utils/phraseWallets.js';
 
 const PAGE_TITLE = t('screen.PairPartnerWallet.phoneSigner', {}, 'Phone Signer');
-const ACCEPTED_WORD_COUNTS = [12, 15, 18, 21, 24];
 const INVALID_PARTNER_CODE = t(
     'screen.PairPartnerWallet.invalidPartnerCode',
     {},
@@ -123,11 +124,14 @@ export function PairPartnerWallet({ onBack, onPaired, walletId: existingWalletId
     const walletName = name.trim() || t('screen.PairPartnerWallet.pairedWallet', {}, 'Paired Wallet');
     const [mnemonic, setMnemonic] = useState('');
     // The shared phrase's wallet type, chosen as on the Import screen: a
-    // FreeWallet / PartyWallet phrase pairs on its legacy key paths, and each
+    // FreeWallet / Dogewallet / PartyWallet phrase pairs on its legacy key paths, and each
     // type stays strict so a typo never opens a wallet in the other format.
     const [walletType, setWalletType] = useState(/** @type {'bip39' | 'freewallet'} */ ('bip39'));
-    const isLegacyType = walletType === 'freewallet';
-    const acceptedWordCounts = isLegacyType ? [12] : ACCEPTED_WORD_COUNTS;
+    const isFreeWalletType = walletType === 'freewallet';
+    // The wallets this phrase opens, while the person says which one it is from.
+    const [phraseWallets, setPhraseWallets] = useState(
+        /** @type {import('../utils/phraseWallets.js').PhraseWallet[] | null} */ (null),
+    );
     // The open vault's own password: an added wallet is sealed under it.
     const [password, setPassword] = useState('');
 
@@ -142,6 +146,11 @@ export function PairPartnerWallet({ onBack, onPaired, walletId: existingWalletId
     const formErrors = useFormErrors();
     const { clear: clearFormError, fail: failFormError, reset: resetFormErrors } = formErrors;
     const [busy, setBusy] = useState(false);
+    const mountedRef = useRef(true);
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => { mountedRef.current = false; };
+    }, []);
 
     const lane = flowsLib.describePairingLane(walletMode);
     // The code exchange follows the lane's own import of the shared phrase, so
@@ -275,8 +284,8 @@ export function PairPartnerWallet({ onBack, onPaired, walletId: existingWalletId
         const trimmed = normalizeRecoveryPhrase(mnemonic);
         const typedName = name.trim();
         const wordCount = trimmed ? trimmed.split(' ').length : 0;
-        const acceptedFormat = trimmed && acceptedWordCounts.includes(wordCount)
-            ? importPhraseFormat(trimmed, isLegacyType)
+        const acceptedFormat = trimmed && PHRASE_WORD_COUNTS.includes(wordCount)
+            ? importPhraseFormat(trimmed, isFreeWalletType)
             : null;
         const nameError = typedName.length > 0 && !hasVisibleText(typedName)
             ? t('screen.CreateWallet.visibleNameRequired', {}, 'Wallet name must include a visible character.')
@@ -287,12 +296,12 @@ export function PairPartnerWallet({ onBack, onPaired, walletId: existingWalletId
                 : null;
         const phraseError = !trimmed
             ? t('screen.PairPartnerWallet.recoveryPhraseRequired', {}, 'Recovery phrase is required.')
-            : !acceptedWordCounts.includes(wordCount)
+            : !PHRASE_WORD_COUNTS.includes(wordCount)
                 ? t('importWallet.phrase.wrongWordCount', {
-                    expected: formatOrList(acceptedWordCounts),
+                    expected: formatOrList(PHRASE_WORD_COUNTS),
                     count: wordCount,
                 }, 'Expected {expected} words, got {count}.')
-                : !acceptedFormat ? importPhraseRefusal(trimmed, isLegacyType) : null;
+                : !acceptedFormat ? importPhraseRefusal(trimmed, isFreeWalletType) : null;
         if (!formErrors.validate({
             'wallet-name': nameError,
             'shared-recovery-phrase': phraseError,
@@ -310,12 +319,46 @@ export function PairPartnerWallet({ onBack, onPaired, walletId: existingWalletId
         }
         setError(null);
         setBusy(true);
+        let found;
         try {
-            const formatArg = importPhraseFormatArg(acceptedFormat);
+            found = await findPhraseWallet({
+                phrase: trimmed, freeWalletType: isFreeWalletType, addressUsage: messaging.addressUsage,
+            });
+        } catch (err) {
+            // Which wallet it is stays open, so nothing is added on a guess.
+            if (mountedRef.current) failPhraseAdd(err);
+            return;
+        }
+        // The screen can close while the check runs; the wallet is not added then.
+        if (!mountedRef.current) return;
+        if (!found.format) {
+            setPhraseWallets(found.wallets);
+            setBusy(false);
+            return;
+        }
+        await addPhraseAs(found.format);
+    }
+
+    function failPhraseAdd(err) {
+        setPhraseWallets(null);
+        failFormError(userFacingMessage(
+            err,
+            t(
+                'screen.PairPartnerWallet.addRecoveryWalletFailed',
+                undefined,
+                "Couldn't add the recovery phrase as a wallet.",
+            ),
+        ));
+        setBusy(false);
+    }
+
+    async function addPhraseAs(format) {
+        setBusy(true);
+        try {
             // The role picked above is this wallet's mode (§20), so the
             // wallet is added in it.
             const r = await messaging.addImportedWallet({
-                password, mnemonic: trimmed, name: walletName, walletMode, ...formatArg,
+                password, mnemonic: normalizeRecoveryPhrase(mnemonic), name: walletName, walletMode, format,
             });
             const id = r?.wallet?.id || r?.walletId || r?.id || null;
             if (!id) {
@@ -331,18 +374,11 @@ export function PairPartnerWallet({ onBack, onPaired, walletId: existingWalletId
             // not actually in.
             setWalletId(id);
             resetFormErrors();
+            setPhraseWallets(null);
             setStage('exchange'); // i18n-ignore: stage id
-        } catch (err) {
-            failFormError(userFacingMessage(
-                err,
-                t(
-                    'screen.PairPartnerWallet.addRecoveryWalletFailed',
-                    undefined,
-                    "Couldn't add the recovery phrase as a wallet.",
-                ),
-            ));
-        } finally {
             setBusy(false);
+        } catch (err) {
+            failPhraseAdd(err);
         }
     }
 
@@ -410,6 +446,11 @@ export function PairPartnerWallet({ onBack, onPaired, walletId: existingWalletId
             onPaired();
             return;
         }
+        // The question is a step after the form, which keeps what was typed.
+        if (phraseWallets) {
+            setPhraseWallets(null);
+            return;
+        }
         // Back from the phrase step returns to the role step the indicator
         // counts as step 1, and the typed secrets leave the screen with it.
         if (stage === 'seed' && !initialMode) {
@@ -462,6 +503,17 @@ export function PairPartnerWallet({ onBack, onPaired, walletId: existingWalletId
                         />
                     </ActionList>
                 </ListPage>
+            </Screen>
+        );
+    }
+
+    if (stage === 'seed' && phraseWallets) {
+        return (
+            <Screen
+                variant={variant}
+                header={<PageHeader onBack={handleBack} backDisabled={busy} title={phraseWalletQuestionTitle()} />}
+            >
+                <PhraseWalletQuestion wallets={phraseWallets} onChoose={(format) => { void addPhraseAs(format); }} busy={busy} />
             </Screen>
         );
     }

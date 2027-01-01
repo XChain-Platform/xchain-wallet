@@ -936,6 +936,7 @@ export function SleepForm({ walletId, onBack, mode, initialChainId, initialTick,
             <TokenPicker
                 purpose="send"
                 walletId={walletId}
+                from={{ chainId, address: fromAddress?.address }}
                 // SLEEP pauses a token its owner issued; the network coin has no owner to pause it.
                 kindFilter="tokens"
                 kindLocked

@@ -321,7 +321,7 @@ export function BridgeMoveForm({ walletId, accountId, initialChainId, initialTic
     const minDepth = readMinDepth(tokenInfo);
     const requiredDepth = requiredBridgeDepth(sourceDescriptor, minDepth);
 
-    const nativeFee = useNativeFee(sourceChainId);
+    const nativeFee = useNativeFee(sourceChainId, { messaging, chainId: sourceChainId });
     const [feePick, setFeePick] = useState(
         /** @type {{ mode: 'low'|'normal'|'fast'|'custom', customRate?: number }} */ ({ mode: 'normal' }),
     );
@@ -507,7 +507,7 @@ export function BridgeMoveForm({ walletId, accountId, initialChainId, initialTic
                 from,
                 actionData: { action: 'XBRIDGE', params: actionParams },
                 encoderOpts: {
-                    payFeeInNativeCoin: nativeFee.flag || undefined,
+                    payFeeInNativeCoin: nativeFee.flag,
                     ...(feePerKb != null ? { feePerKb } : {}),
                 },
                 onApprove: (prebuiltPsbt) => submitConfirmed({
@@ -772,6 +772,7 @@ export function BridgeMoveForm({ walletId, accountId, initialChainId, initialTic
                 purpose="send"
                 walletId={walletId}
                 accountId={accountId}
+                from={{ chainId: sourceChainId, address: fromAddress?.address }}
                 title={t('screen.BridgeMoveForm.selectTokenToMove', {}, 'Select Token to Move')}
                 networkFilter={coinFromChainId(sourceChainId)}
                 // The bridge moves TOKENS. A chain's native coin has no token

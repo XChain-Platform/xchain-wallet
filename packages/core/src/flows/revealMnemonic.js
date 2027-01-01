@@ -51,7 +51,7 @@ export class NoMnemonicForWifOnlyError extends Error {
 /**
  * @typedef {Object} RevealMnemonicResult
  * @property {string} mnemonic    UTF-8 string; 12 / 15 / 18 / 21 / 24 words for BIP39
- * @property {'bip39' | 'counterwallet-legacy'} format
+ * @property {'bip39' | 'counterwallet-legacy' | 'freewallet-bip39'} format
  * @property {boolean} passphraseEnabled  whether the user also entered a 25th-word at create-time
  * @property {string | null} bip39Passphrase  the stored 25th-word passphrase, decrypted; null
  *     when the wallet has none stored (not enabled, or a legacy wallet awaiting capture)

@@ -197,7 +197,7 @@ function bytesToHex(bytes) {
 // promise chain, and across tabs through the Web Locks API where it exists.
 const sessionTails = new Map();
 
-function withSessionLock(sessionId, work) {
+export function withSessionLock(sessionId, work) {
     const key = String(sessionId);
     const previous = sessionTails.get(key) || Promise.resolve();
     const run = previous.then(() => {

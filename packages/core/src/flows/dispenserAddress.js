@@ -41,10 +41,9 @@ import { hardwareWalletRecord, refuseHardwareWallet } from './hardwareWallet.js'
 import { tickerForCoin } from '../registry/coinTicker.js';
 import {
     defaultAddressTypeForAccount,
-    indexSpaceSharedForAccountFormat,
+    typesShareKeysForAccountFormat,
     serializeExternalAllocation,
 } from './_addressIndexSpace.js';
-import { sdkSupportedAddressTypes } from './sdkAddressTypes.js';
 import { assertSignerOwnsAccount } from './addressCustody/accountCustody.js';
 
 const MAX_DERIVATION_INDEX = 0x7fffffff;
@@ -76,20 +75,12 @@ async function addressEverFunded(sdk, address) {
 }
 
 async function probeIndexFunding({
-    signer, sdk, chainId, accountIndex, index, addressTypes, requestedType,
+    signer, sdk, chainId, accountIndex, index, addressType,
 }) {
-    let candidate;
-    let unknown = false;
-    for (const addressType of addressTypes) {
-        const [derived] = await signer.getAddresses({
-            chainId, accountIndex, change: 0, startIndex: index, count: 1, addressType,
-        });
-        if (addressType === requestedType) candidate = derived;
-        const funded = await addressEverFunded(sdk, derived.address);
-        if (funded === true) return { candidate, funded: true };
-        if (funded === null) unknown = true;
-    }
-    return { candidate, funded: unknown ? null : false };
+    const [candidate] = await signer.getAddresses({
+        chainId, accountIndex, change: 0, startIndex: index, count: 1, addressType,
+    });
+    return { candidate, funded: await addressEverFunded(sdk, candidate.address) };
 }
 
 /**
@@ -178,11 +169,8 @@ async function deriveDispenserAddress({
     //                     nothing beyond `highest` needs a gap check.
     //   dispenserCount -> how many of those are already dispensers, used
     //                     only for the human "Dispenser #N" default label.
-    // A counterwallet-legacy wallet derives m/0'/C/I for EVERY address
-    // type, so its types share one index space and the addressType filter
-    // below must not apply. Partitioning by type there would hand the
-    // dispenser the key already in use as a personal receive address -
-    // the exact collision the "never collides" note above rules out.
+    // Every wallet counts each type on its own from 0, as receiveAddress
+    // does, so a dispenser takes the next address of its own type.
     const allAddresses = await vault.addresses.list();
     const type = addressType ?? defaultAddressTypeForAccount(descriptor, walletRecord?.format, {
         account, addresses: allAddresses, signerKind: providedSigner?.kind,
@@ -192,7 +180,9 @@ async function deriveDispenserAddress({
             `dispenserAddress: addressType "${type}" not supported on ${chainId}`,
         );
     }
-    const sharedIndexSpace = indexSpaceSharedForAccountFormat(walletRecord?.format, {
+    // A FreeWallet phrase is often open in FreeWallet too, so an address past
+    // the last held one can already be used there and is checked first.
+    const checkPastHighest = typesShareKeysForAccountFormat(walletRecord?.format, {
         account, addresses: allAddresses, signerKind: providedSigner?.kind,
     });
     const held = new Set();
@@ -202,7 +192,7 @@ async function deriveDispenserAddress({
         if (a.accountId !== account.id) continue;
         if (a.chain !== descriptor.coin) continue;
         if (a.network !== descriptor.networkKind) continue;
-        if (!sharedIndexSpace && a.addressType !== type) continue;
+        if (a.addressType !== type) continue;
         // Count every HD-derived address regardless of signer kind:
         // software ('hd') and hardware ('trezor'/'ledger') share one
         // external index space per account, so a Trezor account keeps
@@ -252,22 +242,16 @@ async function deriveDispenserAddress({
         // as used, the answer a failed probe already gives, and the range
         // grows past them.
         const probeGaps = walletRecord?.origin !== 'demo';
-        const supportedTypes = sdkSupportedAddressTypes(sdk, descriptor.addressTypes)
-            ?? descriptor.addressTypes;
-        const fundingTypes = sharedIndexSpace
-            ? [type, ...supportedTypes.filter((candidateType) => candidateType !== type)]
-            : [type];
-        const lastProbeIndex = sharedIndexSpace ? MAX_DERIVATION_INDEX : highest - 1;
+        const lastProbeIndex = checkPastHighest ? MAX_DERIVATION_INDEX : highest - 1;
         for (let i = 0; probeGaps && i <= lastProbeIndex; i += 1) {
             if (held.has(i)) continue;
             const probe = await probeIndexFunding({
                 signer, sdk, chainId, accountIndex: resolvedAccountIndex,
-                index: i, addressTypes: fundingTypes, requestedType: type,
+                index: i, addressType: type,
             });
-            if (sharedIndexSpace && probe.funded === null) {
-                throw new Error('Dispenser address history is unavailable for this legacy wallet.');
-            }
-            if (probe.funded === false) {
+            // An unreadable explorer cannot prove a gap safe, but the first
+            // index past every held one stays available offline.
+            if (probe.funded === false || (probe.funded === null && i > highest)) {
                 nextIndex = i;
                 candidate = probe.candidate;
                 break;

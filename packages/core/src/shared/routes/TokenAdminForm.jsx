@@ -1604,6 +1604,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
             <TokenPicker
                 purpose="send"
                 walletId={walletId}
+                from={{ chainId, address: fromAddress?.address }}
                 title={t("airdrop.picker.selectToken", {}, "Select Token")}
                 onSelect={(sel) => {
                     setTicker(String(sel.tick || ''));
@@ -1620,6 +1621,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
             <TokenPicker
                 purpose="send"
                 walletId={walletId}
+                from={{ chainId, address: fromAddress?.address }}
                 chainIdFilter={chainId}
                 kindFilter="tokens"
                 kindLocked

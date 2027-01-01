@@ -21,7 +21,7 @@ import { readSignedActions } from './signedActionFields.js';
 // The describer's warnings about a dispenser that gives no amount.
 const DISPENSER_AMOUNT_WARNINGS = Object.freeze({
     'Per-fill amount is not positive.': 'GIVE_AMOUNT',
-    'Escrow amount is not positive.': 'GIVE_ESCROW',
+    'Amount for sale is not positive.': 'GIVE_ESCROW',
 });
 const UNREAD_STEP = /^(?:Command \d+ could not be decoded\b|Unknown command$)/;
 
@@ -41,7 +41,7 @@ function dispenserSentence(fields, described, { chain, isOwn }) {
     const paidTo = payee && !isOwn(payee) ? `, paid to ${payee}` : '';
     if (!isYes(fields.GIVE_OWNERSHIP)) return paidTo ? `${described || `Create dispenser${chain}`}${paidTo}` : null;
     // The described sentence carries resolved names and grouped amounts.
-    const [, tick, price] = /: lock .+, give \S+ (\S+) per (.+)$/.exec(described) || [];
+    const [, tick, price] = /: put .+ up for sale, \S+ (\S+) for (.+) each$/.exec(described) || [];
     return `Sell ownership of ${tick || clean(fields.GIVE_TICK) || '?'} for ${price || dispenserPrice(fields)}${chain}${paidTo}`;
 }
 
@@ -152,7 +152,7 @@ export function withOwnershipDescription(decoded, actionString, { source = null,
     const described = withoutSaleWarnings(decoded, actions);
     if (batch) return describeBatch(described, actions, context);
     const lines = String(described.summary || '').split('\n');
-    const [, chain = ''] = /^(?:Create dispenser|Configure token \S+|Transfer ownership of \S+ to \S+|Create token \S+(?: with max supply \S+)?)( on .+?)?(?:: lock .+)?$/
+    const [, chain = ''] = /^(?:Create dispenser|Configure token \S+|Transfer ownership of \S+ to \S+|Create token \S+(?: with max supply \S+)?)( on .+?)?(?:: put .+ up for sale, .+)?$/
         .exec(lines[0]) || [];
     const worded = ['DISPENSER', 'ISSUE'].includes(actions[0].action)
         ? actionSentence(actions[0], lines[0], { ...context, chain })

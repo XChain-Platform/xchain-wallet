@@ -54,6 +54,20 @@ const elsewhere = (paid, unclear, rest, canSplit = true, left = {}) => ({
 
 afterEach(cleanup);
 
+describe('the notice about payment lists', () => {
+    it.each([
+        ['paused', {}, true],
+        ['running', { running: true }, true],
+        ['stopped', { state: 'stopped', batches: [{ index: 0, state: 'stopped', txids: [], rowCount: 5 }] }, true],
+        ['finished', { state: 'complete', batches: [{ index: 0, state: 'confirmed', txids: ['a'.repeat(64)], rowCount: 5 }] }, false],
+    ])('on a %s list', (_label, job, shown) => {
+        showPanel(job);
+        expect(Boolean(screen.queryByText(
+            "Finish this list on the device where you started it. Another device doesn’t know who has been paid already.",
+        ))).toBe(shown);
+    });
+});
+
 describe('a paused large send whose payments another one made', () => {
     it('says how many are paid and how many are not, and sends only the others', () => {
         const { onResume } = showPanel({ paidElsewhere: { id: 'found', paid: 3, unclear: 0, rest: 2, canSplit: true } });

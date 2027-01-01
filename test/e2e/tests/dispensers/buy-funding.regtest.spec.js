@@ -376,7 +376,7 @@ test.describe('dispenser buy funding gate on regtest', () => {
             // AmountField folds the tick into its label once one is selected,
             // hence the prefix match rather than an exact name.
             await main.getByLabel(/^Give amount per fill/).fill(GIVE_PER_FILL);
-            await main.getByLabel(/^Escrow amount/).fill(GIVE_ESCROW);
+            await main.getByLabel(/^Amount for sale/).fill(GIVE_ESCROW);
 
             // THE FIXTURE'S WHOLE POINT: token-priced, not coin-priced. A
             // native-coin dispenser renders the pay-here panel, which has no

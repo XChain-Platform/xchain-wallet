@@ -148,7 +148,7 @@ const messages = {
     "screen.OracleForm.usageFeeTitle": "Comisión de uso",
     "screen.OracleForm.usageFee": "Comisión de uso",
     "screen.OracleForm.usageFeeInfoAria": "Cómo funciona la comisión de uso",
-    "screen.OracleForm.usageFeeInfo": "Porcentaje cobrado cuando alguien abre un dispensador con este oráculo. La comisión aumenta en proporción al depósito en garantía. La comisión de uso debe ser muy pequeña: la mayoría de los oráculos cobra mucho menos del 1 %. La opción Gratis no cobra nada.",
+    "screen.OracleForm.usageFeeInfo": "Porcentaje cobrado cuando alguien abre un dispensador con este oráculo. La comisión aumenta en proporción a la cantidad en venta. La comisión de uso debe ser muy pequeña: la mayoría de los oráculos cobra mucho menos del 1 %. La opción Gratis no cobra nada.",
     "screen.OracleForm.percentValue": "{percent} por ciento",
     "screen.OracleForm.freePercent": "Gratis, 0 por ciento",
     "screen.OracleForm.customUsageFee": "Comisión de uso personalizada",

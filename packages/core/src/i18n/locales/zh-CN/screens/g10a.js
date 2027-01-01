@@ -73,7 +73,7 @@ const messages = {
     'screen.MyTokens.createToken': '创建代币',
     'screen.MyTokens.loading': '正在加载自有代币',
     'screen.MyTokens.emptyTitle': '尚无自有代币',
-    'screen.MyTokens.emptyBody': '此钱包拥有的代币会显示在此处。',
+    'screen.MyTokens.emptyBody': '当前地址拥有的代币会显示在此处。',
     'screen.MyTokens.noResultsBody': '重置筛选条件以查看所有代币。',
     'screen.MyTokens.supplyLocked': '供应量已锁定',
     'screen.MyTokens.supplyUnlocked': '供应量已解锁',

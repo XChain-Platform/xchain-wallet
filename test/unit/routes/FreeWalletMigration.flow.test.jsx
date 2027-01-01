@@ -63,16 +63,16 @@ describe('FreeWallet onboarding migration flow', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Import Wallet' }));
 
         expect(screen.getByRole('heading', { name: 'Import Wallet' })).toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: 'Wallet type: Standard recovery phrase' }));
-        fireEvent.click(screen.getByRole('option', { name: /^FreeWallet \/ PartyWallet/ }));
-        expect(screen.getByRole('button', { name: 'Wallet type: FreeWallet / PartyWallet' })).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Wallet type: Standard recovery phrase (BIP39)' }));
+        fireEvent.click(screen.getByRole('option', { name: /^FreeWallet \/ Dogewallet \/ PartyWallet/ }));
+        expect(screen.getByRole('button', { name: 'Wallet type: FreeWallet / Dogewallet / PartyWallet' })).toBeInTheDocument();
         expect(screen.getByLabelText('Wallet name')).toHaveValue('Imported Wallet');
-        expect(screen.getByText('0 / 12 words')).toBeInTheDocument();
-        expect(screen.getByText('Uses the legacy Counterwallet/FreeWallet word list.')).toBeInTheDocument();
+        expect(screen.getByText('0 words entered')).toBeInTheDocument();
+        expect(screen.getByText('Takes the old FreeWallet word list and standard recovery words. Taproot addresses aren\'t shown yet.')).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Import' }).className).toMatch(/success/);
 
         fireEvent.change(screen.getByLabelText('Recovery phrase'), {
-            target: { value: BIP39_24_WORD_PHRASE },
+            target: { value: `${FREEWALLET_PHRASE} color` },
         });
         fireEvent.change(screen.getByLabelText('Password'), { target: { value: PASSWORD } });
         fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: PASSWORD } });
@@ -80,7 +80,7 @@ describe('FreeWallet onboarding migration flow', () => {
 
         // The import form is on the form error standard: its notice lists the
         // problem and the phrase field says it under itself too.
-        expect(await screen.findByRole('alert', { name: 'Form errors' })).toHaveTextContent('Expected 12 words, got 24.');
+        expect(await screen.findByRole('alert', { name: 'Form errors' })).toHaveTextContent('Expected 12, 15, 18, 21, or 24 words, got 13.');
         expect(messaging.importMnemonic).not.toHaveBeenCalled();
 
         fireEvent.change(screen.getByLabelText('Recovery phrase'), {
@@ -109,8 +109,8 @@ describe('FreeWallet onboarding migration flow', () => {
         render(<FreeWalletImportFlow messaging={{}} initialStep="freewallet" />);
 
         expect(screen.getByRole('heading', { name: 'Import Wallet' })).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Wallet type: FreeWallet / PartyWallet' })).toBeInTheDocument();
-        expect(screen.getByText('Uses the legacy Counterwallet/FreeWallet word list.')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Wallet type: FreeWallet / Dogewallet / PartyWallet' })).toBeInTheDocument();
+        expect(screen.getByText('Takes the old FreeWallet word list and standard recovery words. Taproot addresses aren\'t shown yet.')).toBeInTheDocument();
     });
 });
 
@@ -133,19 +133,24 @@ describe('FreeWallet lane format pin', () => {
         return { messaging, detected };
     }
 
-    it('pins the legacy format for a phrase both wordlists accept', async () => {
+    it('asks about a phrase both wordlists accept, and pins the legacy format when chosen', async () => {
         const { messaging, detected } = await submit(BOTH_LISTS_PHRASE);
         expect(detected).toBe(true);
+        expect(await screen.findAllByRole('listitem')).toHaveLength(3);
+        expect(messaging.importMnemonic).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: /^FreeWallet with the old word list/ }));
         await waitFor(() => expect(messaging.importMnemonic).toHaveBeenCalled());
         expect(messaging.importMnemonic).toHaveBeenCalledWith(
             expect.objectContaining({ format: 'counterwallet-legacy' }),
         );
     });
 
-    it('refuses a BIP39-only phrase when FreeWallet is selected', async () => {
-        const { messaging } = await submit(BIP39_ONLY_PHRASE);
-        expect(await screen.findByRole('alert', { name: 'Form errors' }))
-            .toHaveTextContent(/Counterwallet\/FreeWallet word list/);
-        expect(messaging.importMnemonic).not.toHaveBeenCalled();
+    it('pins the FreeWallet BIP39 format for a phrase only that list accepts', async () => {
+        const { messaging, detected } = await submit(BIP39_ONLY_PHRASE);
+        expect(detected).toBe(false);
+        fireEvent.click(await screen.findByRole('button', { name: /^FreeWallet or Dogewallet/ }));
+        await waitFor(() => expect(messaging.importMnemonic).toHaveBeenCalledWith(
+            expect.objectContaining({ format: 'freewallet-bip39' }),
+        ));
     });
 });

@@ -759,6 +759,7 @@ export function DestroyForm({ walletId, onBack, initialChainId, initialTick, ini
             <TokenPicker
                 purpose="send"
                 walletId={walletId}
+                from={{ chainId, address: fromAddress?.address }}
                 // DESTROY burns token supply; the network coin is not a token.
                 kindFilter="tokens"
                 kindLocked

@@ -746,7 +746,7 @@ function StandardListBody({
 
     // PC-51: native-coin protocol fee (LIST is quotable); the
     // authoritative price check runs at submit via applyNativeFeePreflight.
-    const nativeFee = useNativeFee(coinTicker);
+    const nativeFee = useNativeFee(coinTicker, { messaging, chainId });
 
     const [feePick, setFeePick] = useState(
         /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
@@ -1276,6 +1276,7 @@ function StandardListBody({
             <TokenPicker
                 purpose="receive"
                 walletId={walletId}
+                from={{ chainId, address: fromAddress?.address }}
                 title={t('airdrop.picker.addToken', undefined, "Add a Token")}
                 onSelect={(sel) => {
                     const selectedTicker = String(sel.tick || '');
@@ -2802,7 +2803,7 @@ function ListMembersBody({
     // PC-51: native-coin protocol fee (LIST is quotable; both fork
     // legs are LIST creates so the opt-in rides both). Authoritative price
     // check runs at submit via applyNativeFeePreflight.
-    const nativeFee = useNativeFee(coinTicker);
+    const nativeFee = useNativeFee(coinTicker, { messaging, chainId });
     const [feePick, setFeePick] = useState(
         /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
     );
@@ -3173,7 +3174,7 @@ function ListMembersBody({
                 from,
                 actionData: { action: 'LIST', params },
                 encoderOpts: {
-                    payFeeInNativeCoin: nativeFee.flag || undefined,
+                    payFeeInNativeCoin: nativeFee.flag,
                     ...(feePerKb != null ? { feePerKb } : {}),
                 },
                 onApprove: (prebuiltPsbt) => submitConfirmed({
@@ -3275,7 +3276,7 @@ function ListMembersBody({
             const feeOpts = feePerKb != null ? { feePerKb } : {};
             const next = await metaLane.run({
                 actionData: { action: 'LIST', params: metaParams },
-                encoderOpts: { payFeeInNativeCoin: nativeFee.flag || undefined, ...feeOpts },
+                encoderOpts: { payFeeInNativeCoin: nativeFee.flag, ...feeOpts },
                 submitExtra: { params: metaParams, payFeeInNativeCoin: nativeFee.flag, ...feeOpts },
             });
             setMetaResult(next || {});
@@ -4197,7 +4198,7 @@ function ListShareBody({ cfg, walletId, listRef, actionField = null, shared, onS
     const descriptor = chainRegistry.get(chainId);
     const coinTicker = TICKER_BY_COIN[descriptor?.coin] || '';
     const signerReady = useSignerReady(walletId);
-    const nativeFee = useNativeFee(coinTicker);
+    const nativeFee = useNativeFee(coinTicker, { messaging, chainId });
     // Speed and Fees is the standard slider (G20, G113): the share is an
     // ordinary transaction whose network fee sets how fast it confirms, and
     // the pick rides the lane as feePerKb, as Edit's does.
@@ -4440,7 +4441,7 @@ function ListShareBody({ cfg, walletId, listRef, actionField = null, shared, onS
             const feeOpts = feePerKb != null ? { feePerKb } : {};
             const next = await lane.run({
                 actionData: { action: 'LIST', params: actionParams },
-                encoderOpts: { payFeeInNativeCoin: nativeFee.flag || undefined, ...feeOpts },
+                encoderOpts: { payFeeInNativeCoin: nativeFee.flag, ...feeOpts },
                 submitExtra: { params: actionParams, payFeeInNativeCoin: nativeFee.flag, ...feeOpts },
             });
             setResult(next || {});

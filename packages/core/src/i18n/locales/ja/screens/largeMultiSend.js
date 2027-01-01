@@ -126,6 +126,7 @@ const messages = {
     'screen.LargeMultiSend.groupTitle.coming': '別の送信で待機中',
     'screen.LargeMultiSend.groupTitle.unpaid': '未払い',
     'screen.LargeMultiSend.stopNext.end': 'この送信を終了して、残りのコインを解放してください。',
+    'screen.LargeMultiSend.deviceNotice': 'このリストは、開始したデバイスで最後まで完了してください。別のデバイスでは、誰に支払い済みかがわかりません。',
     'screen.LargeMultiSend.stopNext.checkFirst': 'ほかの受取人に支払う前に、支払い済みの受取人をブロックエクスプローラーで確認してください。',
     'screen.LargeMultiSend.stopNext.endThenPay': 'この送信を終了して残りのコインを解放し、まだ支払われていない受取人には新しいリストで支払ってください。',
     'screen.LargeMultiSend.stopNext.payUnpaid': 'まだ支払われていない受取人に支払うには、今そのリストを保存し、それを使って新しい一括送信を開始してください。このページをもう一度開くことはできません。代わりに同じファイルを読み込むと、ウォレットが支払い済みの受取人を示し、残りの受取人にだけ支払えます。',

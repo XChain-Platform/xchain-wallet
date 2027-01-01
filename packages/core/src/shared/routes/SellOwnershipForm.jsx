@@ -299,7 +299,7 @@ export function SellOwnershipForm({ walletId, onBack, chainId: initialChainId, t
     // with "insufficient fee (native coin output required)" while this form
     // reports the sale as open. Every other ORDER/DISPENSER authoring surface
     // (CreateOrderForm, PlaceOrderPanel, DispenserForm) already does this.
-    const nativeFee = useNativeFee(chainId);
+    const nativeFee = useNativeFee(chainId, { messaging, chainId });
     const fromAddress = useMemo(() => {
         if (!addressesByChain || !fromAddressId) return null;
         return (addressesByChain[chainId] || []).find((a) => a.id === fromAddressId) || null;
@@ -543,7 +543,7 @@ export function SellOwnershipForm({ walletId, onBack, chainId: initialChainId, t
                     return null;
                 },
                 encoderOpts: {
-                    payFeeInNativeCoin: nativeFee.flag || undefined,
+                    payFeeInNativeCoin: nativeFee.flag,
                     ...(feePerKb != null ? { feePerKb } : {}),
                 },
                 onApprove: (prebuiltPsbt) => dispatch({
@@ -946,6 +946,7 @@ export function SellOwnershipForm({ walletId, onBack, chainId: initialChainId, t
             <TokenPicker
                 purpose="receive"
                 walletId={walletId}
+                from={{ chainId, address: fromAddress?.address }}
                 title={t('screen.sellOwnershipForm.getPaidInTitle', undefined, 'Get Paid In')}
                 networkFilter={coinFromChainId(chainId)}
                 chainIdFilter={chainId}

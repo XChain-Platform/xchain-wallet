@@ -354,11 +354,9 @@ describe('receiveAddress hardware confirmation (§17.6)', () => {
     });
 });
 
-// A counterwallet-legacy wallet derives m/0'/C/I for EVERY address type,
-// so its types share ONE index space. Allocating per type there re-issued
-// the key already held at that index under a different encoding, and
-// disagreed with the wallet the user migrated from, whose "first segwit"
-// address is index 1 (see crypto/counterwallet-interop.test.js).
+// Every wallet format counts each address type on its own from 0. For a
+// counterwallet-legacy wallet that is FreeWallet's own order (see
+// address_defaults/freewalletAddresses.test.js).
 describe('receiveAddress index space by wallet format', () => {
     const LEGACY_ADDR = createAddress({
         accountId: 'acct-a',
@@ -395,22 +393,23 @@ describe('receiveAddress index space by wallet format', () => {
         };
     }
 
-    it('continues past a p2pkh address when deriving p2wpkh for a legacy wallet', async () => {
+    it('starts p2wpkh at 0 when a legacy wallet holds a p2pkh address there', async () => {
         const vault = vaultWithFormat('counterwallet-legacy');
         const rec = await receiveAddress(
-            base(vault, makeSigner('software'), { addressType: 'p2wpkh' }),
+            base(vault, legacySigner(), { addressType: 'p2wpkh' }),
         );
-        // Index 1, NOT a second copy of the key at index 0.
-        expect(rec.derivationPath.endsWith('/1')).toBe(true);
-        expect(rec.address).not.toBe(LEGACY_ADDR.address);
+        expect(rec.derivationPath).toBe("m/0'/0/0");
+        expect(rec.address).toBe('p2wpkh_0');
         expect(rec.label).toBe('BTC Address #2');
     });
 
-    it('skips an index funded under another encoding in a legacy wallet', async () => {
+    it('skips a used index in a legacy wallet, by its own type only', async () => {
         const vault = vaultWithFormat('counterwallet-legacy');
         const fundedSdkRegistry = {
             get: () => ({
-                explorer: { getHistory: async (address) => (address === 'p2wpkh_1' ? [{}] : []) },
+                explorer: {
+                    getHistory: async (address) => (['p2pkh_1', 'p2wpkh_2'].includes(address) ? [{}] : []),
+                },
             }),
         };
         const rec = await receiveAddress(base(vault, legacySigner(), {

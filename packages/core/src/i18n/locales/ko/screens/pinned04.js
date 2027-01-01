@@ -8,7 +8,7 @@ const messages = {
     'screen.DispenserDetail.dispenserActions': '디스펜서 작업',
     'screen.DispenserDetail.dispenserIsNotOpen': '디스펜서가 열려 있지 않습니다',
     'screen.DispenserDetail.eachDispenseGivesLabel': '디스펜스당 지급량',
-    'screen.DispenserDetail.inEscrow': '에스크로 중',
+    'screen.DispenserDetail.inEscrow': '판매 중',
     'screen.DispenserDetail.notOpenDoesNotSell': '이 디스펜서는 열려 있지 않아 지금은 판매하지 않습니다.',
     'screen.DispenserDetail.payToBuy': '결제하여 구매',
     'screen.DispenserDetail.pricePerDispense': '디스펜스당 가격',

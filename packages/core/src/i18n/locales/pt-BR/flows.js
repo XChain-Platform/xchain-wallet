@@ -3,6 +3,8 @@
 
 const messages = {
     'flows.broadcastQueue.unavailable': 'Não foi possível verificar os envios pendentes. Nada foi assinado. Tente novamente.',
+    'flows.changeWait.waiting': 'Aguardando o troco da sua última transação. Isso geralmente leva menos de um minuto.',
+    'flows.changeWait.notReady': 'Sua última transação foi enviada, mas o troco dela ainda não pode ser gasto. Aguarde um minuto e tente novamente. Nada foi assinado nem enviado.',
     'flows.coinsSetAside.all': 'Todas as moedas neste endereço estão reservadas para um envio em massa inacabado. Abra Envio em massa para concluí-lo ou encerrá-lo e tente novamente.',
     'flows.coinsSetAside.chosen': 'Uma moeda de que esta transação precisa está reservada para um envio em massa inacabado. Escolha outras moedas ou abra Envio em massa para concluí-lo ou encerrá-lo.',
     'flows.coinsSetAside.rest': 'As moedas livres neste endereço não cobrem isto. As outras estão reservadas para um envio em massa inacabado. Abra Envio em massa para concluí-lo ou encerrá-lo e tente novamente.',
@@ -30,6 +32,7 @@ const messages = {
     'flows.protocolFee.paidIn': 'A taxa de protocolo é paga em {ticker}',
     'flows.protocolFee.paidInPlural': 'As taxas de protocolo são pagas em {ticker}',
     'flows.protocolFee.onlyWay': '{ticker} é a única forma de pagar uma taxa de protocolo nesta rede.',
+    'flows.protocolFee.coinOnScreen': 'Esta tela paga a taxa de protocolo em {ticker}.',
     'flows.protocolFee.unverifiedNotice': 'O valor é exato, mas a rede não verifica ações de contrato antecipadamente, por isso não pode informar antes se esta será aceita. Se ela for rejeitada, a taxa ainda será gasta.',
     'flows.protocolFee.unverifiedNoticeInParts': 'A rede não verifica ações de contrato antecipadamente, por isso não pode informar antes se esta será aceita. Se ela for rejeitada, a taxa ainda será gasta.',
     'flows.protocolFee.toggleLabel': 'Pagar taxa de protocolo em {ticker}',

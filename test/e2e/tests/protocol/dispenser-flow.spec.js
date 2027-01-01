@@ -81,7 +81,7 @@ async function fillDispenserAndReject(page, label) {
     await page.getByRole('button', { name: /^Select Pepe Cash on / }).first().click();
     // Text fields by role: each label's 'About ...' help tip (U57) carries the label too.
     await main.getByRole('textbox', { name: /^Give amount per fill/ }).fill('25');
-    await main.getByRole('textbox', { name: /^Escrow amount/ }).fill('100');
+    await main.getByRole('textbox', { name: /^Amount for sale/ }).fill('100');
     await main.getByRole('textbox', { name: /Trigger price/ }).fill('0.05');
     await expectNoHorizontalOverflow(page, `${label} create dispenser`);
 
@@ -99,7 +99,7 @@ async function fillDispenserAndReject(page, label) {
     await expect(confirm).toHaveCount(0);
     // A whole amount shows as typed, without decimals (U61, operator 2026-11-17).
     await expect(main.getByRole('textbox', { name: /^Give amount per fill/ })).toHaveValue('25');
-    await expect(main.getByRole('textbox', { name: /^Escrow amount/ })).toHaveValue('100');
+    await expect(main.getByRole('textbox', { name: /^Amount for sale/ })).toHaveValue('100');
 }
 
 async function exerciseOwnedDispensers(page, label) {

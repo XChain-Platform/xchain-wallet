@@ -15,6 +15,7 @@ import { Psbt, script } from 'bitcoinjs-lib';
 import { envelopeLeafFromPsbtInput } from 'xchain-sdk/src/cosigner/envelope.js';
 import { isNativeFeeMandatory } from '../registry/nativeFee.js';
 import { FEE_DESTINATION_BY_CHAIN } from '../sdk/nativeFeePreflight.js';
+import { acceptsXchainFee } from '../shared/utils/feeScheduleCache.js';
 import { assertBatchExecuteGasSafe } from './batchExecuteGas.js';
 
 // Read the payload a reveal carries in its inputs: a Taproot leaf, or one chunk per script.
@@ -35,13 +36,22 @@ function carriedAction(sdk, psbtHex, spender) {
     return action instanceof Uint8Array ? { actionString: new TextDecoder().decode(action) } : null;
 }
 
+// Without a coin output the fee comes from an XCHAIN balance, where the chain accepts that.
+async function takesFeeInXchain(sdk) {
+    try {
+        return acceptsXchainFee(await sdk.getFeeSchedule());
+    } catch {
+        return false;
+    }
+}
+
 // Read the batch only when the fee is paid natively, the one lane that caps a batched call's gas.
-function nativelyPaidAction(sdk, chainId, psbtHex) {
+async function nativelyPaidAction(sdk, chainId, psbtHex) {
     try {
         const { inputs, outputs } = sdk.wallet.decomposePsbt(psbtHex);
         const feeDestination = FEE_DESTINATION_BY_CHAIN[chainId];
-        const paysNatively = isNativeFeeMandatory(chainId)
-            || outputs.some(({ address }) => address && address === feeDestination);
+        const paysNatively = outputs.some(({ address }) => address && address === feeDestination)
+            || (isNativeFeeMandatory(chainId) && !await takesFeeInXchain(sdk));
         if (!paysNatively) return null;
         return carriedAction(sdk, psbtHex, inputs[0]?.address);
     } catch {
@@ -58,6 +68,6 @@ function nativelyPaidAction(sdk, chainId, psbtHex) {
  */
 export async function assertPsbtBatchExecuteGasSafe({ sdkRegistry, chainId, psbtHex }) {
     const sdk = sdkRegistry?.get?.(chainId);
-    const carried = sdk && nativelyPaidAction(sdk, chainId, psbtHex);
+    const carried = sdk && await nativelyPaidAction(sdk, chainId, psbtHex);
     if (carried) await assertBatchExecuteGasSafe({ sdk, ...carried });
 }

@@ -75,8 +75,8 @@ assert.doesNotMatch(sectionSrc, /aria-label=\{t\('settings\.backup\.phraseFormat
 // Counterwallet branch hides BIP39 passphrase input.
 assert.match(
     sectionSrc,
-    /!isLegacy \?[\s\S]{0,500}(?:Extra passphrase|importWallet\.passphrase\.label)/,
-    'passphrase input is hidden for the stored legacy format',
+    /!isFreeWallet \?[\s\S]{0,500}(?:Extra passphrase|importWallet\.passphrase\.label)/,
+    'passphrase input is hidden for both stored FreeWallet formats',
 );
 
 // --- host handler -----------------------------------------------------

@@ -6,7 +6,7 @@
 const messages = {
     'dispenserForm.giveAmountPerFill': '1回の購入で渡す数量',
     'dispenserForm.paymentAmountPerFill': '1回の購入で支払う数量',
-    'dispenserForm.tokenHelp': 'ディスペンサーにロックされ、購入者の支払い時に送信されるトークンです。このウォレットから送信できるトークンだけが表示されます。',
+    'dispenserForm.tokenHelp': 'ディスペンサーで販売し、購入者の支払い時に送信するトークンです。このウォレットから送信できるトークンだけが表示されます。',
 };
 
 export default messages;

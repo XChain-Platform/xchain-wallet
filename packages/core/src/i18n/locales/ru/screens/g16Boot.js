@@ -172,7 +172,7 @@ const messages = {
     "screen.walletAlerts.somePaymentsDidNotLoad": "Некоторые платежи не загрузились",
     "screen.walletAlerts.unreadMessages": "Непрочитанные сообщения",
     "screen.walletAlerts.upgradeRecoveryPhrase": "Обновить фразу восстановления",
-    "screen.walletAlerts.upgradeToAStandardBIP39Phrase": "Перейти на стандартную фразу BIP39",
+    "screen.walletAlerts.walletWorksUpgradingIsOptional": "Кошелек работает. Можно не обновлять.",
 };
 
 export default messages;

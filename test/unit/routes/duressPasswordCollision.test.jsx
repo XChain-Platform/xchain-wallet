@@ -134,17 +134,22 @@ describe('pair a partner wallet', () => {
 });
 
 describe('migrate to a BIP39 wallet', () => {
-    it('refuses the duress passphrase as the new wallet password', async () => {
+    // The upgrade adds to the open vault under the password it already has.
+    it('asks only for the existing password, so the duress passphrase is just a wrong one', async () => {
         const addImportedWallet = vi.fn();
+        const verifyVaultPassword = vi.fn(async () => {
+            throw Object.assign(new Error('Invalid password'), { name: 'InvalidPasswordError' });
+        });
         mount(
             <MigrateToBip39 legacyWalletId="wallet-old" onBack={() => {}} onMigrated={() => {}} onSweepChain={() => {}} />,
-            { getAddressesByChain: vi.fn(async () => ({})), addImportedWallet },
+            { getAddressesByChain: vi.fn(async () => ({})), addImportedWallet, verifyVaultPassword },
         );
-        setPasswords('Password', 'Confirm password', DURESS);
+        fireEvent.change(screen.getByLabelText('Vault password'), { target: { value: DURESS } });
         fireEvent.click(screen.getByRole('button', { name: 'Generate Recovery Phrase' }));
 
-        expect(await screen.findByText(DURESS_PASSWORD_COLLISION_MESSAGE)).toBeInTheDocument();
-        expect(screen.queryByRole('heading', { level: 1, name: 'Write Down Your Recovery Phrase' })).toBeNull();
+        expect(await screen.findByRole('alert', { name: 'Form errors' })).toHaveTextContent('Incorrect password.');
+        expect(screen.queryByText(DURESS_PASSWORD_COLLISION_MESSAGE)).toBeNull();
+        expect(screen.getByText('Step 1 of 3: Set up the new wallet')).toBeInTheDocument();
         expect(addImportedWallet).not.toHaveBeenCalled();
     });
 });

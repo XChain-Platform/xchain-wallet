@@ -24,11 +24,10 @@ const messages = {
     "migration.reviewSweep": "Revisar transferência total",
     "migration.dismissList": "Fechar lista",
     "migration.finish": "Concluir",
-    "migration.whyUpgrade": "Isso cria uma nova carteira com uma frase de recuperação padrão e novos endereços. Você anota a nova frase e depois move seus tokens da carteira antiga para a nova. As moedas (BTC, LTC, DOGE) só são movidas quando você mesmo as envia, então guarde algumas para as taxas de rede. A carteira antiga permanece inalterada neste dispositivo.",
+    "migration.whyUpgrade": "Esta atualização é opcional. A carteira que você importou continua funcionando sem ela. Isso cria uma nova carteira com uma frase de recuperação padrão e novos endereços. Você anota a nova frase e depois move seus tokens da carteira antiga para a nova. As moedas (BTC, LTC, DOGE) só são movidas quando você mesmo as envia, então guarde algumas para as taxas de rede. A carteira antiga permanece inalterada neste dispositivo. A nova carteira usa a senha da carteira que você já usa neste dispositivo.",
     "migration.generatePhrase": "Gerar frase de recuperação",
     "migration.walletNameLabel": "Nome da nova carteira",
-    "migration.passwordHelp": "Criptografa a nova carteira neste dispositivo. Use pelo menos {min} caracteres.",
-    "migration.confirmPasswordHelp": "Digite a mesma senha novamente para confirmar a senha da nova carteira.",
+    "migration.passwordHelp": "Use a senha atual da sua carteira, a mesma que você já usa neste dispositivo.",
 };
 
 export default messages;
