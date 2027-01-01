@@ -107,7 +107,11 @@ import {
     resolveTestSendFiat,
 } from '../../schemas/settings.js';
 import { createUndoHoldId, createUndoSendRequest, isUndoSendCancellation } from '../../flows/undoSend.js';
-import { waitForTrackerReady } from '../../flows/waitForTrackerReady.js';
+import {
+    CHANGE_READY_TIMEOUT_MS, isChangeNotReadyError, waitForTrackerReady,
+} from '../../flows/waitForTrackerReady.js';
+import { CHANGE_NOT_READY_CODE, changeNotReadyMessage } from '../../flows/inputLiveness.js';
+import { openChangeWait } from '../components/ChangeWaitDialog.jsx';
 import { isTrackerCatchingUp } from '../../sdk/encoderErrorCode.js';
 import { checkRecipientNovelty } from '../../flows/recipientNovelty.js';
 import { classifySignRisk } from '../../flows/signRiskClassifier.js';
@@ -1681,6 +1685,8 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         const nextDescriptor = chainRegistry.get(cid);
         setChainId(cid);
         setFromAddressId(null);
+        // An earlier pick ends here; coming back to its network defaults From again.
+        setPickedSourceChain(null);
         setMultisigSource(null);
         setTick(nativeTickKeyFor(nextDescriptor) || '');
         cancelMax();
@@ -2977,13 +2983,18 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
      * behaviour that shipped. Over-estimating strands satoshis; under-estimating
      * would make Max unbuildable, so a doubtful quote is no quote.
      */
-    const quoteMaxSats = useCallback(async (signal) => {
+    const quoteMaxSats = useCallback(async (waiting) => {
         if (!isNativeSend || !chainId || !fromAddress) return null;
         if (typeof messaging.quoteMaxSendable !== 'function') return null; // older host build
         // The destination's script type is part of the price, so there has to be
         // one. Before it is filled the static estimate stands, exactly as before.
         const to = toAddress.trim();
         if (!to || destinationAddressError(to, descriptor)) return null;
+        const { signal } = waiting;
+        let cancelled = false;
+        let closeWait = null;
+        const close = () => { closeWait?.(); closeWait = null; };
+        signal.addEventListener('abort', close, { once: true });
         try {
             const request = {
                 walletId,
@@ -3004,17 +3015,29 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             };
             const quote = await waitForTrackerReady(async () => {
                 const answer = await messaging.quoteMaxSendable(request);
-                if (!answer?.trackerCatchingUp) return answer;
-                throw Object.assign(new Error(), { code: answer.trackerCatchingUp });
-            }, { signal });
+                const code = answer?.changePending ? CHANGE_NOT_READY_CODE : answer?.trackerCatchingUp;
+                if (!code) return answer;
+                throw Object.assign(new Error(), { code });
+            }, {
+                signal,
+                changeTimeoutMs: CHANGE_READY_TIMEOUT_MS,
+                onRetry: (_attempt, _retryInMs, error) => {
+                    if (!closeWait && isChangeNotReadyError(error)) {
+                        closeWait = openChangeWait(() => { cancelled = true; waiting.abort(); });
+                    }
+                },
+            });
             if (!quote || typeof quote.maxSats !== 'string') return null;
             const sats = BigInt(quote.maxSats);
             return sats >= 0n ? { ...quote, maxSats: sats } : null;
         } catch (err) {
+            if (cancelled || isChangeNotReadyError(err)) return { changePending: true, maxSats: 0n };
             if (isTrackerCatchingUp(err)) return { catchingUp: true };
             // A quote is an optimisation, never a gate: a failed one must not be
             // able to stop the user filling the field.
             return null;
+        } finally {
+            close();
         }
     }, [
         isNativeSend, chainId, fromAddress, toAddress, descriptor, walletId, rbfForSend,
@@ -3040,21 +3063,21 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 // The available line leaves out coins other sends hold, so a
                 // zero here can mean those sends hold every coin; the quote
                 // says which, and the note names that reason.
-                const heldQuote = balanceSats == null ? null : await quoteMaxSats(waiting.signal).catch(() => null);
+                const heldQuote = balanceSats == null ? null : await quoteMaxSats(waiting).catch(() => null);
                 if (!mountedRef.current || requestId !== maxRequestRef.current) return;
                 setAmount('');
                 setFiatAmount('');
                 maxUtxosRef.current = null;
                 setMaxUnavailable(true);
                 // The page notice already names the large send that holds every coin.
-                setMaxNote(allCoinsSetAside ? '' : heldQuote?.coinsHeld
+                setMaxNote(allCoinsSetAside ? '' : heldQuote?.changePending ? changeNotReadyMessage() : heldQuote?.coinsHeld
                     ? t(heldQuote.heldForLargeSend ? 'send.max.coinsSetAside' : 'send.max.coinsHeld')
                     : t('screen.send.noSpendableBalance', undefined, "There is no spendable balance, so Max can't create a payment."));
                 setMaxBusy(false);
                 return;
             }
             let maxSats = balanceSats;
-            const answered = await quoteMaxSats(waiting.signal);
+            const answered = await quoteMaxSats(waiting);
             if (!mountedRef.current || requestId !== maxRequestRef.current) return;
             const quoted = answered?.catchingUp ? null : answered;
             maxUtxosRef.current = Array.isArray(quoted?.utxos) ? quoted.utxos : null;
@@ -3066,11 +3089,13 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             } catch {
                 leftBehindSats = null;
             }
-            if (quoted?.coinsHeld) {
+            if (quoted?.changePending || quoted?.coinsHeld) {
                 setAmount('');
                 setFiatAmount('');
                 setMaxUnavailable(true);
-                setMaxNote(t(quoted.heldForLargeSend ? 'send.max.coinsSetAside' : 'send.max.coinsHeld'));
+                setMaxNote(quoted.changePending
+                    ? changeNotReadyMessage()
+                    : t(quoted.heldForLargeSend ? 'send.max.coinsSetAside' : 'send.max.coinsHeld'));
                 setMaxBusy(false);
                 return;
             }
@@ -4648,6 +4673,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 purpose="send"
                 walletId={walletId}
                 accountId={accountId}
+                from={{ chainId, address: fromAddress?.address }}
                 // A picker offering the native coin and tokens is "Asset".
                 title={t('send.asset')}
                 networkFilter={assetPickerNetwork ?? coinFromChainId(chainId)}
@@ -4677,6 +4703,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 purpose="send"
                 walletId={walletId}
                 accountId={accountId}
+                from={{ chainId, address: fromAddress?.address }}
                 title={t('send.fields.token')}
                 networkFilter={coinFromChainId(chainId)}
                 chainIdFilter={chainId || undefined}

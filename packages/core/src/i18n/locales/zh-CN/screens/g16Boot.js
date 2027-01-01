@@ -172,7 +172,7 @@ const messages = {
     "screen.walletAlerts.somePaymentsDidNotLoad": "部分付款未加载",
     "screen.walletAlerts.unreadMessages": "未读消息",
     "screen.walletAlerts.upgradeRecoveryPhrase": "升级助记词",
-    "screen.walletAlerts.upgradeToAStandardBIP39Phrase": "升级为标准 BIP39 助记词",
+    "screen.walletAlerts.walletWorksUpgradingIsOptional": "钱包可正常使用，升级为可选项。",
 };
 
 export default messages;

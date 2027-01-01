@@ -55,6 +55,7 @@ import heroStyles from '../components/TotalBalanceHero.module.css';
 import homeTabsStyles from '../components/HomeTabs.module.css';
 import { percentChangeDisplay } from '../utils/percentFormat.js';
 import { readActiveAccount } from '../utils/activeAccountMemory.js';
+import { readActiveAddresses, shownAddresses } from '../utils/activeAddresses.js';
 import { chainReadFailed } from '../utils/walletBalanceShape.js';
 import { tickerForCoin } from '../../registry/coinTicker.js';
 import {
@@ -329,19 +330,24 @@ export function MarketActivity({ walletId, accountId, onBack, onOpenDispenser })
     // A Mode B offer carries no price on this lane; it comes from its oracle.
     const oracleFeedsFor = useOracleFeeds(messaging, offers);
 
-    // What this wallet holds of the token, from one balance read
-    // for the whole wallet. Unknown (and not shown) without a wallet, while
-    // it loads, or when any address on a listed chain failed to read.
+    // What the active address of each listed chain holds of the token, from
+    // one balance read. Unknown (and not shown) without a wallet, while it
+    // loads, or when one of those addresses failed to read.
     const [holdings, setHoldings] = useState(/** @type {string | null} */ (null));
     useEffect(() => {
         setHoldings(null);
         if (!walletId || !tick || chains.length === 0 || typeof messaging.getWalletBalances !== 'function') return undefined;
         let cancelled = false;
-        messaging.getWalletBalances(walletId, accountId || readActiveAccount(walletId) || undefined)
-            .then((byChain) => {
+        const scopeAccountId = accountId || readActiveAccount(walletId) || undefined;
+        Promise.all([
+            messaging.getWalletBalances(walletId, scopeAccountId),
+            readActiveAddresses(messaging, walletId, scopeAccountId),
+        ])
+            .then(([byChain, active]) => {
                 if (cancelled) return;
-                if (chains.some((cid) => chainReadFailed(byChain, cid))) return;
-                setHoldings(sumTickHoldings(byChain, chains, tick));
+                const shown = shownAddresses(byChain, active);
+                if (chains.some((cid) => chainReadFailed(byChain, cid, { address: shown[cid]?.address }))) return;
+                setHoldings(sumTickHoldings(byChain, chains, tick, shown));
             })
             .catch(() => { /* the card leaves the line out */ });
         return () => { cancelled = true; };
@@ -1009,13 +1015,14 @@ function marketRowIdentity(entry) {
  * The wallet's holdings of `tick` across the listed chains, as an
  * exact decimal. Each balance entry carries its own divisibility.
  */
-function sumTickHoldings(byChain, chains, tick) {
+function sumTickHoldings(byChain, chains, tick, shown) {
     const amounts = [];
     for (const cid of chains) {
         const entries = Array.isArray(byChain?.[cid]) ? byChain[cid] : [];
         const seen = new Set();
         for (const entry of entries) {
             if (!entry || typeof entry !== 'object' || seen.has(entry.address)) continue;
+            if (shown[cid] && entry.address !== shown[cid].address) continue;
             seen.add(entry.address);
             const b = entry.balances || {};
             const all = [b.native, ...(Array.isArray(b.tokens) ? b.tokens : [])];

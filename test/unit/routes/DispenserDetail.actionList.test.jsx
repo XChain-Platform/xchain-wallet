@@ -298,7 +298,7 @@ describe('DispenserDetail Activity tab', () => {
         expect(rows[2]).toMatch(/^Dispensed 1 ALM0NDJ0Y/);
         expect(rows[2]).toContain('block 101');
         expect(rows[3]).toMatch(/^Opened/);
-        expect(rows[3]).toContain('100.00000000 ALM0NDJ0Y in escrow');
+        expect(rows[3]).toContain('100.00000000 ALM0NDJ0Y for sale');
     });
 
     it('has no inner Dispenses and Lifecycle toggle', async () => {

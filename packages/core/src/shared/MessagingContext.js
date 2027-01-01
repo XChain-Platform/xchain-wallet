@@ -48,6 +48,7 @@ import { createContext } from 'react';
  * @property {(opts: any) => Promise<any>} [createWallet]
  * @property {(opts: any) => Promise<any>} [importMnemonic]
  * @property {(opts: any) => Promise<any>} [addImportedWallet]
+ * @property {(opts: { password: string }) => Promise<any>} [verifyVaultPassword]
  * @property {(opts: { token: string }) => Promise<any>} [labelSyncRestoreResult]
  * @property {(opts?: { walletId?: string }) => Promise<any>} [discoverAddresses]
  * @property {() => Promise<any>} [addressDiscoveryStatus]

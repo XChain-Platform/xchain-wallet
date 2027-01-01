@@ -29,6 +29,7 @@ import {
     ORACLE_MAX_PRICE_AGE_SECONDS,
     PRICE_SEED_MARKER_FLOOR,
     SYNTHETIC_ROUNDS,
+    FEED_DAY_ROUNDS,
     VENUE_PRICE,
     XCHAIN_PAIR,
     XCHAIN_USD_PRICE,
@@ -492,9 +493,21 @@ describe('e2e price seed', () => {
                 expect(script).toContain('skippedPairs.length');
                 expect(script).toContain('pairs: skippedPairs');
                 expect(script).toContain('const STALE_BEFORE = ' + (CHAIN - ORACLE_MAX_PRICE_AGE_SECONDS) + ';');
-                expect(script).toContain('const SYNTHETIC_ROUNDS = ' + JSON.stringify(SYNTHETIC_ROUNDS) + ';');
+                expect(script).toContain('const SYNTHETIC_ROUNDS = '
+                    + JSON.stringify([...SYNTHETIC_ROUNDS, ...FEED_DAY_ROUNDS]) + ';');
                 expect(writeRowsScript(rows)).toContain('const STALE_BEFORE = null;');
             });
+        });
+
+        it('never stamps a feed day round forward, and keeps it below the rounds that price fees', () => {
+            const planned = planSeedRows({
+                regtestCoin: 'RBTC',
+                existingRounds: { 'BTC/USD': [...FEED_DAY_ROUNDS] },
+                chainTime: CHAIN,
+                wallTime: WALL,
+            }).filter((row) => row.coinPair === 'BTC/USD').map((row) => row.roundNumber);
+            expect(planned.filter((round) => FEED_DAY_ROUNDS.includes(round))).toEqual([]);
+            expect(Math.max(...FEED_DAY_ROUNDS)).toBeLessThan(Math.min(...planned));
         });
 
         it('expands the pair list into real placeholders', () => {

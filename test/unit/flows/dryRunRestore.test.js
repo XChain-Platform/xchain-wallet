@@ -23,6 +23,8 @@ const cryptoMocks = vi.hoisted(() => ({
 vi.mock('../../../packages/core/src/crypto/index.js', () => ({
     ...cryptoMocks,
     COUNTERWALLET_DEFAULT_ADDRESS_TYPE: 'p2pkh',
+    freeWalletMnemonicToSeedBytes: cryptoMocks.counterwalletMnemonicToSeedBytes,
+    validateFreeWalletMnemonic: cryptoMocks.validateCounterwalletMnemonic,
 }));
 
 import {
@@ -94,7 +96,7 @@ it('defaults to the stored legacy format when the caller omits format', async ()
     const result = await restore(harness, { gapLimit: 1 });
 
     expect(result.perChain[0].addressType).toBe('p2pkh');
-    expect(cryptoMocks.counterwalletMnemonicToSeedBytes).toHaveBeenCalledWith(MNEMONIC);
+    expect(cryptoMocks.counterwalletMnemonicToSeedBytes).toHaveBeenCalledWith(MNEMONIC, 'counterwallet-legacy');
     expect(harness.chainRegistry.derivationPathFor.mock.calls[0][5])
         .toEqual({ format: 'counterwallet-legacy' });
     expect(cryptoMocks.bip39MnemonicToSeed).not.toHaveBeenCalled();

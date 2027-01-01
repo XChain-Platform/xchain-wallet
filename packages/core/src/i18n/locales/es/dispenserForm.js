@@ -5,7 +5,7 @@
 const messages = {
     'dispenserForm.giveAmountPerFill': 'Cantidad entregada por ejecución',
     'dispenserForm.paymentAmountPerFill': 'Importe del pago por ejecución',
-    'dispenserForm.tokenHelp': 'El token bloqueado en el dispensador y enviado a los compradores cuando pagan. Solo se muestran los tokens que se pueden enviar desde esta cartera.',
+    'dispenserForm.tokenHelp': 'El token en venta en el dispensador, que se envía a los compradores cuando pagan. Solo se muestran los tokens que se pueden enviar desde esta cartera.',
 };
 
 export default messages;

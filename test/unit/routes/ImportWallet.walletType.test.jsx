@@ -44,27 +44,27 @@ describe('Import Wallet type choice', () => {
     it('shows exactly two described options with the standard recovery phrase selected', () => {
         renderImport();
 
-        const trigger = screen.getByRole('button', { name: 'Wallet type: Standard recovery phrase' });
+        const trigger = screen.getByRole('button', { name: 'Wallet type: Standard recovery phrase (BIP39)' });
         expect(trigger.querySelector('svg')).not.toBeNull();
         expect(within(trigger).getByText('12 or 24 words, the standard recovery phrase')).toBeInTheDocument();
         fireEvent.click(trigger);
         const options = screen.getAllByRole('option');
         expect(options.map((option) => option.textContent)).toEqual([
-            'Standard recovery phrase12 or 24 words, the standard recovery phrase',
-            'FreeWallet / PartyWallet12 words from a legacy Counterparty wallet',
+            'Standard recovery phrase (BIP39)12 or 24 words, the standard recovery phrase',
+            'FreeWallet / Dogewallet / PartyWallet12 to 24 words, old or new word list',
         ]);
         expect(options.every((option) => option.querySelector('svg, img') !== null)).toBe(true);
         fireEvent.click(options[1]);
-        const legacyTrigger = screen.getByRole('button', { name: 'Wallet type: FreeWallet / PartyWallet' });
-        expect(within(legacyTrigger).getByText('12 words from a legacy Counterparty wallet')).toBeInTheDocument();
+        const legacyTrigger = screen.getByRole('button', { name: 'Wallet type: FreeWallet / Dogewallet / PartyWallet' });
+        expect(within(legacyTrigger).getByText('12 to 24 words, old or new word list')).toBeInTheDocument();
     });
 
     it('keeps every option line within the 360px copy budget', () => {
         const optionLines = [
-            'Standard recovery phrase',
+            'Standard recovery phrase (BIP39)',
             '12 or 24 words, the standard recovery phrase',
-            'FreeWallet / PartyWallet',
-            '12 words from a legacy Counterparty wallet',
+            'FreeWallet / Dogewallet / PartyWallet',
+            '12 to 24 words, old or new word list',
         ];
 
         // At the wallet's 12px and 14px menu text sizes, 48 characters leaves
@@ -74,7 +74,7 @@ describe('Import Wallet type choice', () => {
 
     it.each([
         ['BIP39', BIP39_PHRASE, 'bip39'],
-        ['FreeWallet / PartyWallet', LEGACY_PHRASE, 'counterwallet-legacy'],
+        ['FreeWallet / Dogewallet / PartyWallet', LEGACY_PHRASE, 'counterwallet-legacy'],
     ])('validates and imports the %s word list', async (type, phrase, format) => {
         const importMnemonic = renderImport();
         chooseWalletType(type);
@@ -87,8 +87,8 @@ describe('Import Wallet type choice', () => {
 
     it.each([
         ['BIP39', LEGACY_PHRASE],
-        ['FreeWallet / PartyWallet', BIP39_PHRASE],
-    ])('rejects a phrase from the wrong list for %s', async (type, phrase) => {
+        ['FreeWallet / Dogewallet / PartyWallet', BIP39_PHRASE.replace('about', 'abandon')],
+    ])('rejects a phrase %s cannot open', async (type, phrase) => {
         const importMnemonic = renderImport();
         chooseWalletType(type);
         fillAndSubmit(phrase);

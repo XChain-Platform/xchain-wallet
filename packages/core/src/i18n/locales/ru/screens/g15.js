@@ -24,6 +24,8 @@ const messages = {
     'screen.TokenPicker.receiveEmptyBody': 'Выберите сеть, чтобы показать новый адрес для получения средств в ней.',
     'screen.TokenPicker.sendEmptyBody': 'Доступные для отправки балансы монет и токенов появятся здесь после получения средств.',
     'screen.TokenPicker.networkEmptyBody': 'Балансы в этой сети появятся здесь после того, как кошелёк получит средства.',
+    'screen.TokenPicker.heldElsewhereFrom': 'На другом адресе в этом кошельке есть {tokens}. Выберите этот адрес в поле «От».',
+    'screen.TokenPicker.heldElsewhereActive': 'На другом адресе в этом кошельке есть {tokens}. Сделайте этот адрес активным, чтобы использовать его здесь.',
     'screen.TokenPicker.onPlatform': 'На платформе',
     'screen.TokenPicker.searchingPlatform': 'Поиск на платформе',
 

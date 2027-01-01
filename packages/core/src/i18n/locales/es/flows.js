@@ -4,6 +4,8 @@
 
 const messages = {
     'flows.broadcastQueue.unavailable': 'No se pudieron comprobar los envíos pendientes. No se firmó nada. Inténtalo de nuevo.',
+    'flows.changeWait.waiting': 'Esperando el cambio de tu última transacción. Suele tardar menos de un minuto.',
+    'flows.changeWait.notReady': 'Tu última transacción se envió, pero su cambio aún no se puede gastar. Espera un minuto e inténtalo de nuevo. No se firmó ni se envió nada.',
     'flows.coinsSetAside.all': 'Todas las monedas de esta dirección están reservadas para un envío masivo sin terminar. Abre Envío masivo para terminarlo o finalizarlo y vuelve a intentarlo.',
     'flows.coinsSetAside.chosen': 'Una moneda que necesita esta transacción está reservada para un envío masivo sin terminar. Elige otras monedas o abre Envío masivo para terminarlo o finalizarlo.',
     'flows.coinsSetAside.rest': 'Las monedas libres de esta dirección no alcanzan para esto. Las demás están reservadas para un envío masivo sin terminar. Abre Envío masivo para terminarlo o finalizarlo y vuelve a intentarlo.',
@@ -48,6 +50,7 @@ const messages = {
     'flows.protocolFee.paidInPlural': 'Las comisiones de protocolo se pagan en {ticker}',
     'flows.protocolFee.onlyWay':
         '{ticker} es la única forma de pagar una comisión de protocolo en esta red.',
+    'flows.protocolFee.coinOnScreen': 'Esta pantalla paga la comisión de protocolo en {ticker}.',
     'flows.protocolFee.unverifiedNotice':
         'El importe es exacto, pero la red no comprueba de antemano las acciones de contrato, así que no puede decirte si esta será aceptada. Si se rechaza, la comisión se gasta igualmente.',
     'flows.protocolFee.unverifiedNoticeInParts': 'La red no comprueba de antemano las acciones de contrato, así que no puede decirte si esta será aceptada. Si se rechaza, la comisión se gasta igualmente.',

@@ -170,7 +170,7 @@ describe('Onboarding accessibility', () => {
             />,
         );
         await screen.findByRole('heading', { name: 'Import Wallet' });
-        await screen.findByRole('button', { name: 'Wallet type: FreeWallet / PartyWallet' });
+        await screen.findByRole('button', { name: 'Wallet type: FreeWallet / Dogewallet / PartyWallet' });
         await scan(freeWallet.container);
     });
 

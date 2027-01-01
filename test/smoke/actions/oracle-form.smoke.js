@@ -52,7 +52,7 @@ assert.match(form, /infoLabel=\{t\('screen\.OracleForm\.usageFeeInfo', undefined
 assert.match(form, /usage fee should be very small/, 'fee help says the usage fee should be very small');
 assert.match(form, /<StopSlider/, 'the usage fee is a stop slider');
 assert.match(form, /p\.FEE = usageFeePercentToFraction\(/, 'the percent becomes the protocol fraction on submit');
-assert.match(form, /fee scales with escrow/, 'fee field explains how the charge is sized');
+assert.match(form, /fee scales with the amount for sale/, 'fee field explains how the charge is sized');
 
 // The publish rule that used to be documented backwards: the FIRST price is
 // delayed too. A surface that says otherwise sends operators to a dispenser

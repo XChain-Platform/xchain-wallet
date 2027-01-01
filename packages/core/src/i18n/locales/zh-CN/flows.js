@@ -4,6 +4,8 @@
 
 const messages = {
     'flows.broadcastQueue.unavailable': '无法检查待发送项目。没有签署任何内容。请重试。',
+    'flows.changeWait.waiting': '正在等待您上一笔交易的找零。通常不到一分钟。',
+    'flows.changeWait.notReady': '您的上一笔交易已发送，但其找零尚不可用。请等待一分钟后重试。没有签署或发送任何内容。',
     'flows.coinsSetAside.all': '此地址上的所有币都已为一项未完成的批量发送预留。请打开“批量发送”完成或结束它，然后重试。',
     'flows.coinsSetAside.chosen': '此交易所需的一枚币已为一项未完成的批量发送预留。请选择其他币，或打开“批量发送”完成或结束它。',
     'flows.coinsSetAside.rest': '此地址上可用的币不足以完成此操作。其余的币已为一项未完成的批量发送预留。请打开“批量发送”完成或结束它，然后重试。',
@@ -31,6 +33,7 @@ const messages = {
     'flows.protocolFee.paidIn': '协议费用以 {ticker} 支付',
     'flows.protocolFee.paidInPlural': '协议费用以 {ticker} 支付',
     'flows.protocolFee.onlyWay': '{ticker} 是在此网络上支付协议费用的唯一方式。',
+    'flows.protocolFee.coinOnScreen': '此页面以 {ticker} 支付协议费用。',
     'flows.protocolFee.unverifiedNotice': '金额准确无误，但网络不会预先检查合约操作，因此无法提前判断此操作能否被接受。如果被拒绝，费用仍会被扣除。',
     'flows.protocolFee.unverifiedNoticeInParts': '网络不会预先检查合约操作，因此无法提前判断此操作能否被接受。如果被拒绝，费用仍会被扣除。',
     'flows.protocolFee.toggleLabel': '使用 {ticker} 支付协议费用',

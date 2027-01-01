@@ -371,8 +371,8 @@ export function DispenserForm({ walletId, activeAccountId, onBack, initialChainI
         /** @type {string | null} */ (null),
     );
     const [password, setPassword] = useState('');
-    const { payFeeInNativeCoin, setPayFeeInNativeCoin, mandatory: nativeFeeMandatory } =
-        useNativeFee(chainId);
+    const { payFeeInNativeCoin, setPayFeeInNativeCoin, mandatory: nativeFeeMandatory, flag: nativeFeeFlag } =
+        useNativeFee(chainId, { messaging, chainId });
 
     // §16 extension: where the dispenser itself lives (GET_ADDRESS).
     //   'new'      derive a fresh dispenser address at review (default)
@@ -401,6 +401,9 @@ export function DispenserForm({ walletId, activeAccountId, onBack, initialChainI
     // changes.
     const [sourcePickerOpen, setSourcePickerOpen] = useState(false);
     const manualSourceRef = useRef(false);
+    // The `chainId:tick` last picked from the token list, which shows what the
+    // From address holds; the best-holder search leaves that pair alone.
+    const pickedTokenRef = useRef('');
     // "Buyers pay with" is the Get side's asset picker page (native coin or
     // any token on this chain).
     const [payPickerOpen, setPayPickerOpen] = useState(false);
@@ -587,7 +590,7 @@ export function DispenserForm({ walletId, activeAccountId, onBack, initialChainI
         if (typeof v.allowListIdx === 'string') setAllowListIdx(v.allowListIdx);
         if (typeof v.blockListIdx === 'string') setBlockListIdx(v.blockListIdx);
         if (v.feePick && ['low', 'normal', 'fast', 'custom'].includes(v.feePick.mode)) setFeePick(v.feePick);
-        if (typeof v.payFeeInNativeCoin === 'boolean') setPayFeeInNativeCoin(v.payFeeInNativeCoin);
+        if (typeof v.payFeeInNativeCoin === 'boolean') setPayFeeInNativeCoin(v.payFeeInNativeCoin, v.chainId);
         if (v.addressMode === 'new' || v.addressMode === 'current' || v.addressMode === 'existing'
             || v.addressMode === 'other') {
             setAddressMode(v.addressMode);
@@ -705,6 +708,7 @@ export function DispenserForm({ walletId, activeAccountId, onBack, initialChainI
         const tick = ticker.trim();
         if (pinnedFromAddress || manualSourceRef.current) return undefined;
         if (!chainId || !addressesByChain || !tick) return undefined;
+        if (pickedTokenRef.current === `${chainId}:${tick}`) return undefined;
         if (typeof messaging.getWalletBalances !== 'function') return undefined;
         let cancelled = false;
         const timer = setTimeout(() => {
@@ -907,7 +911,7 @@ export function DispenserForm({ walletId, activeAccountId, onBack, initialChainI
                     {t(
                         'screen.DispenserForm.outsideAddressNote',
                         undefined,
-                        "Buyers' payments go to this address, not to your source. Either this address or your source can close the dispenser, and the unsold escrow returns to whichever one closes it.",
+                        "Buyers' payments go to this address, not to your source. Either this address or your source can close the dispenser, and the unsold tokens return to whichever one closes it.",
                     )}
                 </p>
             </FieldNote>
@@ -963,7 +967,7 @@ export function DispenserForm({ walletId, activeAccountId, onBack, initialChainI
                 paymentTick,
                 per,
                 fillsNote,
-            }, 'You will lock {escrow} {tick}. Each time someone sends {payment} {paymentTick}, they will receive {per} {tick}.{fillsNote}');
+            }, 'You will put {escrow} {tick} up for sale. Each time someone sends {payment} {paymentTick}, they will receive {per} {tick}.{fillsNote}');
         }
         if (oracleAddress.trim() && fiatCode) {
             // The oracle's usage fee, if it charges one, is a real payment leaving this
@@ -974,7 +978,7 @@ export function DispenserForm({ walletId, activeAccountId, onBack, initialChainI
                 tick,
                 per,
                 fiat: fiatCode,
-            }, 'You will lock {escrow} {tick}. Each fill sends {per} {tick} at the oracle-priced {fiat} rate. If this oracle charges a usage fee, you pay it once, now, from this transaction.');
+            }, 'You will put {escrow} {tick} up for sale. Each fill sends {per} {tick} at the oracle-priced {fiat} rate. If this oracle charges a usage fee, you pay it once, now, from this transaction.');
         }
         if (fiatAmount.trim() && fiatCode) {
             return t('screen.DispenserForm.fiatSummary', {
@@ -983,7 +987,7 @@ export function DispenserForm({ walletId, activeAccountId, onBack, initialChainI
                 per,
                 amount: shown(fiatAmount),
                 fiat: fiatCode,
-            }, 'You will lock {escrow} {tick}. Each fill sends {per} {tick} when someone pays {amount} {fiat}.');
+            }, 'You will put {escrow} {tick} up for sale. Each fill sends {per} {tick} when someone pays {amount} {fiat}.');
         }
         const trig = shown(triggerPrice);
         const coin = coinTicker || t('screen.CreateOrderForm.coin', undefined, 'coin');
@@ -997,7 +1001,7 @@ export function DispenserForm({ walletId, activeAccountId, onBack, initialChainI
             coin,
             per,
             fillsNote,
-        }, 'You will lock {escrow} {tick}. Each time someone sends {trigger} {coin}, they will receive {per} {tick}.{fillsNote}');
+        }, 'You will put {escrow} {tick} up for sale. Each time someone sends {trigger} {coin}, they will receive {per} {tick}.{fillsNote}');
     }, [ticker, giveAmount, escrow, payWith, getTick, getTokenAmount, triggerPrice, oracleAddress, fiatCode, fiatAmount, coinTicker, fillsEstimate]);
 
     const actionParams = useMemo(() => {
@@ -1112,7 +1116,7 @@ export function DispenserForm({ walletId, activeAccountId, onBack, initialChainI
             && !tokenAmountPrecisionError(escrowAmount, {
                 divisibility: giveTokenInfo?.divisibility,
                 tick: ticker,
-                noun: t('screen.DispenserForm.escrowAmount', undefined, 'Escrow amount'),
+                noun: t('screen.DispenserForm.escrowAmount', undefined, 'Amount for sale'),
             })
             && compareDecimalStrings(escrowAmount, give) !== -1
             && !exceedsBalance(escrowAmount, sourceTickBalance)
@@ -1186,19 +1190,19 @@ export function DispenserForm({ walletId, activeAccountId, onBack, initialChainI
             note('dispenser-escrow', t(
                 'screen.DispenserForm.escrowAmountPositive',
                 undefined,
-                'Escrow amount must be a positive number.',
+                'Amount for sale must be a positive number.',
             ));
         } else {
             note('dispenser-escrow', tokenAmountPrecisionError(esc, {
                 divisibility: giveTokenInfo?.divisibility,
                 tick: ticker,
-                noun: t('screen.DispenserForm.escrowAmount', undefined, 'Escrow amount'),
+                noun: t('screen.DispenserForm.escrowAmount', undefined, 'Amount for sale'),
             }));
             if (isPositiveDecimal(ga) && compareDecimalStrings(esc, ga) === -1) {
                 note('dispenser-escrow', t(
                     'screen.DispenserForm.escrowTooSmall',
                     undefined,
-                    'Escrow is smaller than a single fill; the dispenser would never dispense.',
+                    'Less is for sale than one fill; the dispenser would never dispense.',
                 ));
             }
             if (exceedsBalance(esc, sourceTickBalance)) {
@@ -1207,7 +1211,7 @@ export function DispenserForm({ walletId, activeAccountId, onBack, initialChainI
                     t('screen.DispenserForm.escrowExceedsBalance', {
                         balance: formatWithThousands(sourceTickBalance),
                         tick: ticker.trim(),
-                    }, 'This address holds only {balance} {tick}. Enter an escrow amount at or below that balance.'),
+                    }, 'This address holds only {balance} {tick}. Enter an amount for sale at or below that balance.'),
                 );
             }
         }
@@ -1422,7 +1426,7 @@ export function DispenserForm({ walletId, activeAccountId, onBack, initialChainI
                 from,
                 actionData: { action: 'DISPENSER', params },
                 encoderOpts: {
-                    payFeeInNativeCoin: payFeeInNativeCoin || undefined,
+                    payFeeInNativeCoin: nativeFeeFlag,
                     ...(feePerKb != null ? { feePerKb } : {}),
                 },
                 onApprove: (prebuiltPsbt) => submitConfirmed({
@@ -1430,7 +1434,7 @@ export function DispenserForm({ walletId, activeAccountId, onBack, initialChainI
                     chainId,
                     from,
                     params,
-                    payFeeInNativeCoin: payFeeInNativeCoin || undefined,
+                    payFeeInNativeCoin: nativeFeeFlag,
                     ...(feePerKb != null ? { feePerKb } : {}),
                     prebuiltPsbt,
                 }),
@@ -1484,7 +1488,7 @@ export function DispenserForm({ walletId, activeAccountId, onBack, initialChainI
                     signerId: sourceAddress.signerId,
                 },
                 params: actionParams,
-                payFeeInNativeCoin: payFeeInNativeCoin || undefined,
+                payFeeInNativeCoin: nativeFeeFlag,
                 ...(feePerKb != null ? { feePerKb } : {}),
             };
             let res;
@@ -1494,7 +1498,7 @@ export function DispenserForm({ walletId, activeAccountId, onBack, initialChainI
                     from: base.from,
                     actionData: { action: 'DISPENSER', params: actionParams },
                     encoderOpts: {
-                        payFeeInNativeCoin: payFeeInNativeCoin || undefined,
+                        payFeeInNativeCoin: nativeFeeFlag,
                         ...(feePerKb != null ? { feePerKb } : {}),
                     },
                 });
@@ -1813,9 +1817,11 @@ export function DispenserForm({ walletId, activeAccountId, onBack, initialChainI
                 purpose="send"
                 walletId={walletId}
                 accountId={activeAccountId}
+                from={{ chainId, address: fromAddress?.address }}
                 title={t('airdrop.picker.selectToken', undefined, 'Select Token')}
                 onSelect={(sel) => {
                     setTicker(String(sel.tick || ''));
+                    pickedTokenRef.current = `${sel.chainId || chainId}:${String(sel.tick || '').trim()}`;
                     // The Token field is live with a preset token too, so a
                     // pick on another chain re-targets the form.
                     if (sel.chainId) setChainId(sel.chainId);
@@ -1835,6 +1841,7 @@ export function DispenserForm({ walletId, activeAccountId, onBack, initialChainI
                 purpose="receive"
                 walletId={walletId}
                 accountId={activeAccountId}
+                from={{ chainId, address: fromAddress?.address }}
                 title={t('screen.DispenserForm.buyersPayWithTitle', undefined, 'Buyers Pay With')}
                 networkFilter={coinFromChainId(chainId)}
                 chainIdFilter={chainId}
@@ -2022,7 +2029,7 @@ export function DispenserForm({ walletId, activeAccountId, onBack, initialChainI
     const fromHelp = t(
         'screen.DispenserForm.fromHelp',
         undefined,
-        'The address that funds the escrow, pays the network fee and signs the dispenser.',
+        'The address whose tokens are sold. It pays the network fee and signs the dispenser.',
     );
     const payWithHelp = t(
         'screen.DispenserForm.payWithHelp',
@@ -2175,11 +2182,11 @@ export function DispenserForm({ walletId, activeAccountId, onBack, initialChainI
     const escrowField = (withBalance) => (
         <AmountField
             id="dispenser-escrow"
-            label={t('screen.DispenserForm.escrowAmount', undefined, 'Escrow amount')}
+            label={t('screen.DispenserForm.escrowAmount', undefined, 'Amount for sale')}
             help={t(
                 'screen.DispenserForm.escrowHelp',
                 undefined,
-                'How much of the token is locked in the dispenser for buyers to draw from. The dispenser closes when it runs out.',
+                'How much of the token is for sale to buyers. The dispenser closes when it runs out.',
             )}
             amount={escrow}
             tick={ticker}
@@ -2455,7 +2462,7 @@ export function DispenserForm({ walletId, activeAccountId, onBack, initialChainI
                                     help={t(
                                         'screen.DispenserForm.oracleAddressHelp',
                                         undefined,
-                                        'Oracle address used for fiat pricing. If it charges a usage fee, you pay it now based on the escrow amount. Enter the full address.',
+                                        'Oracle address used for fiat pricing. If it charges a usage fee, you pay it now based on the amount for sale. Enter the full address.',
                                     )}
                                     value={oracleAddress}
                                     onChange={(e) => setOracleAddress(e.target.value)}

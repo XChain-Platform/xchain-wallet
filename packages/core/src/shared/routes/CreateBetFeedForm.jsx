@@ -351,11 +351,11 @@ export function CreateBetFeedForm({
 
     // Opening a market is fee-bearing (BET v0 is duration-priced over the
     // market's full life), so it needs the same fee lane every other fee-bearing
-    // form has. On LTC/DOGE the hook forces it on, because a native-coin output
-    // is the only way to pay a protocol fee there: without it the create is
-    // broadcast, the miner fee is spent, and the market never exists.
+    // form has. On LTC/DOGE the hook forces it on unless the chain's servers also
+    // take XCHAIN: without the output the create is broadcast there, the miner
+    // fee is spent, and the market never exists.
     const coinTicker = protocolCoinTickerFor(descriptor || chainId);
-    const nativeFee = useNativeFee(chainId);
+    const nativeFee = useNativeFee(chainId, { messaging, chainId });
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId, chainRegistry }),
         [chainId],
@@ -712,6 +712,7 @@ export function CreateBetFeedForm({
             <TokenPicker
                 purpose="send"
                 walletId={walletId}
+                from={{ chainId, address: fromAddress?.address }}
                 title={t('airdrop.picker.selectToken', {}, 'Select Token')}
                 // No network pre-filter: the asset sets the network (the From
                 // section follows it), so the page lists every network.

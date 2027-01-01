@@ -20,7 +20,7 @@ const messages = {
     'actionWarnings.controllerUnbind.title': 'Правила пока продолжат действовать',
     'actionWarnings.controllerUnbind.cooldown': 'Правила контроллера останутся в силе до окончания периода ожидания.',
     'actionWarnings.dispenserClose.title': 'Закрытие занимает час',
-    'actionWarnings.dispenserClose.escrowReturns': 'Остаток на условном депозите вернётся владельцу по окончании часового периода закрытия.',
+    'actionWarnings.dispenserClose.escrowReturns': 'Непроданные токены вернутся владельцу по окончании часового периода закрытия.',
     'actionWarnings.delegationClear.title': 'Ваш представитель перестанет голосовать',
     'actionWarnings.delegationClear.stops': 'После подтверждения представитель больше не сможет голосовать с учётом веса ваших токенов.',
     'actionWarnings.callback.recallsAll': 'Все единицы будут отозваны у всех держателей на условиях возврата.',

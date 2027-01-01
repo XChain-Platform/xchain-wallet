@@ -27,7 +27,7 @@ const messages = {
     'actionWarnings.controllerUnbind.title': 'السياسة تبقى في الوقت الراهن',
     'actionWarnings.controllerUnbind.cooldown': 'تظل سياسة وحدة التحكم سارية حتى تنتهي فترة التهدئة.',
     'actionWarnings.dispenserClose.title': 'الإغلاق يستغرق ساعة',
-    'actionWarnings.dispenserClose.escrowReturns': 'يعود الضمان المتبقي إلى المالك بعد نافذة إغلاق مدتها 1 ساعة.',
+    'actionWarnings.dispenserClose.escrowReturns': 'تعود الرموز غير المباعة إلى المالك بعد نافذة إغلاق مدتها 1 ساعة.',
     'actionWarnings.delegationClear.title': 'يتوقف مندوبك عن التصويت',
     'actionWarnings.delegationClear.stops': 'بمجرد تأكيد ذلك، لن يصوّت مندوبك بوزن رموزك المميزة.',
     'actionWarnings.callback.recallsAll': 'يؤدي هذا إلى استدعاء كل وحدة من جميع حامليها وفق شروط الاستدعاء.',

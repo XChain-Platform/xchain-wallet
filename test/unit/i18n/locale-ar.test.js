@@ -43,7 +43,7 @@ const enNamespaces = import.meta.glob(
 );
 
 const PROTECTED_NAMES = new Set([
-    'XChain Wallet', 'iPhone', 'FreeWallet', 'PartyWallet', 'Counterwallet',
+    'XChain Wallet', 'iPhone', 'FreeWallet', 'Dogewallet', 'PartyWallet', 'Counterwallet',
     'Counterparty',
     'CoinGecko', 'Trezor', 'Ledger', 'Chrome', 'Apple', 'Google', 'Tor',
     'Cloudflare', 'Brave', 'Edge', 'Firefox', 'Safari', 'Sparrow', 'Coldcard',
@@ -53,7 +53,7 @@ const PROTECTED_NAMES = new Set([
     'App Store', 'Chrome Web Store', 'Firefox Add-ons', 'Google Play', 'Mac App Store', 'Microsoft Edge Add-ons', 'Microsoft Store', 'Snap Store',
 ]);
 const LATIN_IDENTIFIER_NAMES = new Set([
-    'FreeWallet', 'PartyWallet', 'Counterwallet', 'Counterparty',
+    'FreeWallet', 'Dogewallet', 'PartyWallet', 'Counterwallet', 'Counterparty',
 ]);
 const TRANSLATED_UI_WORDS = new Set([
     'BUY', 'SELL', 'NEW', 'ALL', 'MAX', 'MIN', 'ON', 'OFF', 'OK', 'YES', 'NO',

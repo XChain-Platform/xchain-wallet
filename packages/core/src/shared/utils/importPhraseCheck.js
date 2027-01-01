@@ -11,9 +11,10 @@
 // Which recovery-phrase format each import lane accepts, and what it says
 // when a phrase is refused.
 //
-// The BIP39 wallet type takes BIP39 only. FreeWallet / PartyWallet uses the
-// shared legacy Counterwallet word list and checksum. Keeping those choices
-// strict prevents a typo in one format from opening a different, empty wallet.
+// The standard wallet type takes BIP39 only. FreeWallet / Dogewallet /
+// PartyWallet takes the two kinds those wallets make: the old Counterwallet
+// word list and BIP39 words, each under its own checksum. A phrase that fails
+// a check is refused there, so a typo never opens a different, empty wallet.
 
 import { englishWordlist, isValidBip39Mnemonic } from '../../crypto/mnemonic.js';
 import {
@@ -26,32 +27,39 @@ import '../../i18n/locales/en/importWallet.js';
 const BIP39_WORDS = new Set(englishWordlist);
 const COUNTERWALLET_WORDS = new Set(COUNTERWALLET_WORDLIST);
 
+/** Word suggestions for the FreeWallet type: either list may be the right one. */
+export const FREEWALLET_WORDLIST = Object.freeze(
+    [...new Set([...COUNTERWALLET_WORDLIST, ...englishWordlist])].sort(),
+);
+
+/** The phrase lengths each wallet type takes; the old word list has only 12. */
+export const PHRASE_WORD_COUNTS = Object.freeze([12, 15, 18, 21, 24]);
+
+/**
+ * Every wallet format `value` opens a wallet in. BIP39 words always fit two:
+ * a standard wallet and a FreeWallet, with different addresses.
+ *
+ * @param {string} value             normalized phrase
+ * @returns {Array<'bip39' | 'freewallet-bip39' | 'counterwallet-legacy'>}
+ */
+export function importPhraseFormats(value) {
+    return [
+        ...(isValidBip39Mnemonic(value) ? ['bip39', 'freewallet-bip39'] : []),
+        ...(isValidCounterwalletMnemonic(value) ? ['counterwallet-legacy'] : []),
+    ];
+}
+
 /**
  * The format a wallet type imports `value` as, or null when it refuses it.
  *
  * @param {string} value             normalized phrase
- * @param {boolean} legacyType
- * @returns {'bip39' | 'counterwallet' | null}
+ * @param {boolean} freeWalletType
+ * @returns {'bip39' | 'freewallet-bip39' | 'counterwallet-legacy' | null}
  */
-export function importPhraseFormat(value, legacyType = false) {
-    if (legacyType) {
-        return isValidCounterwalletMnemonic(value) ? 'counterwallet' : null;
-    }
-    if (isValidBip39Mnemonic(value)) return 'bip39';
-    return null;
-}
-
-/**
- * The request fields that pin the format a lane accepted, so no shell
- * re-detects the phrase as the other format.
- *
- * @param {'bip39' | 'counterwallet' | null} format
- * @returns {{ format?: 'bip39' | 'counterwallet-legacy' }}
- */
-export function importPhraseFormatArg(format) {
-    if (format === 'counterwallet') return { format: 'counterwallet-legacy' };
-    if (format === 'bip39') return { format: 'bip39' };
-    return {};
+export function importPhraseFormat(value, freeWalletType = false) {
+    const formats = importPhraseFormats(value);
+    const wanted = freeWalletType ? ['counterwallet-legacy', 'freewallet-bip39'] : ['bip39'];
+    return wanted.find((format) => formats.includes(format)) ?? null;
 }
 
 /**
@@ -59,28 +67,27 @@ export function importPhraseFormatArg(format) {
  * null on.
  *
  * @param {string} value             normalized phrase
- * @param {boolean} legacyType
+ * @param {boolean} freeWalletType
  * @returns {string}
  */
-export function importPhraseRefusal(value, legacyType = false) {
-    const words = value.split(' ');
-    if (!legacyType && isValidCounterwalletMnemonic(value)) {
+export function importPhraseRefusal(value, freeWalletType = false) {
+    if (!freeWalletType && isValidCounterwalletMnemonic(value)) {
         return t('importWallet.phrase.notBip39UseLegacy');
     }
-    const known = legacyType
-        ? (word) => COUNTERWALLET_WORDS.has(word)
-        : (word) => BIP39_WORDS.has(word);
-    const unknownWordIndex = words.findIndex((word) => !known(word));
+    const words = value.split(' ');
+    const lists = [
+        { list: 'BIP39', known: BIP39_WORDS },
+        ...(freeWalletType ? [{ list: 'Counterwallet/FreeWallet', known: COUNTERWALLET_WORDS }] : []),
+    ];
+    // The two lists share many words, so the phrase is read against the one
+    // that knows more of it.
+    const { list, known } = lists.reduce((best, next) => (
+        words.filter((word) => next.known.has(word)).length
+            > words.filter((word) => best.known.has(word)).length ? next : best
+    ));
+    const unknownWordIndex = words.findIndex((word) => !known.has(word));
     if (unknownWordIndex !== -1) {
-        const listName = legacyType ? 'Counterwallet/FreeWallet' : 'BIP39';
-        return `Word ${unknownWordIndex + 1} ("${words[unknownWordIndex]}") is not in the ${listName} word list. Check its spelling.`;
+        return t('importWallet.phrase.unknownWord', { number: unknownWordIndex + 1, word: words[unknownWordIndex], list });
     }
-    if (!legacyType && words.every((word) => BIP39_WORDS.has(word))) {
-        return 'Every word is in the BIP39 list, but the checksum does not match. Check the word order and spelling.';
-    }
-    if (legacyType) {
-        return 'Every word is in the Counterwallet/FreeWallet list, but the phrase check does not match. Check the word order and spelling.';
-    }
-    const nonBip39Word = words.find((word) => !BIP39_WORDS.has(word));
-    return `This is not a valid BIP39 recovery phrase. Check "${nonBip39Word}" and the other words.`;
+    return t('importWallet.phrase.checkFailed', { list });
 }

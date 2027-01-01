@@ -80,6 +80,7 @@ import {
     MAX_TICKER_LENGTH,
     TICKER_HELP,
     newTopLevelTickerError,
+    subtokenNameDot,
     tickerGrammarError,
 } from '../utils/tickerGrammar.js';
 import {
@@ -177,11 +178,38 @@ function issueErrorFieldId(message) {
     return undefined;
 }
 
+// What to enter instead of a subtoken name that holds a dot, or null.
+function subtokenNameDotError(value, parentToken) {
+    const dot = subtokenNameDot(value, parentToken);
+    if (!dot) return null;
+    const { parent, child } = dot;
+    if (!parent) {
+        return t(
+            'screen.issueTokenForm.subtokenNameNoParent',
+            undefined,
+            "Pick the parent token, then enter only the subtoken's own name, without a dot.",
+        );
+    }
+    return child
+        ? t(
+            'screen.issueTokenForm.subtokenNameFull',
+            { child, parent },
+            'Enter only "{child}". "{parent}." is added for you.',
+        )
+        : t(
+            'screen.issueTokenForm.subtokenNameDot',
+            { parent },
+            'Enter only the subtoken\'s own name, without a dot. "{parent}." is added in front of it.',
+        );
+}
+
 // Which section holds the field a validation message is about, so
 // that section opens (and reopens on every attempt) when the error shows.
-function issueErrorSection(message) {
+function issueErrorSection(message, key) {
     const text = String(message || '');
     if (!text) return null;
+    // By key: a subtoken name's message holds token names, which may be any word.
+    if (key === 'issue-ticker') return 'token';
     // A press with no source address opens From, which holds the picker (G22).
     if (/^Pick a source address/i.test(text)) return 'from';
     // Callback first: "Callback block" contains "lock", and its copy names
@@ -361,8 +389,8 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
     // says what the chain will do.
     const [transferTo, setTransferTo] = useState('');
     const [transferSupplyTo, setTransferSupplyTo] = useState('');
-    const { payFeeInNativeCoin, setPayFeeInNativeCoin, mandatory: nativeFeeMandatory } =
-        useNativeFee(chainId);
+    const { payFeeInNativeCoin, setPayFeeInNativeCoin, mandatory: nativeFeeMandatory, flag: nativeFeeFlag } =
+        useNativeFee(chainId, { messaging, chainId });
     const [password, setPassword] = useState('');
     const [sourcePickerOpen, setSourcePickerOpen] = useState(false);
     const [contactsPickerOpen, setContactsPickerOpen] = useState(false);
@@ -390,7 +418,7 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
     useEffect(() => {
         // The standard sections; see issueErrorSection.
         for (const [key, message] of Object.entries(formErrors.errors)) {
-            const section = key === 'form:fee' ? 'fee' : issueErrorSection(message);
+            const section = key === 'form:fee' ? 'fee' : issueErrorSection(message, key);
             if (section) formSections.setOpen(section, true);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -447,7 +475,7 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
         if (typeof v.callbackBlock === 'string') setCallbackBlock(v.callbackBlock);
         if (typeof v.transferTo === 'string') setTransferTo(v.transferTo);
         if (typeof v.transferSupplyTo === 'string') setTransferSupplyTo(v.transferSupplyTo);
-        if (typeof v.payFeeInNativeCoin === 'boolean') setPayFeeInNativeCoin(v.payFeeInNativeCoin);
+        if (typeof v.payFeeInNativeCoin === 'boolean') setPayFeeInNativeCoin(v.payFeeInNativeCoin, v.chainId);
         setDraftPending(true);
     }, [draft]);
     const discardSavedDraft = useCallback(() => {
@@ -670,6 +698,7 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
     const issueTick = isSubtoken && parentToken.trim()
         ? `${parentToken.trim()}.${ticker.trim()}`
         : ticker.trim();
+    const nameDotError = isSubtoken ? subtokenNameDotError(ticker, parentToken) : null;
     // The availability lookup checks that tick, and only once the name (and a
     // subtoken's parent) passes the grammar.
     const lookupTick = tickerGrammarError(ticker)
@@ -909,7 +938,7 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
         // surfaces cannot drift apart on what a ticker may be called. It covers
         // the empty case too, which is why the separate blank check went with it.
         // Apply the new-name floor only off the Subtoken template, whose child name is exempt.
-        const tickerError = tickerGrammarError(ticker) || (!isSubtoken && newTopLevelTickerError(ticker));
+        const tickerError = nameDotError || tickerGrammarError(ticker) || (!isSubtoken && newTopLevelTickerError(ticker));
         if (tickerError) {
             issues.push(tickerError);
         }
@@ -1127,7 +1156,8 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
     // its value moves. Only the entries of the fields that changed go; the rest stay.
     const watchedValues = {
         'form:source': `${chainId}|${fromAddressId}`,
-        'issue-ticker': ticker,
+        // A subtoken name's message also names the parent, so a new parent clears it.
+        'issue-ticker': `${ticker}|${nameDotError || ''}`,
         'issue-parent-ticker': parentToken,
         'issue-image-url': imageUrl,
         'issue-supply': `${supply}|${locks.maxSupply}`,
@@ -1319,7 +1349,7 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
         }
         const problems = {};
         found.issues.forEach((message, index) => {
-            const key = issueErrorFieldId(message)
+            const key = (message === nameDotError ? 'issue-ticker' : issueErrorFieldId(message))
                 || (/^Pick a source address/i.test(message) ? 'form:source' : `form:${index}`);
             if (!problems[key]) problems[key] = message;
         });
@@ -1388,7 +1418,7 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
                 // FEE_DESTINATION output must be inside the PSBT the user
                 // approves, not folded in on a later rebuild.
                 encoderOpts: {
-                    payFeeInNativeCoin: payFeeInNativeCoin || undefined,
+                    payFeeInNativeCoin: nativeFeeFlag,
                     ...(feePerKb != null ? { feePerKb } : {}),
                 },
                 onApprove: (prebuiltPsbt) => submitConfirmed({
@@ -1396,7 +1426,7 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
                     chainId,
                     from,
                     params: actionParams,
-                    payFeeInNativeCoin: payFeeInNativeCoin || undefined,
+                    payFeeInNativeCoin: nativeFeeFlag,
                     ...(feePerKb != null ? { feePerKb } : {}),
                     prebuiltPsbt,
                 }),
@@ -1458,7 +1488,7 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
                     signerId: fromAddress.signerId,
                 },
                 params: actionParams,
-                payFeeInNativeCoin: payFeeInNativeCoin || undefined,
+                payFeeInNativeCoin: nativeFeeFlag,
                 ...(feePerKb != null ? { feePerKb } : {}),
             };
             let res;
@@ -1468,7 +1498,7 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
                     from: base.from,
                     actionData: { action: 'ISSUE', params: actionParams },
                     encoderOpts: {
-                        payFeeInNativeCoin: payFeeInNativeCoin || undefined,
+                        payFeeInNativeCoin: nativeFeeFlag,
                         ...(feePerKb != null ? { feePerKb } : {}),
                     },
                 });
@@ -1855,7 +1885,7 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
     // even after the user closed it, so the error summary can focus its field.
     // A custom fee refusal (the review's fee stop) belongs to Network fee.
     const errorSections = new Set(Object.entries(formErrors.errors)
-        .map(([key, message]) => (key === 'form:fee' ? 'fee' : issueErrorSection(message))));
+        .map(([key, message]) => (key === 'form:fee' ? 'fee' : issueErrorSection(message, key))));
     // G22 mark: shown once Issue Token was pressed, cleared as soon as filled.
     const tickerMark = attempted && !ticker.trim()
         ? t('screen.DestroyForm.tickerIsRequired', undefined, 'Ticker is required.')

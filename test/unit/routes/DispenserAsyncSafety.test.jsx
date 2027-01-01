@@ -127,7 +127,7 @@ describe('dispenser async safety', () => {
         ));
 
         fireEvent.change(await screen.findByLabelText(/^Give amount/), { target: { value: '10' } });
-        fireEvent.change(screen.getByLabelText(/^Escrow amount/), { target: { value: '100' } });
+        fireEvent.change(screen.getByLabelText(/^Amount for sale/), { target: { value: '100' } });
         fireEvent.change(screen.getByLabelText(/^Trigger price/), { target: { value: '0.001' } });
         // Create is never disabled (G130), so its enabled state says nothing
         // about readiness. Review needs the resolved source address, which the
@@ -163,7 +163,7 @@ describe('dispenser async safety', () => {
         );
         const view = render(form('wallet-a'));
         fireEvent.change(await screen.findByLabelText(/^Give amount/), { target: { value: '10' } });
-        fireEvent.change(screen.getByLabelText(/^Escrow amount/), { target: { value: '100' } });
+        fireEvent.change(screen.getByLabelText(/^Amount for sale/), { target: { value: '100' } });
         fireEvent.change(screen.getByLabelText(/^Trigger price/), { target: { value: '0.001' } });
         await screen.findByRole('button', { name: /^From.*bc1qso/ });
         fireEvent.click(screen.getByRole('button', { name: 'Create Dispenser' }));
@@ -413,7 +413,7 @@ describe('dispenser async safety', () => {
             messaging,
         ));
         fireEvent.change(await screen.findByLabelText(/^Give amount/), { target: { value: '10' } });
-        fireEvent.change(screen.getByLabelText(/^Escrow amount/), { target: { value: '100' } });
+        fireEvent.change(screen.getByLabelText(/^Amount for sale/), { target: { value: '100' } });
         fireEvent.change(screen.getByLabelText(/^Trigger price/), { target: { value: '0.001' } });
         fireEvent.click(await screen.findByRole('button', { name: 'Create Dispenser' }));
 

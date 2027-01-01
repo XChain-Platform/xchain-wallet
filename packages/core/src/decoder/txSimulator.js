@@ -438,7 +438,7 @@ function simulateDispenser(p, balMap, coinTick, feeEstimate) {
         sideEffects.push({
             kind: 'dispenser',
             label: 'Dispenser',
-            value: 'Cancel: escrow returns to source after a 1-hour close window',
+            value: 'Cancel: unsold tokens return to source after a 1-hour close window',
         });
         return { deltas, sideEffects, notes };
     }
@@ -450,7 +450,7 @@ function simulateDispenser(p, balMap, coinTick, feeEstimate) {
             deltas.push(deltaRow(giveTick, balMap, neg(giveEscrow), false));
             sideEffects.push({
                 kind: 'dispenser',
-                label: 'Dispenser escrow',
+                label: 'More for sale',
                 value: `+${giveEscrow} ${giveTick} (refill)`,
             });
         } else {
@@ -463,8 +463,8 @@ function simulateDispenser(p, balMap, coinTick, feeEstimate) {
         return { deltas, sideEffects, notes };
     }
 
-    // Version 0 (open). GIVE_ESCROW is locked from the source's
-    // balance; GIVE_TICK is the locked tick.
+    // Version 0 (open). GIVE_ESCROW leaves the source's balance
+    // for sale; GIVE_TICK is the tick on sale.
     const giveEscrow = str(p.GIVE_ESCROW);
     const giveTick = upper(p.GIVE_TICK);
     const giveAmount = str(p.GIVE_AMOUNT);
@@ -488,7 +488,7 @@ function simulateDispenser(p, balMap, coinTick, feeEstimate) {
     sideEffects.push({
         kind: 'dispenser',
         label: 'Dispenser',
-        value: `Opens: locks ${giveEscrow || '?'} ${giveTick || '?'}, dispenses ${giveAmount || '?'} ${giveTick || '?'} per ${priceLabel}`,
+        value: `Opens: puts ${giveEscrow || '?'} ${giveTick || '?'} up for sale, ${giveAmount || '?'} ${giveTick || '?'} for ${priceLabel} each`,
     });
 
     return { deltas, sideEffects, notes };

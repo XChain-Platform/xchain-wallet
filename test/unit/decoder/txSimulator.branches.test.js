@@ -44,7 +44,7 @@ describe('simulateAction edge branches', () => {
             feeEstimate: '0',
         });
 
-        expect(result.sideEffects[0].value).toContain(`per ${expected}`);
+        expect(result.sideEffects[0].value).toContain(`for ${expected} each`);
     });
 
     it('omits a fee row when no native coin can be inferred', () => {

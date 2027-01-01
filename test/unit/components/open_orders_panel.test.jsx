@@ -63,7 +63,7 @@ vi.mock('../../../packages/core/src/shared/hooks/useSignerReady.js', () => ({
 }));
 
 vi.mock('../../../packages/core/src/shared/hooks/useNativeFee.js', () => ({
-    useNativeFee: () => ({ flag: false, mandatory: false }),
+    useNativeFee: () => ({ flag: undefined, mandatory: false }),
 }));
 
 const OWNER = {

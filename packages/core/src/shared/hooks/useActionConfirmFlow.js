@@ -30,6 +30,8 @@ import {
 } from '../../schemas/settings.js';
 import { prebuiltPsbtFromComposed } from '../../flows/prebuiltPsbtFromComposed.js';
 import { watchArmedOptions, withAdvancedOptions } from '../components/formStandard/advancedOptions.js';
+import { isNativeFeeMandatory } from '../../registry/nativeFee.js';
+import { readFeeSchedule } from '../utils/feeScheduleCache.js';
 
 /**
  * True for the calm "user pressed Reject" exit, which every form
@@ -156,6 +158,7 @@ export function useActionConfirmFlow({ messaging, walletId, slice = 'actionForms
                     actionData,
                     ...o,
                     ...(encoderOpts?.payFeeInNativeCoin ? { feeMode: 'native' } : {}),
+                    ...(encoderOpts?.payFeeInNativeCoin === false ? { feeMode: 'xchain' } : {}),
                 }),
             } : {}),
             preflight: (o) => messaging.preflight({ chainId, ...o }),
@@ -192,13 +195,20 @@ export function useActionConfirmFlow({ messaging, walletId, slice = 'actionForms
         if (inFlightRef.current) return inFlightRef.current;
         runKeyRef.current = formKey;
         const unwatch = watchArmedOptions({ chainId: args.chainId, address: args.from?.address }, cancelCompose);
-        const pending = Promise.resolve(start(args)).finally(() => {
+        const pending = Promise.resolve(start(args)).catch(async (err) => {
+            // The refusal must not call coin the only way to pay where the chain takes XCHAIN too.
+            if (err?.name === 'NativeFeeForfeitError' && isNativeFeeMandatory(args.chainId)
+                && typeof messaging?.getFeeSchedule === 'function') {
+                await readFeeSchedule((req) => messaging.getFeeSchedule(req), args.chainId);
+            }
+            throw err;
+        }).finally(() => {
             unwatch();
             if (inFlightRef.current === pending) inFlightRef.current = null;
         });
         inFlightRef.current = pending;
         return pending;
-    }, [start, formKey, cancelCompose]);
+    }, [start, formKey, cancelCompose, messaging]);
     useEffect(() => {
         if (composing && runKeyRef.current !== formKey) cancelCompose();
     }, [composing, formKey, cancelCompose]);

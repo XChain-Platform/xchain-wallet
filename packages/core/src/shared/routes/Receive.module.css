@@ -4,6 +4,10 @@
     margin-top: var(--xc-space-3);
 }
 
+.sharedKey {
+    margin-block: var(--xc-space-3);
+}
+
 .receiveQrDisplay {
     --xc-qr-frame-size: 20rem;
 

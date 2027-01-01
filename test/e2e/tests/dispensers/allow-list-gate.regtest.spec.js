@@ -334,7 +334,7 @@ test.describe(`dispenser allow lists on ${REGTEST_CHAIN_LABEL}`, () => {
             await main.getByRole('button', { name: /^Token/ }).click();
             await selectPickerAsset(page, TICK);
             await fieldByLabel(main, 'Give amount per fill').fill(String(GIVE_PER_FILL));
-            await fieldByLabel(main, 'Escrow amount').fill(String(ESCROW));
+            await fieldByLabel(main, 'Amount for sale').fill(String(ESCROW));
             await fieldByLabel(main, /^Trigger price/).fill(TRIGGER);
 
             // The allow and block lists live in their own closed Lists section.

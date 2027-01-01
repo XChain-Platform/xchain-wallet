@@ -8,6 +8,7 @@ const messages = {
     'walletPicker.emptyBody': 'このアプリで利用できるウォレットがここに表示されます。',
     'walletPicker.demoPrefix': 'デモウォレット · ',
     'walletPicker.legacy': '旧形式',
+    'walletPicker.freewallet': 'FreeWallet',
     'walletPicker.importedKey': 'インポートした鍵',
     'walletPicker.bip39': 'BIP39',
     'walletPicker.passphraseNeeded': ' · ロック解除時にパスフレーズが必要',

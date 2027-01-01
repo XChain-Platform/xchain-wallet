@@ -19,17 +19,44 @@
 // Home synthesized, the palette read the chain,
 // so a palette entry opened a coin's detail screen at 0 while Home listed 100.
 // Every display surface reads through here so the two cannot drift again.
+// Like Home, it answers with each chain's active address only.
 
 import { synthesizeDemoBalances } from '../../flows/demoFixtures.js';
 import { isDemoWallet } from '../../flows/demoMode.js';
+import { readActiveAddresses, shownAddresses } from './activeAddresses.js';
 
 /**
- * @param {{ getWalletBalances: Function, getAddressesByChain?: Function }} messaging
+ * @param {{ getWalletBalances: Function, getAddressesByChain?: Function, getActiveAddresses?: Function }} messaging
  * @param {string} walletId
  * @param {string | null} [accountId]
- * @returns {Promise<Record<string, any[]>>}  the `getWalletBalances` shape
+ * @returns {Promise<Record<string, any[]>>}  the `getWalletBalances` shape, one address per chain
  */
 export async function loadDisplayBalances(messaging, walletId, accountId) {
+    const [balances, active] = await Promise.all([
+        readBalances(messaging, walletId, accountId),
+        readActiveAddresses(messaging, walletId, accountId),
+    ]);
+    return balancesOfShown(balances, active);
+}
+
+/**
+ * Keep the balances of the one address each chain shows.
+ *
+ * @param {Record<string, any[]> | null | undefined} balances  the `getWalletBalances` shape
+ * @param {Record<string, { address: string }> | null | undefined} activeByChain
+ * @returns {Record<string, any[]>}
+ */
+export function balancesOfShown(balances, activeByChain) {
+    const shown = shownAddresses(balances, activeByChain);
+    return Object.fromEntries(Object.entries(balances || {}).map(([chainId, entries]) => [
+        chainId,
+        Array.isArray(entries)
+            ? entries.filter((entry) => entry?.address === shown[chainId]?.address)
+            : entries,
+    ]));
+}
+
+async function readBalances(messaging, walletId, accountId) {
     if (isDemoWallet(walletId) && typeof messaging.getAddressesByChain === 'function') {
         const byChain = await messaging.getAddressesByChain(walletId, accountId);
         return synthesizeDemoBalances(byChain);

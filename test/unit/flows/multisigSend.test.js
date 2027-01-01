@@ -53,7 +53,10 @@ function harness({ multisig = config(), utxos = [] } = {}) {
         opts: {
             vault: {
                 wallets: { get: vi.fn(async () => wallet) },
-                multisigSigningSessions: { put: vi.fn(async (record) => records.set(record.id, record)) },
+                multisigSigningSessions: {
+                    list: vi.fn(async () => [...records.values()]),
+                    put: vi.fn(async (record) => records.set(record.id, record)),
+                },
             },
             sdkRegistry: { get: vi.fn(() => sdk) },
             walletId: wallet.id,

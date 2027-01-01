@@ -5,6 +5,7 @@ const messages = {
     'walletPicker.emptyBody': 'Las carteras disponibles para esta aplicación aparecen aquí.',
     'walletPicker.demoPrefix': 'Cartera de demostración · ',
     'walletPicker.legacy': 'Formato antiguo',
+    'walletPicker.freewallet': 'FreeWallet',
     'walletPicker.importedKey': 'Clave importada',
     'walletPicker.bip39': 'BIP39',
     'walletPicker.passphraseNeeded': ' · necesita su frase de contraseña al desbloquear',

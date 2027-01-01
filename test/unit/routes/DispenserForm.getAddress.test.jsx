@@ -154,7 +154,7 @@ async function driveCreate({ steps = [], pricingSteps = [], generationError, wal
     }
     await domAct(async () => {
         setValue(utils, /^Give amount/, '10');
-        setValue(utils, /^Escrow amount/, '100');
+        setValue(utils, /^Amount for sale/, '100');
         setValue(utils, /^Trigger price/, '0.001');
         await drainMicrotasks();
     });

@@ -61,6 +61,7 @@ describe('1: My Wallets names a hardware wallet by its kind', () => {
     it('labels every wallet format, and a hardware wallet as Hardware wallet, never BIP39', () => {
         expect(walletKindLabel({ format: 'hardware' })).toBe('Hardware wallet');
         expect(walletKindLabel({ format: 'counterwallet-legacy' })).toBe('Legacy');
+        expect(walletKindLabel({ format: 'freewallet-bip39' })).toBe('FreeWallet');
         expect(walletKindLabel({ format: 'wif-only' })).toBe('Imported key');
         expect(walletKindLabel({ format: 'bip39' })).toBe('BIP39');
     });

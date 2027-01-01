@@ -265,7 +265,7 @@ describe('import onboarding keyboard flow', () => {
             screen.getByRole('tab', { name: 'Private key' }),
             screen.getByRole('tab', { name: 'Encrypted backup' }),
             screen.getByRole('button', { name: 'About Wallet type' }),
-            screen.getByRole('button', { name: 'Wallet type: Standard recovery phrase' }),
+            screen.getByRole('button', { name: 'Wallet type: Standard recovery phrase (BIP39)' }),
             screen.getByRole('button', { name: 'About Recovery phrase' }),
             screen.getByLabelText('Recovery phrase'),
             screen.getByRole('button', { name: 'Scan QR' }),

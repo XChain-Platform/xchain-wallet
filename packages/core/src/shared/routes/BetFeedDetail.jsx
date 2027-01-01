@@ -522,11 +522,11 @@ export function BetFeedDetail({
 
     // Placing a bet is fee-bearing (BET v2 pre-funds one payout credit),
     // so it carries the same fee lane as every other fee-bearing action. On
-    // LTC/DOGE the hook forces it on: there is no XCHAIN fee lane on those
-    // chains, so a bet placed without the native output is broadcast, costs a
-    // miner fee, and never joins the pool.
+    // LTC/DOGE the hook forces it on unless the chain's servers also take XCHAIN:
+    // a bet placed without the native output there is broadcast, costs a miner
+    // fee, and never joins the pool.
     const coinTicker = protocolCoinTickerFor(chainId);
-    const nativeFee = useNativeFee(chainId);
+    const nativeFee = useNativeFee(chainId, { messaging, chainId });
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId, chainRegistry }),
         [chainId],

@@ -148,7 +148,7 @@ const messages = {
     "screen.OracleForm.usageFeeTitle": "رسوم الاستخدام",
     "screen.OracleForm.usageFee": "رسوم الاستخدام",
     "screen.OracleForm.usageFeeInfoAria": "كيفية عمل رسوم الاستخدام",
-    "screen.OracleForm.usageFeeInfo": "نسبة مئوية تُفرض عندما يفتح شخص موزعًا باستخدام أوراكل هذا. تتناسب الرسوم مع الضمان. ينبغي أن تكون رسوم الاستخدام صغيرة جدًا: يتقاضى معظم مشغّلي أوراكل أقل بكثير من 1٪. لا يفرض الخيار المجاني أي رسوم.",
+    "screen.OracleForm.usageFeeInfo": "نسبة مئوية تُفرض عندما يفتح شخص موزعًا باستخدام أوراكل هذا. تتناسب الرسوم مع الكمية للبيع. ينبغي أن تكون رسوم الاستخدام صغيرة جدًا: يتقاضى معظم مشغّلي أوراكل أقل بكثير من 1٪. لا يفرض الخيار المجاني أي رسوم.",
     "screen.OracleForm.percentValue": "{percent} بالمئة",
     "screen.OracleForm.freePercent": "مجاني، 0 بالمئة",
     "screen.OracleForm.customUsageFee": "رسوم استخدام مخصصة",

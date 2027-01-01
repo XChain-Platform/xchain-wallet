@@ -2033,8 +2033,8 @@ const EVENT_ROWS = [
     [
         'dispenserEscrow',
         Icon.CoinsIcon,
-        t('screen.Settings.escrowNearEmpty', undefined, 'Escrow near empty.'),
-        t('screen.Settings.dispenserEscrowNotificationHelp', undefined, 'Notify when one of your dispensers is close to running out of escrow.'),
+        t('screen.Settings.escrowNearEmpty', undefined, 'Nearly sold out.'),
+        t('screen.Settings.dispenserEscrowNotificationHelp', undefined, 'Notify when one of your dispensers is close to running out of tokens for sale.'),
     ],
     [
         'dispenserFills',

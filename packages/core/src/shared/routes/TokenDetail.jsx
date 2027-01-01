@@ -79,6 +79,7 @@ import { percentChangeDisplay } from '../utils/percentFormat.js';
 import { safeHttpUrl, safeImageSrc } from '../utils/externalUrl.js';
 import { embeddedDataLabel, isDataUrl } from '../utils/embeddedDataLabel.js';
 import { readActiveAccount } from '../utils/activeAccountMemory.js';
+import { readActiveAddresses, shownAddresses } from '../utils/activeAddresses.js';
 import { isBalanceCacheFresh, readBalanceCache } from '../utils/balanceCache.js';
 import { chainReadFailed, sumTickOnChain } from '../utils/walletBalanceShape.js';
 import styles from './TokenDetail.module.css';
@@ -284,30 +285,31 @@ function TokenDetailContent({
         if (!settingsReady) return undefined;
         // A failed address, or an unreadable half this asset lives in,
         // leaves the total short, so the amount is unknown.
-        const settle = (byChain) => {
+        const settle = (byChain, active) => {
             const half = kind === 'native' ? 'native' : 'tokens';
-            if (chainReadFailed(byChain, chainId, { half })) setBalanceFailed(true);
-            else setResolvedQuantity(sumTickOnChain(byChain, chainId, tick));
+            const address = shownAddresses(byChain, active)[chainId]?.address;
+            if (chainReadFailed(byChain, chainId, { address, half })) setBalanceFailed(true);
+            else setResolvedQuantity(sumTickOnChain(byChain, chainId, tick, { address }));
         };
         const accountId = readActiveAccount(walletId) || undefined;
         const saved = !isDemoWallet(walletId) && balanceNetwork
             ? readBalanceCache(walletId, accountId, balanceNetwork)
             : null;
-        if (isBalanceCacheFresh(saved)) {
-            settle(saved.balances);
-            return undefined;
-        }
-        if (typeof messaging.getWalletBalances !== 'function') {
+        const fresh = isBalanceCacheFresh(saved);
+        if (!fresh && typeof messaging.getWalletBalances !== 'function') {
             setBalanceFailed(true);
             return undefined;
         }
         let cancelled = false;
         // Keep the batched wallet read on this asset's chain. The explorer does
         // not expose a ticker filter yet, but this avoids reading every other
-        // chain just to total one asset across the wallet's addresses.
-        readTokenDetailBalances({ messaging, walletId, accountId, chainId })
-            .then((byChain) => {
-                if (!cancelled) settle(byChain);
+        // chain just to show one asset of the active address.
+        Promise.all([
+            fresh ? saved.balances : readTokenDetailBalances({ messaging, walletId, accountId, chainId }),
+            readActiveAddresses(messaging, walletId, accountId),
+        ])
+            .then(([byChain, active]) => {
+                if (!cancelled) settle(byChain, active);
             })
             .catch(() => {
                 if (!cancelled) setBalanceFailed(true);
@@ -409,9 +411,25 @@ function TokenDetailContent({
     // This wallet's own rows: one read feeds the hero's balance line and the
     // History tab. A coin with a price line leaves its tab to read its own.
     const tokenHistory = useTokenHistory({ messaging: historySource.messaging, walletId, chainId, tick, isNative, enabled: readsOwnHistory });
-    const chartAddressesByChain = useMemo(() => ({
-        [chainId]: Array.isArray(tokenHistory.addresses) ? tokenHistory.addresses : [],
-    }), [chainId, tokenHistory.addresses]);
+    // The amount above is the active address's, so the balance line replays that
+    // address alone; until it is known the line has no address and stays empty.
+    const [activeAddresses, setActiveAddresses] = useState(/** @type {Record<string, { address: string }> | null} */ (null));
+    useEffect(() => {
+        setActiveAddresses(null);
+        if (!readsOwnHistory) return undefined;
+        let cancelled = false;
+        readActiveAddresses(messaging, walletId, readActiveAccount(walletId))
+            .then((active) => { if (!cancelled) setActiveAddresses(active); })
+            .catch(() => { /* the line stays empty */ });
+        return () => { cancelled = true; };
+    }, [messaging, walletId, chainId, readsOwnHistory]);
+    const chartAddressesByChain = useMemo(() => {
+        const listed = Array.isArray(tokenHistory.addresses) ? tokenHistory.addresses : [];
+        const shown = activeAddresses
+            ? shownAddresses({ [chainId]: listed.map((address) => ({ address })) }, activeAddresses)[chainId]
+            : null;
+        return { [chainId]: shown && listed.length > 0 ? [shown.address] : [] };
+    }, [chainId, tokenHistory.addresses, activeAddresses]);
     const chartTicksByChain = useMemo(
         () => (isNative ? {} : { [chainId]: [tick] }),
         [chainId, isNative, tick],
@@ -767,19 +785,20 @@ function TokenDetailContent({
     // range, valued at the current fiat price when there is one (never a
     // synthesized walk).
     const tokenHistoryEntries = tokenHistory.entries;
-    const tokenHistoryAddresses = tokenHistory.addresses;
     // A coin row may arrive without its divisibility; the chain names it.
     const seriesDivisibility = resolvedDivisibility ?? (isNative ? nativeDecimalsFor(descriptor || chainId) : null);
     const tokenSeriesFor = useCallback((range) => {
-        if (!readsOwnHistory || tokenHistoryEntries === null || atomicQuantity == null) return null;
+        if (!readsOwnHistory || !activeAddresses || tokenHistoryEntries === null || atomicQuantity == null) return null;
         const nowMs = Date.now();
-        // Every own address on the chain, so a move between two of them
-        // never reads as a send.
-        const own = Array.isArray(tokenHistoryAddresses)
-            ? new Set(tokenHistoryAddresses.map((address) => String(address).toLowerCase()))
+        // The one address the amount counts, so a move to another address of
+        // this wallet reads as a send.
+        const own = Array.isArray(tokenHistory.addresses)
+            ? new Set(chartAddressesByChain[chainId].map((address) => address.toLowerCase()))
             : undefined;
+        const touchesOwn = (entry) => [entry?.address, entry?.raw?.source, entry?.raw?.destination]
+            .some((address) => own.has(String(address || '').toLowerCase()));
         const units = balanceSeries({
-            entries: tokenHistoryEntries,
+            entries: own ? tokenHistoryEntries.filter(touchesOwn) : tokenHistoryEntries,
             currentAtomic: atomicQuantity,
             tick,
             divisibility: seriesDivisibility,
@@ -789,7 +808,7 @@ function TokenDetailContent({
             nowMs,
         });
         return units;
-    }, [readsOwnHistory, tokenHistoryEntries, tokenHistoryAddresses, atomicQuantity, tick, seriesDivisibility]);
+    }, [readsOwnHistory, activeAddresses, tokenHistoryEntries, tokenHistory.addresses, chartAddressesByChain, chainId, atomicQuantity, tick, seriesDivisibility]);
 
     const localHoldingSource = useMemo(() => {
         if (!readsOwnHistory || !fiatAvailable || tokenHistoryEntries === null || atomicQuantity === null) return null;

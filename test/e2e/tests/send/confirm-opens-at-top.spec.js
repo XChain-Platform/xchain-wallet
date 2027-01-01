@@ -94,7 +94,7 @@ async function openDispenserConfirm(page) {
 
     main = page.getByRole('main');
     await main.getByRole('textbox', { name: /^Give amount per fill/ }).fill('1');
-    await main.getByRole('textbox', { name: /^Escrow amount/ }).fill('2');
+    await main.getByRole('textbox', { name: /^Amount for sale/ }).fill('2');
     await main.getByRole('textbox', { name: /^Trigger price/ }).fill('0.004');
     await scrollFormToBottom(page);
     // The main action names what it does (U63).

@@ -168,7 +168,7 @@ async function mountWithOutsideAddress(chainState, address) {
     await domAct(async () => {
         setValue(utils, 'Dispenser address', address);
         setValue(utils, /^Give amount/, '10');
-        setValue(utils, /^Escrow amount/, '100');
+        setValue(utils, /^Amount for sale/, '100');
         setValue(utils, /^Trigger price/, '0.001');
         await drainMicrotasks();
     });
@@ -285,7 +285,7 @@ describe('DispenserForm "Another address": payload and confirm screen', () => {
         const note = utils.getByTestId('outside-address-note');
         expect(note.textContent).toContain(OUTSIDE);
         expect(note.textContent).toContain('payments go to this address');
-        expect(note.textContent).toContain('returns to whichever one closes it');
+        expect(note.textContent).toContain('unsold tokens return to whichever one closes it');
 
         await domAct(async () => {
             const approve = utils.getAllByRole('button')

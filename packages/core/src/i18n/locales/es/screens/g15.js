@@ -19,6 +19,8 @@ const messages = {
     'screen.TokenPicker.receiveEmptyBody': 'Elige una red para mostrar una nueva dirección de recepción en ella.',
     'screen.TokenPicker.sendEmptyBody': 'Los saldos de monedas y tokens que se pueden enviar aparecen aquí después de recibir fondos.',
     'screen.TokenPicker.networkEmptyBody': 'Los saldos de esta red aparecen aquí después de que esta cartera reciba fondos.',
+    'screen.TokenPicker.heldElsewhereFrom': 'Otra dirección de esta cartera contiene {tokens}. Elige esa dirección en «Desde».',
+    'screen.TokenPicker.heldElsewhereActive': 'Otra dirección de esta cartera contiene {tokens}. Activa esa dirección para usarla aquí.',
     'screen.TokenPicker.onPlatform': 'En la plataforma',
     'screen.TokenPicker.searchingPlatform': 'Buscando en la plataforma',
 

@@ -46,6 +46,7 @@ import {
     assertActionAllowedOnChain,
 } from '../../../core/src/registry/actions.js';
 import { isNativeFeeMandatory } from '../../../core/src/registry/nativeFee.js';
+import { sessionRandomUUID } from '../background/uuid.js';
 import { createSignPasswordCache } from './signPasswordCache.js';
 import { LOGIN_PROOF_LIMIT, selectLoginAddresses } from './loginAddressSet.js';
 import { buildLoginResult } from './loginResult.js';
@@ -192,6 +193,8 @@ export function registerBridgeHandlers(host, opts = {}) {
     // The host's queue-on-failure hook factory. A host without a queue passes
     // none, and a failed broadcast then stays a failure.
     const enqueueOnBroadcastFailure = opts.enqueueOnBroadcastFailure ?? (() => undefined);
+    // Builds a request's transaction for the window that asks for its network fee.
+    const { siteBuilds } = opts;
     // Cluster Q FOLLOWUP 3: Developer-Mode localhost auto-sign. Holds a
     // password captured by a real sign approval so a later localhost sign
     // request can reuse it instead of prompting. Lives in SW memory only;
@@ -707,6 +710,7 @@ export function registerBridgeHandlers(host, opts = {}) {
             signPasswordCache,
             rememberSignPassword,
             enqueueOnBroadcastFailure,
+            siteBuilds,
         });
     });
 
@@ -943,6 +947,7 @@ export function registerBridgeHandlers(host, opts = {}) {
                     decision: groupDecision,
                     resolved: slot.resolved ?? undefined,
                     enqueueOnBroadcastFailure,
+                    siteBuilds,
                 }));
             } catch (err) {
                 // Same translation the register() wrapper applies to a
@@ -1175,6 +1180,15 @@ function parallelSlotRequest(req, action) {
 // BridgeError / UserRejectedError on a policy refusal so the single-action
 // caller propagates it and the batch caller folds it into a per-action result.
 async function executeSignAction(req, deps, ctx) {
+    const buildKey = !ctx.decision && ctx.siteBuilds ? sessionRandomUUID() : null;
+    try {
+        return await signAction(req, deps, ctx, buildKey);
+    } finally {
+        if (buildKey) ctx.siteBuilds.close(buildKey);
+    }
+}
+
+async function signAction(req, deps, ctx, requestKey) {
     const {
         approvals,
         events,
@@ -1184,6 +1198,7 @@ async function executeSignAction(req, deps, ctx) {
         signPasswordCache,
         rememberSignPassword,
         enqueueOnBroadcastFailure,
+        siteBuilds,
     } = ctx;
     assertChainPermitted(site, req.chainId);
     const actionName = req.action;
@@ -1273,12 +1288,26 @@ async function executeSignAction(req, deps, ctx) {
     // screen's balance-preview read at the spending address, and `requested`
     // keeps the dApp's literal params in the developer raw view; neither is a
     // protocol key and no describer renders them.
+    const buildKey = decision ? null : requestKey;
     if (!decision) {
+        if (buildKey) {
+            siteBuilds.open(buildKey, {
+                chainId: req.chainId,
+                address: spendFromAddress,
+                approvedActionString: prepared.payload.actionString,
+                read: async () => ({
+                    actionData: prepared.actionData ?? { action: actionName, params: prepared.params },
+                    source: fromSource ?? await requireSourceRecord(deps, req.chainId, spendFromAddress),
+                }),
+                claim: async (sdk, psbtHex) => deps.claimSpend?.(req.chainId, sdk, psbtHex),
+            });
+        }
         decision = await approvals.signAction({
             origin: req.origin,
             kind: 'signAction',
             chainId: req.chainId,
             ...approvalRequester(req),
+            ...(buildKey ? { buildKey } : {}),
             action: actionName,
             payload: {
                 ...prepared.payload,
@@ -1290,6 +1319,9 @@ async function executeSignAction(req, deps, ctx) {
     }
     if (!decision?.approved) throw new UserRejectedError('signAction');
     if (!decision.password) throw bridgeError('NO_PASSWORD', 'approvals must return password');
+    // Only the transaction whose fees the window showed is signed.
+    const prebuiltPsbt = buildKey ? siteBuilds.approved(buildKey) : null;
+    if (buildKey && !prebuiltPsbt) throw bridgeError('UNREACHABLE', 'the approval names no shown transaction');
     await assertGrantStillHeld(req, deps, site);
     await assertChainOnActiveNetwork(deps, req.chainId);
 
@@ -1371,10 +1403,12 @@ async function executeSignAction(req, deps, ctx) {
                 : {}),
         }
         : {};
+    const built = prebuiltPsbt ? { prebuiltPsbt } : {};
     if (legacyTransfer && actionName === 'SEND') {
         const submitted = await sendToken({
             ...pickFlowParams(actionName, params),
             ...nativeFeeOpts,
+            ...built,
             from: fromSource,
             to: prepared.toAddress,
             tick: prepared.sendTick,
@@ -1402,6 +1436,7 @@ async function executeSignAction(req, deps, ctx) {
         const submitted = await sweepToken({
             ...pickFlowParams(actionName, params),
             ...nativeFeeOpts,
+            ...built,
             from: fromSource,
             to: prepared.toAddress,
             approvedActionString: prepared.payload.actionString,
@@ -1422,6 +1457,7 @@ async function executeSignAction(req, deps, ctx) {
     }
     const advancedOptions = {
         ...nativeFeeOpts,
+        ...built,
         from: fromSource,
         action: actionName,
         params: prepared.params,
@@ -1472,6 +1508,7 @@ async function prepareLegacyTransfer(req, deps, params, spendFromAddress, wallet
         ...resolved,
         params,
         gatedPlan,
+        actionData: gatedPlan?.actionData ?? { action: req.action, params: fields },
         payload: {
             // A gated send travels as the first command of its BATCH.
             ...readBackForApproval(req.action, fields, actionString, { batched: gatedPlan !== null }),
@@ -2281,8 +2318,10 @@ async function assertAddressPermitted(deps, site, chainId, address) {
 // same gate assertAddressPermitted enforces for signMessage. A CoSignerAccount
 // has no accountId of its own, so ownership is resolved through the Address
 // record used during provisioning. Paths repeat across wallets, so the owner
-// must match the recorded wallet and daemon public key too. Throws
-// ADDRESS_NOT_PERMITTED when that unique owner is out of scope or unavailable.
+// must match the recorded wallet and daemon public key too. A FreeWallet wallet
+// holds one key under a normal and a SegWit record, so accounts are counted, not
+// records. Throws ADDRESS_NOT_PERMITTED unless exactly one account of that
+// wallet holds the key and the site was granted it.
 async function assertCoSignerAccountPermitted(deps, site, account) {
     const accountIds = site.permissions?.accounts ?? [];
     if (await siteCoversAllAccounts(deps, site)) return;
@@ -2302,8 +2341,9 @@ async function assertCoSignerAccountPermitted(deps, site, account) {
         address,
         walletId: await walletIdForAddress(deps.vault, address.id),
     })))).filter(({ walletId }) => walletId === account.walletId);
-    const owner = owners.length === 1 ? owners[0].address : null;
-    if (!owner || !owner.accountId || !accountIds.includes(owner.accountId)) {
+    const ownerAccountIds = new Set(owners.map(({ address }) => address.accountId));
+    const [ownerAccountId] = ownerAccountIds;
+    if (ownerAccountIds.size !== 1 || !ownerAccountId || !accountIds.includes(ownerAccountId)) {
         throw bridgeError('ADDRESS_NOT_PERMITTED', account.aggregateAddress);
     }
 }

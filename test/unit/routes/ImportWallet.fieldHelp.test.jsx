@@ -40,8 +40,8 @@ describe('ImportWallet field help', () => {
         expectHelpFor(['Wallet type', 'Recovery phrase', 'Wallet name', 'Password', 'Confirm password']);
         const tip = screen.getByRole('button', { name: 'About Recovery phrase' });
         expect(document.getElementById(tip.getAttribute('aria-describedby')))
-            .toHaveTextContent('Enter a 12-word legacy recovery phrase.');
-        expect(screen.getByText('0 / 12 words')).toBeInTheDocument();
+            .toHaveTextContent('Enter a recovery phrase with 12, 15, 18, 21, or 24 words.');
+        expect(screen.getByText('0 words entered')).toBeInTheDocument();
     });
 
     it('keeps the password help tip in the narrow layout', () => {

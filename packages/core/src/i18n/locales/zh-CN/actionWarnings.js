@@ -21,7 +21,7 @@ const messages = {
     'actionWarnings.controllerUnbind.title': '策略暂时仍然有效',
     'actionWarnings.controllerUnbind.cooldown': '控制器策略会一直生效，直到冷却期结束。',
     'actionWarnings.dispenserClose.title': '关闭需要一小时',
-    'actionWarnings.dispenserClose.escrowReturns': '一小时的关闭等待期结束后，剩余托管资产会退还给所有者。',
+    'actionWarnings.dispenserClose.escrowReturns': '一小时的关闭等待期结束后，未售出的代币会退还给所有者。',
     'actionWarnings.delegationClear.title': '您的受托人将停止投票',
     'actionWarnings.delegationClear.stops': '确认后，您的受托人将不再使用您的代币权重投票。',
     'actionWarnings.callback.recallsAll': '此操作会按召回条款，从所有持有者处召回全部代币。',

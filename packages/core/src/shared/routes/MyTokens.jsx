@@ -26,6 +26,8 @@ import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { isDemoWallet } from '../../flows/demoMode.js';
 import { synthesizeDemoOwnedTokens } from '../../flows/demoFixtures.js';
 import { coinFromChainId } from '../components/BalanceList.jsx';
+import { useRecordRevision } from '../hooks/useRecordRevision.js';
+import { readActiveAddresses, shownAddresses } from '../utils/activeAddresses.js';
 import { ownedTokensAddressKey, readFreshOwnedTokens, writeOwnedTokensCache } from '../utils/ownedTokensCache.js';
 import { TickerIcon } from '../components/TickerIcon.jsx';
 import { ListFilterMenu } from '../components/ListFilterMenu.jsx';
@@ -50,11 +52,11 @@ const chainRegistry = registryLib.defaultRegistry();
 export const MY_TOKENS_PANEL_STORAGE_KEY = 'my-tokens';
 
 /**
- * §40.5: "My Tokens". Lists every token one of the active wallet's
- * addresses currently OWNS, which is not the same set as the tokens it
- * issued: a TRANSFER moves ownership, so a token this wallet created and
- * handed on drops off the list, and a token someone transferred in shows
- * up here even though this wallet never issued anything (D-82,
+ * §40.5: "My Tokens". Lists every token the active address of each chain
+ * currently OWNS, never what the wallet's other addresses own. That is not
+ * the same set as the tokens it issued: a TRANSFER moves ownership, so a
+ * token this address created and handed on drops off the list, and a token
+ * someone transferred in shows up here even though it never issued it (D-82,
  * where every string on the page claimed issuance). Hosts the
  * Create-token affordance, and each row drills into TokenDetail, which
  * carries the owner-only actions (Mint, Destroy, Lock supply, …).
@@ -65,7 +67,7 @@ export const MY_TOKENS_PANEL_STORAGE_KEY = 'my-tokens';
  *
  * @param {object} props
  * @param {string} props.walletId
- * @param {string} [props.accountId]                       active BIP44 account; when set, only that account's addresses are queried
+ * @param {string} [props.accountId]                       active BIP44 account, whose active addresses are queried
  * @param {() => void} props.onBack
  * @param {() => void} props.onIssue                       open token creation
  * @param {(tick: string, chainId: string, row: { divisibility: number | null, locked: boolean }) => void} props.onSelectTick    drill into TokenDetail for a row
@@ -79,16 +81,23 @@ export function MyTokens({ walletId, accountId, onBack, onIssue, onSelectTick, r
     const twoPanel = canSplit && wideContent;
     const [selectedTokenKey, setSelectedTokenKey] = useState(null);
 
-    const [addressesByChain, setAddressesByChain] = useState(
-        /** @type {Record<string, any[]> | null} */ (null),
+    const [addressLoad, setAddressLoad] = useState(
+        /** @type {{ scope: string, byChain: Record<string, Array<{ address: string }>> } | null} */ (null),
     );
-    const [tokens, setTokens] = useState(
-        /** @type {Array<{ chainId: string, tick: string, totalSupply: string | null, maxSupply: string | null, description: string | null, locked: boolean, divisibility: number | null, ownerAddress: string }> | null} */ (null),
+    const [tokenLoad, setTokenLoad] = useState(
+        /** @type {{ source: object, rows: Array<{ chainId: string, tick: string, totalSupply: string | null, maxSupply: string | null, description: string | null, locked: boolean, divisibility: number | null, ownerAddress: string }> } | null} */ (null),
     );
     const [loadError, setLoadError] = useState(/** @type {string | null} */ (null));
     const [tokensError, setTokensError] = useState(/** @type {string | null} */ (null));
     const [addressesReload, setAddressesReload] = useState(0);
     const [tokensReload, setTokensReload] = useState(0);
+    const addressRevision = useRecordRevision('addresses');
+    // Both reads name what they were made for, so no render, not even the
+    // first one after a switch, shows the list of another address.
+    const scope = JSON.stringify([walletId, accountId ?? null, addressesReload, addressRevision]);
+    // The one address each chain is asked about, or null until it is known.
+    const addressesByChain = addressLoad?.scope === scope ? addressLoad.byChain : null;
+    const tokens = addressesByChain && tokenLoad?.source === addressesByChain ? tokenLoad.rows : null;
     // Try again reads past a fresh saved list; an open or a remount does not.
     const lastTokensReloadRef = useRef(tokensReload);
     const [query, setQuery] = useState('');
@@ -102,28 +111,36 @@ export function MyTokens({ walletId, accountId, onBack, onIssue, onSelectTick, r
 
     useEffect(() => {
         let cancelled = false;
-        setAddressesByChain(null);
-        setTokens(null);
         setLoadError(null);
         setTokensError(null);
         if (typeof messaging?.getAddressesByChain !== 'function') {
             setLoadError(t('screen.MyTokens.addressListingUnavailable', {}, "Address listing isn't available in this shell."));
             return undefined;
         }
-        messaging.getAddressesByChain(walletId, accountId)
-            .then((byChain) => {
+        Promise.all([
+            messaging.getAddressesByChain(walletId, accountId),
+            readActiveAddresses(messaging, walletId, accountId),
+        ])
+            .then(([byChain, active]) => {
                 if (cancelled) return;
-                setAddressesByChain(byChain || {});
+                const shown = shownAddresses(byChain, active);
+                setAddressLoad({
+                    scope,
+                    byChain: Object.fromEntries(Object.keys(byChain || {}).map((chainId) => (
+                        [chainId, shown[chainId] ? [shown[chainId]] : []]
+                    ))),
+                });
             })
             .catch(() => {
                 if (!cancelled) setLoadError(t('screen.MyTokens.addressesLoadFailed', {}, "Couldn't load addresses. Try again."));
             });
         return () => { cancelled = true; };
-    }, [walletId, accountId, messaging, addressesReload]);
+    }, [walletId, accountId, messaging, scope]);
 
     useEffect(() => {
         if (!addressesByChain) return undefined;
-        setTokens(null);
+        const setTokens = (rows) => setTokenLoad({ source: addressesByChain, rows });
+        setTokenLoad(null);
         setTokensError(null);
         // A demo wallet's addresses never go to an explorer (issue #82), so its
         // issued tokens come from the fixtures.
@@ -329,7 +346,7 @@ export function MyTokens({ walletId, accountId, onBack, onIssue, onSelectTick, r
                 {isEmpty ? (
                     <EmptyState
                         title={t('screen.MyTokens.emptyTitle', {}, 'No owned tokens yet')}
-                        body={t('screen.MyTokens.emptyBody', {}, 'Tokens this wallet owns appear here.')}
+                        body={t('screen.MyTokens.emptyBody', {}, 'Tokens owned by the active address appear here.')}
                         actionLabel={t('screen.MyTokens.createToken', {}, 'Create Token')}
                         actionIcon={<Icon.PlusIcon />}
                         onAction={onIssue}

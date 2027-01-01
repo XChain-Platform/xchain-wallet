@@ -868,6 +868,7 @@ export function MintForm({ walletId, onBack, initialChainId, initialTick, initia
                 // which is the same "meaningful at zero balance" case (D-41).
                 purpose="receive"
                 walletId={walletId}
+                from={{ chainId, address: fromAddress?.address }}
                 // MINT adds token supply; the network coin cannot be minted.
                 kindFilter="tokens"
                 kindLocked

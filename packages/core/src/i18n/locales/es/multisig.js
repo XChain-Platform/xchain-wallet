@@ -22,6 +22,7 @@ const messages = {
     'multisig.share.copyPayload': 'Copiar detalles del cofirmante',
     'multisig.share.xpub': 'Clave pública de la cuenta',
     'multisig.share.account': 'Cuenta {path}',
+    'multisig.sharedAddressNotice': 'Enviar desde una dirección compartida todavía no está disponible en esta versión. Por ahora, no le envíes monedas. Todas las personas que la comparten deben conservar su frase semilla.',
     'multisig.overCeilingNotice': 'Esta cartera multifirma tiene más cofirmantes de los que admite su tipo de dirección, por lo que no se pueden gastar los fondos que se le envíen.',
     'multisig.share.publicKey': 'Clave pública',
     'multisig.share.masterFingerprint': 'Huella maestra',
@@ -91,6 +92,7 @@ const messages = {
     'multisig.send.needsSignatures': 'Necesita {threshold} de {cosignerCount} firmas',
     'multisig.send.networkHelp': 'La red a la que pertenece esta dirección multifirma; una dirección multifirma solo existe en una red.',
     'multisig.send.fromHelp': 'La dirección multifirma compartida de la que salen las monedas cuando han firmado suficientes cofirmantes.',
+    'multisig.send.coinsInUse': 'Otra sesión de firma ya usa todas las monedas que cubren este pago. Termina o cancela esa sesión y vuelve a intentarlo.',
     'multisig.send.toHelp': 'La dirección que recibe las monedas después de que firmen suficientes cofirmantes.',
     'multisig.send.amountHelp': 'La cantidad de monedas que recibe el destinatario de la dirección multifirma.',
 };

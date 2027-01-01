@@ -17,6 +17,10 @@ const { useNotificationUnreadCount } = await import(
     '../../../packages/core/src/shared/hooks/useNotificationUnreadCount.js'
 );
 
+const { buildWalletAlerts } = await import(
+    '../../../packages/core/src/shared/walletAlerts.js'
+);
+
 describe('useNotificationUnreadCount', () => {
     let storageChanged;
 
@@ -52,5 +56,53 @@ describe('useNotificationUnreadCount', () => {
         await waitFor(() => expect(result.current).toBe(1));
         unmount();
         expect(storageChanged.removeListener).toHaveBeenCalledWith(onChanged);
+    });
+
+    it('counts a read older-phrase item as read, and new unread messages as unread again', async () => {
+        const phrase = { id: 'legacy-format', type: 'wallet', title: 'Older recovery phrase format', message: 'm', at: 1, read: false };
+        const unread = (count) => ({ id: 'unread-messages', type: 'messages', title: 'Unread messages', message: `${count} unread`, at: 2, read: false });
+        state.rows = [{ ...phrase, read: true }, { ...unread(1), read: true }];
+        const { result, rerender } = renderHook(({ alerts }) => useNotificationUnreadCount({ alerts }), {
+            initialProps: { alerts: [phrase, unread(1)] },
+        });
+        await waitFor(() => expect(result.current).toBe(0));
+
+        rerender({ alerts: [phrase, unread(2)] });
+        expect(result.current).toBe(1);
+    });
+});
+
+describe('the bell for a wallet with an older recovery phrase', () => {
+    // The real builder's output, as every shell hands it to the header.
+    const built = (extra = {}) => buildWalletAlerts(
+        { activeWallet: { id: 'w1', format: 'counterwallet-legacy' }, ...extra },
+        { onMessaging: () => {}, onMigrateToBip39: () => {} },
+    );
+
+    beforeEach(() => {
+        state.rows = [];
+        state.messaging.listAlertInbox.mockReset();
+        state.messaging.listAlertInbox.mockImplementation(async () => state.rows);
+    });
+    afterEach(cleanup);
+
+    const count = async (alerts) => {
+        const { result } = renderHook(() => useNotificationUnreadCount({ alerts }));
+        await waitFor(() => expect(state.messaging.listAlertInbox).toHaveBeenCalled());
+        await act(async () => {});
+        return result.current;
+    };
+
+    it('shows nothing when nothing is stored yet, as after an import or an app update', async () => {
+        expect(await count(built())).toBe(0);
+    });
+
+    it('still counts a stored notification', async () => {
+        state.rows = [{ id: 'price-1', type: 'price', title: 'Price alert', message: 'm', at: 1, read: false }];
+        expect(await count(built())).toBe(1);
+    });
+
+    it('still counts unread messages', async () => {
+        expect(await count(built({ messagingUnread: 2 }))).toBe(1);
     });
 });

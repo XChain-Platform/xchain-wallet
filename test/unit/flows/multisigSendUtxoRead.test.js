@@ -48,7 +48,7 @@ function opts(reply) {
     return {
         vault: {
             wallets: { get: vi.fn(async () => wallet) },
-            multisigSigningSessions: { put: vi.fn(async () => {}) },
+            multisigSigningSessions: { list: async () => [], put: vi.fn(async () => {}) },
         },
         sdkRegistry: { get: vi.fn(() => sdk) },
         walletId: wallet.id,

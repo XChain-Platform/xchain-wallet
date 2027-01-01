@@ -89,7 +89,9 @@ export function rawTxOutpoints(txHex) {
 }
 
 /**
- * @typedef {{ key: string, claim: string, until: number, txid?: string }} OwnSpend
+ * `sent` marks a claim whose transaction went out; without it the send may still be signing.
+ *
+ * @typedef {{ key: string, claim: string, until: number, txid?: string, sent?: boolean }} OwnSpend
  * @typedef {{ load: () => Promise<OwnSpend[]>, save: (entries: OwnSpend[]) => Promise<void> }} OwnSpendStore
  */
 
@@ -183,6 +185,7 @@ export function createOwnSpendLedger({ store, now = () => Date.now(), holdMs = O
             for (const e of held) {
                 if (e.claim !== claim) continue;
                 e.until = until;
+                e.sent = true;
                 if (sent) e.txid = sent;
             }
             await persist();
@@ -199,14 +202,14 @@ export function createOwnSpendLedger({ store, now = () => Date.now(), holdMs = O
             held = held.filter((e) => e.until > at);
             const sent = txidKey(txid);
             for (const o of coins) {
-                held.push({ key: keyOf(chainId, o.txid, o.vout), claim, until: at + holdMs, ...(sent ? { txid: sent } : {}) });
+                held.push({ key: keyOf(chainId, o.txid, o.vout), claim, until: at + holdMs, sent: true, ...(sent ? { txid: sent } : {}) });
             }
             for (const name of sold) {
-                held.push({ key: nameKeyOf(chainId, name), claim, until: at + holdMs, ...(sent ? { txid: sent } : {}) });
+                held.push({ key: nameKeyOf(chainId, name), claim, until: at + holdMs, sent: true, ...(sent ? { txid: sent } : {}) });
             }
             await persist();
         },
-        /** The coins that live claims on this chain hold. */
+        /** The coins that live claims on this chain hold; `sent` when that send went out. */
         async heldOutpoints(chainId) {
             await hydrated;
             const at = now();
@@ -215,7 +218,7 @@ export function createOwnSpendLedger({ store, now = () => Date.now(), holdMs = O
                 .filter((e) => e.until > at && e.key.startsWith(prefix))
                 .map((e) => {
                     const [txid, vout] = e.key.slice(prefix.length).split(':');
-                    return { txid, vout: Number(vout) };
+                    return { txid, vout: Number(vout), ...(e.sent ? { sent: true } : {}) };
                 });
         },
         /** The send ended without a broadcast: free its inputs. */

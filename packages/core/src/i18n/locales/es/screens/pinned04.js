@@ -8,7 +8,7 @@ const messages = {
     'screen.DispenserDetail.dispenserActions': 'Acciones del dispensador',
     'screen.DispenserDetail.dispenserIsNotOpen': 'El dispensador no está abierto',
     'screen.DispenserDetail.eachDispenseGivesLabel': 'Cada dispensación entrega',
-    'screen.DispenserDetail.inEscrow': 'En depósito',
+    'screen.DispenserDetail.inEscrow': 'En venta',
     'screen.DispenserDetail.notOpenDoesNotSell': 'Este dispensador no está abierto, por lo que no vende en este momento.',
     'screen.DispenserDetail.payToBuy': 'Pagar para comprar',
     'screen.DispenserDetail.pricePerDispense': 'Precio por dispensación',

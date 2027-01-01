@@ -602,12 +602,12 @@ export function DeployContractForm({ walletId, onBack }) {
 
     // DEPLOY is fee-bearing, and this form had no fee lane at all
     // because BTC could always settle the protocol fee from an XCHAIN balance.
-    // On every other protocol coin there is no XCHAIN lane, so the hook forces
-    // the native output on rather than offering a choice that does not exist.
+    // On every other protocol coin the hook forces the native output on, unless
+    // the chain's servers say they take the fee from an XCHAIN balance too.
     // The quote behind it is that schedule price, which carries no verdict
     // (`valid:null`), hence `unverified` on the row: the amount is exact, the
     // acceptance is not pre-judged, and the fee is spent either way.
-    const nativeFee = useNativeFee(chainId);
+    const nativeFee = useNativeFee(chainId, { messaging, chainId });
     const fromAddress = useMemo(() => {
         if (!chainId || !fromAddressId || !addressesByChain) return null;
         return (addressesByChain[chainId] || []).find((a) => a.id === fromAddressId) || null;

@@ -550,6 +550,7 @@ function DelegateVoteFormState({ mode = 'delegate', walletId, chainId: initialCh
             <TokenPicker
                 purpose="send"
                 walletId={walletId}
+                from={{ chainId, address: fromAddress?.address }}
                 title={t('airdrop.picker.selectToken', {}, "Select Token")}
                 networkFilter={coinFromChainId(chainId)}
                 onSelect={(sel) => { setTick(String(sel.tick || '').toUpperCase()); setTokenPickerOpen(false); }}

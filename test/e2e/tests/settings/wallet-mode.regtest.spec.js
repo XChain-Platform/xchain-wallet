@@ -57,7 +57,8 @@
 //       --config=playwright.regtest.config.js tests/settings/wallet-mode.regtest.spec.js
 
 import {
-    createWallet, expect, fillPairAnotherPhone, openSettings, openWalletPicker, switchToWallet, test,
+    answerPhraseWalletQuestion, createWallet, expect, fillPairAnotherPhone, openSettings, openWalletPicker,
+    switchToWallet, test,
 } from '../../fixtures/wallet.js';
 import { fieldByLabel } from '../../fixtures/fields.js';
 import { kdfStepTimeout } from '../../timeout-budget.js';
@@ -89,6 +90,7 @@ async function createSignerWallet(page, walletName) {
         words: SIGNER_MNEMONIC, name: walletName, password: PASSWORD, walletMode: 'signer',
     });
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await answerPhraseWalletQuestion(page, page.getByRole('button', { name: 'Copy Pairing Code' }));
     await expect(page.getByRole('button', { name: 'Copy Pairing Code' }),
         `the pairing page did not add "${walletName}" in signer mode`)
         .toBeVisible({ timeout: kdfStepTimeout() });

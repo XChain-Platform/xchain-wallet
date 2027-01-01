@@ -173,7 +173,12 @@ export async function buildActionPsbt(opts) {
     // A contract action paid in XCHAIN gets the same final-refusal check as the
     // confirm page. Paid in coin, the fee pre-flight below asks the same question.
     if (!requestedEncoderOpts.payFeeInNativeCoin && contractActionKind(opts.actionData)) {
-        await quoteContractActionInXchain({ sdk, actionData: opts.actionData, source: source.address });
+        await quoteContractActionInXchain({
+            sdk,
+            actionData: opts.actionData,
+            source: source.address,
+            feeMode: requestedEncoderOpts.payFeeInNativeCoin === false ? 'xchain' : undefined,
+        });
     }
 
     // Native-coin fee pre-flight: size the FEE_DESTINATION output and refuse a doomed

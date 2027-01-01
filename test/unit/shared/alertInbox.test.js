@@ -39,6 +39,30 @@ describe('alertInbox', () => {
         expect(await inbox.unreadCount()).toBe(0);
     });
 
+    it('records a derived alert on its first read and keeps the wording of the latest one', async () => {
+        const inbox = createAlertInbox(memoryStorage());
+        await inbox.markRead('unread-messages');
+        expect(await inbox.list()).toEqual([]);
+
+        const read = (message, at) => ({ id: 'unread-messages', type: 'messages', title: 'Unread messages', message, at });
+        await inbox.markRead('unread-messages', read('1 conversation', 5));
+        await inbox.markRead('unread-messages', read('3 conversations', 9));
+        expect(await inbox.list()).toEqual([{ ...read('3 conversations', 9), read: true }]);
+
+        // An alert named for another id never lands on this row.
+        await inbox.markRead('unread-messages', { ...read('wrong', 10), id: 'other' });
+        expect(await inbox.list()).toEqual([{ ...read('3 conversations', 9), read: true }]);
+    });
+
+    it('keeps a stored row\'s attention marker when the page marks it read', async () => {
+        const inbox = createAlertInbox(memoryStorage());
+        const pay = { ...alert('pay'), type: 'payments', attention: 'autopay-cannot-sign' };
+        await inbox.record(pay);
+        const { attention: _attention, ...shown } = pay;
+        await inbox.markRead('pay', shown);
+        expect(await inbox.list()).toEqual([{ ...pay, read: true }]);
+    });
+
     it('round trips persisted rows through a fresh inbox instance', async () => {
         const storage = memoryStorage();
         const first = createAlertInbox(storage);

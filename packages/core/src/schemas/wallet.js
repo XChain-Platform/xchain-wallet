@@ -27,6 +27,7 @@ import {
     isString,
     result,
 } from './validate.js';
+import { isFreeWalletFormat } from './constants.js';
 import { validateMultisigConfig } from './multisigConfig.js';
 import { randomUUID } from '../util/uuid.js';
 
@@ -71,7 +72,7 @@ export function bip39PassphraseRefusal({
         && !hasStoredPassphrase && bip39Passphrase.length === 0) {
         return 'passphrase-required';
     }
-    if (format === 'counterwallet-legacy' && bip39Passphrase.length > 0) {
+    if (isFreeWalletFormat(format) && bip39Passphrase.length > 0) {
         return 'legacy-passphrase';
     }
     if (format === 'wif-only' && bip39Passphrase.length > 0) {
@@ -91,13 +92,19 @@ export const WALLET_ORIGINS = /** @type {const} */ ([
     'connected-hardware',
 ]);
 
+// 'freewallet-bip39' holds the BIP39 words a FreeWallet or Dogewallet wallet was
+// made from, exactly as typed; its keys follow FreeWallet's derivation, so it
+// is a format of its own and never read as 'bip39'.
 // 'hardware' holds no key material at all: no seed, no imported keys, no
 // passphrase. Its addresses carry the device's signerId and every signature
-// comes from the device. Older builds refuse the enum value, so a vault that
-// holds one cannot be opened by a downgrade.
+// comes from the device.
+// A 1.0.3 build opens a vault that holds a 'freewallet-bip39' wallet and its
+// other wallets keep working. It cannot sign with, rename or restore that
+// wallet, and refuses a password change while the vault holds it.
 export const WALLET_FORMATS = /** @type {const} */ ([
     'bip39',
     'counterwallet-legacy',
+    'freewallet-bip39',
     'wif-only',
     'hardware',
 ]);

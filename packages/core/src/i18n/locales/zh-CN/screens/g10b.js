@@ -148,7 +148,7 @@ const messages = {
     'screen.OracleForm.usageFeeTitle': '使用费',
     'screen.OracleForm.usageFee': '使用费',
     'screen.OracleForm.usageFeeInfoAria': '使用费的运作方式',
-    'screen.OracleForm.usageFeeInfo': '有人使用此预言机开设自动售卖器时收取的百分比费用。费用随托管金额按比例变化。使用费应非常低：大多数预言机收取的费用远低于 1%。免费则不收取任何费用。',
+    'screen.OracleForm.usageFeeInfo': '有人使用此预言机开设自动售卖器时收取的百分比费用。费用随出售数量按比例变化。使用费应非常低：大多数预言机收取的费用远低于 1%。免费则不收取任何费用。',
     'screen.OracleForm.percentValue': '{percent}%',
     'screen.OracleForm.freePercent': '免费，0%',
     'screen.OracleForm.customUsageFee': '自定义使用费',

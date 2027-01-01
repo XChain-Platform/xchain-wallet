@@ -191,6 +191,18 @@
     white-space: normal;
 }
 
+/* The field keeps its height while the chosen label fits on one line. */
+.triggerWrapLabel {
+    height: auto;
+    padding-block: calc(var(--xc-space-1) / 2);
+}
+
+.triggerWrapLabel .labelText {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+}
+
 .caret {
     flex: 0 0 auto;
     color: var(--xc-text-muted);

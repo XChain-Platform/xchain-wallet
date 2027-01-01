@@ -66,6 +66,15 @@ describe('BackupSection Test backup: screen guard', () => {
         expect(screen.queryByLabelText('Extra passphrase')).not.toBeInTheDocument();
     });
 
+    it('shows a FreeWallet BIP39 wallet as FreeWallet, with no passphrase field', () => {
+        mount({ id: 'w1', name: 'FreeWallet phrase', format: 'freewallet-bip39' });
+
+        fireEvent.click(screen.getByRole('button', { name: 'Test…' }));
+
+        expect(screen.getByText('FreeWallet')).toBeInTheDocument();
+        expect(screen.queryByLabelText('Extra passphrase')).not.toBeInTheDocument();
+    });
+
     it('shows the stored standard format and its passphrase field', () => {
         mount({ id: 'w1', name: 'Standard', format: 'bip39' });
 

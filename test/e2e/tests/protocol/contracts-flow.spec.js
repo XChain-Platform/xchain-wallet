@@ -89,6 +89,7 @@ async function installContractFixture(page) {
             version: '1.0.0',
         };
     }
+    if (type === 'contracts.validate') return { valid: true };
     if (type === 'deploy.plan') {
         return { single: true, totalChunks: 0, codeHash: '${'cd'.repeat(32)}', partLengths: null };
     }

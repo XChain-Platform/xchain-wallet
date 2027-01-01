@@ -11,14 +11,12 @@
 // Campaign §11.1 + §11.2's owed browser half, OFF BITCOIN - the sibling of
 // `protocol-fee-disclosure.regtest.spec.js` and the half that chain cannot run.
 //
-// WHY A SECOND FILE RATHER THAN A FLAG. Off Bitcoin, a later change makes the
-// native-coin output the ONLY way to pay a protocol fee, so `useNativeFee`
-// forces the flag on and the fee row is a statement instead of a choice. That
-// makes this venue the wrong place to test a fee LANE (there is one) and the
-// right place to test the fee AMOUNT end to end, because every fee-bearing
-// action here pays real coin whether the user chose to or not. The two files
-// therefore assert different things and neither is a parameterisation of the
-// other.
+// WHY A SECOND FILE RATHER THAN A FLAG. Off Bitcoin the native-coin output is
+// the default way to pay a protocol fee, and the only one unless the venue's
+// fee schedule says `xchainFeeAccepted: true`. That makes this venue the right
+// place to test the fee AMOUNT end to end, because every fee-bearing action
+// here pays real coin unless the user switches it off. The two files therefore
+// assert different things and neither is a parameterisation of the other.
 //
 // RUN IT ON LITECOIN:
 //   cd test/e2e && XC_REGTEST_COIN=RLTC npx playwright test \
@@ -216,14 +214,15 @@ test.describe(`the mandatory native-fee lane on ${REGTEST_CHAIN_LABEL}`, () => {
             // so the absence check below reads the open section.
             await openIssueSection(main, 'Speed and Fees');
 
-            // There is nothing to opt into on this chain, and that is the
-            // premise of the whole file: a later change forces the coin lane, so the
-            // row is a statement and no switch exists to flip.
-            await expect(
-                main.getByRole('switch', { name: /^Pay protocol fee in/ })
-                    .or(main.getByRole('checkbox', { name: /^Pay protocol fee in/ })),
-                `${COIN} offers a fee-lane choice, so mandatory rule is not in force here`)
-                .toHaveCount(0);
+            // Coin is the default here. Only a venue that says it accepts
+            // XCHAIN offers a switch, and that switch starts on coin.
+            const accepted = (await explorerJson('feeschedule'))?.xchainFeeAccepted === true;
+            const choice = main.getByRole('switch', { name: /^Pay protocol fee in/ })
+                .or(main.getByRole('checkbox', { name: /^Pay protocol fee in/ }));
+            await expect(choice,
+                `${COIN} venue says xchainFeeAccepted ${accepted}, and the form disagrees`)
+                .toHaveCount(accepted ? 1 : 0);
+            if (accepted) await expect(choice).toBeChecked();
 
             const password = fieldByLabel(main, 'Password');
             if (await password.count() > 0 && await password.isVisible()) await password.fill(PASSWORD);
@@ -232,11 +231,11 @@ test.describe(`the mandatory native-fee lane on ${REGTEST_CHAIN_LABEL}`, () => {
             await expectConfirmModal(page, 'this action', 60_000);
             await expect(page.getByTestId('confirm-approve')).toBeEnabled({ timeout: 120_000 });
 
-            // No XCHAIN line: the fee is already a coin debit here, and stating
-            // it a second time in XCHAIN would read as a second charge.
+            // One fee row, in coin: a second one in XCHAIN would read as a second charge.
+            await expect(page.getByTestId('confirm-fee-protocol')).toHaveCount(1);
             await expect(page.getByTestId('confirm-fee-protocol'),
-                'the coin-fee lane also states an XCHAIN protocol fee, which reads as being charged twice')
-                .toHaveCount(0);
+                'the coin-fee lane states its protocol fee in XCHAIN')
+                .not.toContainText('XCHAIN');
 
             const minerSats = await screenNetworkFeeSats(page);
             const projectedFeeSats = await projectedProtocolFeeSats(page);
@@ -253,7 +252,7 @@ test.describe(`the mandatory native-fee lane on ${REGTEST_CHAIN_LABEL}`, () => {
             expect(String(action.status), 'the chain rejected the ISSUE this leg was measuring')
                 .toBe('valid');
             expect(Number(action.fee?.payment_mode),
-                'the action recorded an XCHAIN fee on a chain that has no XCHAIN fee lane')
+                'the action recorded an XCHAIN fee although coin was chosen')
                 .toBe(1);
             expect(Math.round(Number(action.fee?.native_coin_amount) * 1e8),
                 `the coin fee on chain is not the ${quotedSats} sats the screen projected`)
@@ -273,7 +272,7 @@ test.describe(`the mandatory native-fee lane on ${REGTEST_CHAIN_LABEL}`, () => {
             // there as well would have failed on chain rather than silently,
             // but the assertion costs nothing and names the intent.
             expect(await tokenBalance(source, 'XCHAIN'),
-                'the mandatory coin lane also touched an XCHAIN balance')
+                'the coin lane also touched an XCHAIN balance')
                 .toBe(0);
         });
 

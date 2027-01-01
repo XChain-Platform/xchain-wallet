@@ -95,6 +95,24 @@ describe('buildWalletAlerts', () => {
         expect(countUnread([...stored, wallet], cleared)).toBe(1);
     });
 
+    it('keeps the read copy of a derived item only while the item applies', () => {
+        const handlers = { onMessaging: noop, onMigrateToBip39: noop };
+        const stored = buildWalletAlerts({ activeWallet: legacy, messagingUnread: 1 }, handlers)
+            .map(({ action: _action, ...row }) => ({ ...row, read: true }));
+        expect(stored.map((row) => row.id)).toEqual(['unread-messages', 'legacy-format']);
+
+        const same = buildWalletAlerts({ activeWallet: legacy, messagingUnread: 1 }, handlers);
+        expect(withoutDeadNoticeAlerts(stored, same)).toEqual(stored);
+
+        // More conversations are unread than were read about, so the item is news again.
+        const more = buildWalletAlerts({ activeWallet: legacy, messagingUnread: 2 }, handlers);
+        expect(withoutDeadNoticeAlerts(stored, more).map((row) => row.id)).toEqual(['legacy-format']);
+
+        // Another wallet with nothing unread lists neither copy.
+        const other = buildWalletAlerts({ activeWallet: { format: 'bip39' }, messagingUnread: 0 }, handlers);
+        expect(withoutDeadNoticeAlerts(stored, other)).toEqual([]);
+    });
+
     it('is the only place in the shipped packages that defines an alert id', () => {
         const root = join(here, '..', '..', '..', 'packages');
         for (const file of [
@@ -108,5 +126,40 @@ describe('buildWalletAlerts', () => {
             expect(src, file).not.toMatch(/['"](unread-messages|legacy-format)['"]/);
             expect(src, file).toMatch(/buildWalletAlerts\(/);
         }
+    });
+});
+
+describe('the older recovery phrase item', () => {
+    const offer = (state = {}) => buildWalletAlerts({ activeWallet: legacy, at: 100, ...state }, { onMessaging: noop, onMigrateToBip39: noop });
+
+    it('says the wallet works, and lists as read before anything was stored', () => {
+        const [alert] = offer();
+        expect(alert).toMatchObject({ id: 'legacy-format', title: 'Older recovery phrase format', message: 'Wallet works. Upgrading is optional.', read: true });
+        expect(alert.action.onSelect).toBe(noop);
+    });
+
+    it('stays read when a stored copy says it is unread', () => {
+        const [alert] = offer({ inboxAlerts: [{ id: 'legacy-format', type: 'wallet', title: 't', message: 'm', at: 5, read: false }] });
+        expect(alert).toMatchObject({ read: true, at: 5 });
+    });
+
+    it('leaves every other notification unread', () => {
+        const price = { id: 'price-1', type: 'price', title: 'Price alert', message: 'm', at: 1, read: false };
+        const alerts = offer({ messagingUnread: 2, inboxAlerts: [price] });
+        expect(Object.fromEntries(alerts.map((alert) => [alert.id, alert.read])))
+            .toEqual({ 'unread-messages': false, 'legacy-format': true, 'price-1': false });
+    });
+
+    it('has its new text in all eight languages, each short enough for one line', async () => {
+        const seen = new Set();
+        for (const locale of ['ar', 'en', 'es', 'ja', 'ko', 'pt-BR', 'ru', 'zh-CN']) {
+            const { default: messages } = await import(`../../../packages/core/src/i18n/locales/${locale}/screens/g16Boot.js`);
+            const text = messages['screen.walletAlerts.walletWorksUpgradingIsOptional'];
+            expect(text, locale).toEqual(expect.any(String));
+            expect(text.length, locale).toBeLessThanOrEqual(38);
+            expect(messages, locale).not.toHaveProperty(['screen.walletAlerts.upgradeToAStandardBIP39Phrase']);
+            seen.add(text);
+        }
+        expect(seen.size).toBe(8);
     });
 });

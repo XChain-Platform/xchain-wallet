@@ -26,10 +26,9 @@ const messages = {
     'migration.reviewSweep': '检查归集信息',
     'migration.dismissList': '关闭列表',
     'migration.finish': '完成',
-    'migration.whyUpgrade': '这会创建一个使用标准助记词和新地址的新钱包。请抄写新助记词，然后将代币从旧钱包移入新钱包。币（BTC、LTC、DOGE）只有在您自行发送时才会移动，因此请保留一些用于支付网络费用。旧钱包会原样保留在此设备上。',
+    'migration.whyUpgrade': '此升级是可选的。您导入的钱包无需升级也能继续使用。这会创建一个使用标准助记词和新地址的新钱包。请抄写新助记词，然后将代币从旧钱包移入新钱包。币（BTC、LTC、DOGE）只有在您自行发送时才会移动，因此请保留一些用于支付网络费用。旧钱包会原样保留在此设备上。新钱包使用您在此设备上已有的钱包密码。',
     'migration.generatePhrase': '生成助记词',
     'migration.walletNameLabel': '新钱包名称',
-    'migration.passwordHelp': '在此设备上加密新钱包。请使用至少 {min} 个字符。',
-    'migration.confirmPasswordHelp': '再次输入相同密码以确认新钱包密码。',
+    'migration.passwordHelp': '请使用您现有的钱包密码，即您在此设备上已经使用的密码。',
 };
 export default messages;

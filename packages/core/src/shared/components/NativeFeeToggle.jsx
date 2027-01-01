@@ -19,8 +19,9 @@ import '../../i18n/locales/en/screens/g01c.js';
  *
  * On Bitcoin this is a per-submission choice: pay the fee from an XCHAIN
  * balance (the default) or with a native-coin output at the USD equivalent.
- * On every other chain there is no XCHAIN fee lane, so the native-coin output
- * is the only way to pay and `mandatory` turns the row into a plain statement
+ * Every other chain offers the same choice, with coin as the default, once its
+ * servers accept XCHAIN. Until then the native-coin output is the only way to
+ * pay and `mandatory` turns the row into a plain statement
  * of what will happen. Offering a choice there was worse than
  * useless: unticking it produced a transaction the network rejects for
  * `insufficient fee (native coin output required)` after the miner fee was

@@ -127,6 +127,7 @@ const messages = {
     'screen.LargeMultiSend.groupTitle.coming': 'En espera en otro envío',
     'screen.LargeMultiSend.groupTitle.unpaid': 'Aún sin pagar',
     'screen.LargeMultiSend.stopNext.end': 'Finaliza este envío para liberar sus demás monedas.',
+    'screen.LargeMultiSend.deviceNotice': 'Termina esta lista en el dispositivo donde la empezaste. Otro dispositivo no sabe quién ya recibió el pago.',
     'screen.LargeMultiSend.stopNext.checkFirst': 'Comprueba en un explorador de bloques quién ya recibió el pago antes de pagar a nadie más.',
     'screen.LargeMultiSend.stopNext.endThenPay': 'Finaliza este envío para liberar sus demás monedas y luego paga con una lista nueva a las personas que aún no han cobrado.',
     'screen.LargeMultiSend.stopNext.payUnpaid': 'Para pagar a las personas que aún no han cobrado, guarda su lista ahora y luego inicia un nuevo envío masivo con ella. Esta página no se volverá a abrir. Si en su lugar cargas el mismo archivo, la cartera muestra quién ya cobró y te deja pagar solo a los demás.',

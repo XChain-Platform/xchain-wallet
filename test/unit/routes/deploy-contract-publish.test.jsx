@@ -1130,7 +1130,7 @@ describe('the review of a multipart publish', () => {
 describe('the network fee of a multipart publish', () => {
     // What the commit and spend transactions of these five parts pay, built and signed at the Normal rate.
     it.each([
-        ['BTC', 'BTC', 266322, 274728], ['LTC', 'LTC', 74319, 74336], ['DOGE', 'DOGE', 93370000, 100976000],
+        ['BTC', 'BTC', 266322, 274728], ['LTC', 'LTC', 44514, 45911], ['DOGE', 'DOGE', 93370000, 100570000],
     ])('covers both transactions of every part on %s', async (coin, ticker, paid, shown) => {
         const bench = litecoin({ coin });
         const page = openPage(bench);

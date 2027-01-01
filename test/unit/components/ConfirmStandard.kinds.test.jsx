@@ -52,7 +52,7 @@ const KINDS = {
     order: ['ORDER', 'Create order on Bitcoin: give 250 XYZ for 1000 ABC', [['Give', '250 XYZ'], ['Get', '1000 ABC'], ['Expiration', '1800000000']]],
     orderChange: ['ORDER', 'Cancel order on Bitcoin (#12)', [['Order action index', '12']]],
     orderPayment: ['COINPAY', 'Pay native coin to settle order match #4 on Bitcoin', [['Order match', '4']]],
-    dispenser: ['DISPENSER', 'Open dispenser on Bitcoin', [['Token (give)', 'ABC'], ['Per-fill amount', '10'], ['Escrow (locked)', '1000']]],
+    dispenser: ['DISPENSER', 'Open dispenser on Bitcoin', [['Token (give)', 'ABC'], ['Per-fill amount', '10'], ['Amount for sale', '1000']]],
     airdrop: ['AIRDROP', 'Airdrop 100 ABC on Bitcoin to list #7', [['Token', 'ABC'], ['Per-recipient amount', '100'], ['List action index', '7']]],
     dividend: ['DIVIDEND', 'Pay 0.1 XYZ per unit of ABC on Bitcoin', [['Holders of', 'ABC'], ['Receive', 'XYZ'], ['Per-unit amount', '0.1']]],
     listCreate: ['LIST', 'Create address list "Friends" of 3 addresses on Bitcoin', [['Type', 'address'], ['Name', 'Friends'], ['Items', '3']]],

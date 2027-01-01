@@ -700,6 +700,7 @@ export function ContractFundsForm({
             <TokenPicker
                 purpose="send"
                 walletId={walletId}
+                from={{ chainId, address: fromAddress?.address }}
                 // Both directions move a token in or out of contract custody; the network coin is not a token.
                 kindFilter="tokens"
                 kindLocked

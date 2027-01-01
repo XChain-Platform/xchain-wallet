@@ -114,6 +114,7 @@ export function protocolFeeState(fees, coinTicker) {
         showSwitch: showSwitch && Boolean(ticker),
         ticker,
         mandatory,
+        lockedByScreen: mandatory && nativeFeeProps.onlyWay === false,
         checked,
         payInNative,
         nativeAmount,
@@ -229,7 +230,8 @@ export function feeSummaryParts({
  *   nothing); `waiting` marks a pending quote still waiting for inputs
  *   the action's protocol fee: its quote, whether it is loading, and the
  *   pay-in-coin switch (`nativeFeeProps`: checked, onChange, mandatory,
- *   unverified, disabled; or a NativeFeeToggle element as `children`);
+ *   unverified, disabled, `onlyWay: false` when the lock is this screen's and not
+ *   the chain's; or a NativeFeeToggle element as `children`);
  *   `nativeSwitch: false` hides the switch; `fiat` passes fee prices the
  *   form already resolved (useFeeFiat's formatters)
  * @param {import('react').ReactNode} [props.children]
@@ -449,7 +451,9 @@ function ProtocolFee({ protocol, fiat }) {
                 <Switch
                     className={styles.protocolSwitch}
                     label={t('flows.protocolFee.toggleLabel', { ticker })}
-                    help={t(protocol.mandatory ? 'flows.protocolFee.onlyWay' : 'flows.protocolFee.toggleHelp', { ticker })}
+                    help={t(protocol.mandatory
+                        ? (protocol.lockedByScreen ? 'flows.protocolFee.coinOnScreen' : 'flows.protocolFee.onlyWay')
+                        : 'flows.protocolFee.toggleHelp', { ticker })}
                     description={converted || undefined}
                     checked={protocol.checked}
                     disabled={protocol.mandatory || nativeFeeProps?.disabled === true}

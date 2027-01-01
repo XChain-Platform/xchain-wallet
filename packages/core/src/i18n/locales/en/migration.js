@@ -39,13 +39,11 @@ const messages = {
     'migration.dismissList': 'Dismiss List',
     'migration.finish': 'Finish',
     'migration.whyUpgrade':
-        'This makes a new wallet with a standard recovery phrase and new addresses. You write down the new phrase, then move your tokens from the old wallet into the new one. Coins (BTC, LTC, DOGE) move only when you send them yourself, so keep some for network fees. The old wallet stays on this device unchanged.',
+        'This upgrade is optional. The wallet you imported keeps working without it. The upgrade makes a new wallet with a standard recovery phrase and new addresses. You write down the new phrase, then move your tokens from the old wallet into the new one. Coins (BTC, LTC, DOGE) move only when you send them yourself, so keep some for network fees. The old wallet stays on this device unchanged. The new wallet uses the wallet password you already use on this device.',
     'migration.generatePhrase': 'Generate Recovery Phrase',
     'migration.walletNameLabel': 'New wallet name',
     'migration.passwordHelp':
-        'Encrypts the new wallet on this device. Use at least {min} characters.',
-    'migration.confirmPasswordHelp':
-        'Type the same password again to confirm the new wallet password.',
+        'Use your existing wallet password, the one you already use on this device.',
 };
 
 addEnglish(messages);

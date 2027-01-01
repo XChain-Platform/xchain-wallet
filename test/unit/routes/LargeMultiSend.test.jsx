@@ -432,6 +432,17 @@ describe('LargeMultiSend upload and review', () => {
         expect(screen.queryByText('View people')).not.toBeInTheDocument();
     });
 
+    it('shows the notice about payment lists in the review, before anything is sent', async () => {
+        const messaging = host();
+        mount(messaging);
+        await uploadCsv(`${ALICE},1`);
+
+        expect(screen.getByTestId('large-send-device-notice')).toHaveTextContent(
+            "Finish this list on the device where you started it. Another device doesn’t know who has been paid already.",
+        );
+        expect(messaging.largeMultiSendStart).not.toHaveBeenCalled();
+    });
+
     it('focuses and reveals the refusal after Continue', async () => {
         const original = Element.prototype.scrollIntoView;
         const scrollIntoView = vi.fn();

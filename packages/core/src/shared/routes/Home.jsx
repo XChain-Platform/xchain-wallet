@@ -43,6 +43,7 @@ import { useWalletMode } from '../hooks/useWalletMode.js';
 import { humanizeError } from '../utils/humanizeError.js';
 import { writeActiveWallet } from '../utils/activeWalletMemory.js';
 import { takeInterruptedView } from '../utils/lastViewMemory.js';
+import { readActiveAddresses, shownAddresses } from '../utils/activeAddresses.js';
 import { isBalanceCacheFresh, readBalanceCache, writeBalanceCache } from '../utils/balanceCache.js';
 import { isWalletDataFresh, markWalletDataStale, readTimeOf, subscribeWalletDataStale } from '../utils/walletDataFreshness.js';
 import { readHistoryCache } from '../utils/historyCache.js';
@@ -264,20 +265,25 @@ export function Home({ onReceive, onExchange, onHistory, onOpenWalletPicker, onO
         };
     }
     const initialBalanceCache = initialBalanceCacheRef.current.value;
-    const [balances, setBalances] = useState(
+    const [loadedBalances, setBalances] = useState(
         /** @type {Record<string, any[]> | null} */ (initialBalanceCache?.balances || null),
     );
+    // Active (operating) address per chain, or null until this scope's read
+    // lands. Balances cover every address, so none show before it: a saved
+    // copy's own map can name an address that is no longer active.
+    const [activeAddresses, setActiveAddresses] = useState(
+        /** @type {Record<string, { id?: string, address: string }> | null} */ (null),
+    );
+    const balances = activeAddresses ? loadedBalances : null;
     const balancesRef = useRef(/** @type {Record<string, any[]> | null} */ (null));
     balancesRef.current = balances;
     // Which wallet:account pair the balances on screen belong to; saved rows count.
     const balancesScopeRef = useRef(/** @type {string | null} */ (
         initialBalanceCache ? `${activeWalletId}:${activeAccountId || ''}` : null
     ));
-    // Active (operating) address per chain. The headline balance per coin
-    // reflects this address only (not the sum across all addresses).
-    const [activeByChain, setActiveByChain] = useState(
-        /** @type {Record<string, { id: string, address: string }>} */ (initialBalanceCache?.activeByChain || {}),
-    );
+    // The headline balance per coin reflects this address only (not the sum
+    // across all addresses).
+    const activeByChain = useMemo(() => shownAddresses(balances, activeAddresses), [balances, activeAddresses]);
     // Cluster G FOLLOWUP 5: Unix-ms timestamp of the most recent
     // successful balance fetch; null until the first one completes.
     // Threaded into HomeTabs → StalenessLabel so the user can tell
@@ -311,7 +317,7 @@ export function Home({ onReceive, onExchange, onHistory, onOpenWalletPicker, onO
         };
         const scopedCache = readBalanceCache(activeWalletId, activeAccountId, activeNetwork);
         setBalances(scopedCache?.balances || null);
-        setActiveByChain(scopedCache?.activeByChain || {});
+        setActiveAddresses(null);
         setBalancesFetchedAt(scopedCache?.fetchedAt ?? null);
         setCachedBalancesUpdating(Boolean(scopedCache) && isNavigatorOnline()
             && !(sourceLive && isBalanceCacheFresh(scopedCache)));
@@ -732,9 +738,13 @@ export function Home({ onReceive, onExchange, onHistory, onOpenWalletPicker, onO
             pollThrottleRef.current.fail();
             return;
         }
-        // The saved copy of this pair's balances; only a clean fresh read
-        // replaces it. activeForCache starts from the saved active addresses.
-        let activeForCache = readBalanceCache(walletId, accountId, activeNetwork)?.activeByChain || {};
+        // Read beside the balances and on every path, offline included: no
+        // balance is drawn until it lands. Null when the read failed.
+        const activeRead = readActiveAddresses(messaging, walletId, accountId).then((active) => {
+            if (!isCancelled()) setActiveAddresses(active);
+            return active;
+        }, () => null);
+        // Only a clean fresh read replaces the saved copy of this pair.
         let freshBalances = null;
         let freshFetchedAt = null;
         let freshReadAt = null;
@@ -776,7 +786,6 @@ export function Home({ onReceive, onExchange, onHistory, onOpenWalletPicker, onO
                 if (!hasCachedBalances) {
                     setBalances(null);
                     setBalancesFetchedAt(null);
-                    setActiveByChain({});
                     setCachedBalancesUpdating(false);
                     setMultisig(null);
                 } else {
@@ -796,6 +805,7 @@ export function Home({ onReceive, onExchange, onHistory, onOpenWalletPicker, onO
                         EXPLORER_BACKGROUND_REQUEST,
                     )
                     : await messaging.getWalletBalances(walletId, accountId);
+                const activeKnown = Boolean(await activeRead);
                 if (!isCancelled()) {
                     // A read can LAND and still be rate limited: the aggregator
                     // reports a refused address as that entry's `error` string
@@ -804,7 +814,7 @@ export function Home({ onReceive, onExchange, onHistory, onOpenWalletPicker, onO
                     // last complete balances stay on screen until every requested
                     // address has a usable answer.
                     const wait = rateLimitWaitFromBalances(b);
-                    const hasBalanceFailure = Object.values(b || {}).some((rows) => (
+                    const hasBalanceFailure = !activeKnown || Object.values(b || {}).some((rows) => (
                         Array.isArray(rows) && rows.some((entry) => entry?.error)
                     ));
                     if (hasBalanceFailure) {
@@ -903,29 +913,26 @@ export function Home({ onReceive, onExchange, onHistory, onOpenWalletPicker, onO
             if (!isCancelled()) setTimeout(() => refreshNowRef.current?.(), 0);
         }
 
-        // A wallet or account switch can cancel this load while the balance
-        // request is in flight. Stop before starting another request for the
-        // scope that is no longer active.
+        // A wallet or account switch can cancel this load while its reads are
+        // in flight. No later request should continue the stale load.
+        const active = await activeRead;
         if (isCancelled()) return;
 
-        if (typeof messaging.getActiveAddresses === 'function') {
-            try {
-                const active = await messaging.getActiveAddresses(walletId, accountId);
-                if (!isCancelled()) {
-                    activeForCache = active || {};
-                    setActiveByChain(activeForCache);
-                }
-            } catch { /* fall back to aggregate when unavailable */ }
+        if (!active && savedReadAt !== null) {
+            // The saved copy cannot say which address is active now.
+            pollThrottleRef.current.fail();
+            setBalanceLoadFailed(true);
+            setLoadError(t(
+                'home.homeCouldntLoadBalancesTryAgain',
+                undefined,
+                "Couldn't load balances. Try again.",
+            ));
         }
 
-        // The active-address read can outlive its scope too. Its result is
-        // ignored above, and no later request should continue the stale load.
-        if (isCancelled()) return;
-
-        if (!isCancelled() && freshBalances && freshBalancesCacheable) {
+        if (active && freshBalances && freshBalancesCacheable) {
             writeBalanceCache(walletId, accountId, {
                 balances: freshBalances,
-                activeByChain: activeForCache,
+                activeByChain: active,
                 fetchedAt: freshFetchedAt,
                 readAt: freshReadAt,
             }, activeNetwork);
@@ -1389,7 +1396,7 @@ export function Home({ onReceive, onExchange, onHistory, onOpenWalletPicker, onO
                     the offline message above is the one message. The flag is
                     seeded from the device signal alone, before the service
                     outage verdict reaches the load that would clear it. */}
-                {cachedBalancesUpdating && !offline ? (
+                {cachedBalancesUpdating && balances && !offline ? (
                     <StatusMessage variant="status">{t('home.updatingBalances')}</StatusMessage>
                 ) : null}
 

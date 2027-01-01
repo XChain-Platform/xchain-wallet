@@ -66,6 +66,14 @@ function boot() {
                     }, 0);
                 } else if (message.type === 'pairing.payload') {
                     callback({ ok: true, result: { encoded: 'XCW-PAIR:ZmFrZQ', payload: null } });
+                } else if (message.type === 'wallet.addresses.usage') {
+                    // A standard wallet used the example phrase, so the import asks nothing.
+                    callback({
+                        ok: true,
+                        result: message.request.items.map((item) => ({
+                            ...item, used: item.address === 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu',
+                        })),
+                    });
                 } else if (message.type === 'wallet.list') {
                     callback({ ok: true, result: [{ id: 'w-1', name: 'Paired Wallet' }] });
                 } else if (message.type === 'account.list') {

@@ -24,6 +24,8 @@ const messages = {
     'screen.TokenPicker.receiveEmptyBody': '选择一个网络，以显示该网络的新接收地址。',
     'screen.TokenPicker.sendEmptyBody': '收到资金后，可发送的币和代币余额会显示在这里。',
     'screen.TokenPicker.networkEmptyBody': '此钱包收到资金后，该网络上的余额会显示在这里。',
+    'screen.TokenPicker.heldElsewhereFrom': '此钱包中的另一个地址持有{tokens}。请在“发送方”中选择该地址。',
+    'screen.TokenPicker.heldElsewhereActive': '此钱包中的另一个地址持有{tokens}。请将该地址设为当前地址，以便在此使用。',
     'screen.TokenPicker.onPlatform': '平台上',
     'screen.TokenPicker.searchingPlatform': '正在搜索平台',
 

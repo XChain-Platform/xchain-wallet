@@ -23,7 +23,12 @@ const nowDate = new Date();
 const now = nowDate.getTime();
 const yesterday = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate() - 1, 12).getTime();
 const earlier = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate() - 3, 12).getTime();
-const earlierLabel = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }).format(earlier);
+// A day of last year carries its year, which the first days of January reach.
+const earlierLabel = new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: new Date(earlier).getFullYear() === nowDate.getFullYear() ? undefined : 'numeric',
+}).format(earlier);
 const rows = [
     { id: 'price', type: 'price', title: 'BTC rose above $120,000', message: 'Your BTC price alert fired.', at: now, read: false },
     { id: 'activity', type: 'activity', title: 'Send still pending', message: 'A transfer has waited 2 hours.', at: now - 1000, read: true },

@@ -21,6 +21,7 @@ const messages = {
     'walletPicker.emptyBody': 'Wallets available to this app appear here.',
     'walletPicker.demoPrefix': 'Demo wallet · ',
     'walletPicker.legacy': 'Legacy',
+    'walletPicker.freewallet': 'FreeWallet',
     'walletPicker.importedKey': 'Imported key',
     'walletPicker.bip39': 'BIP39',
     'walletPicker.passphraseNeeded': ' · needs its passphrase at unlock',

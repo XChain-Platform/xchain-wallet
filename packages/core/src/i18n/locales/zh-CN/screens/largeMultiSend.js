@@ -133,6 +133,7 @@ const messages = {
     'screen.LargeMultiSend.groupTitle.coming': '在另一项发送中等待',
     'screen.LargeMultiSend.groupTitle.unpaid': '尚未付款',
     'screen.LargeMultiSend.stopNext.end': '请结束此发送以释放其余的币。',
+    'screen.LargeMultiSend.deviceNotice': '请在开始处理此列表的设备上完成它。其他设备不知道谁已收到付款。',
     'screen.LargeMultiSend.stopNext.checkFirst': '向其他人付款之前，请先在区块浏览器中查看谁已收到付款。',
     'screen.LargeMultiSend.stopNext.endThenPay': '请结束此发送以释放其余的币，然后用新列表向尚未收到付款的人付款。',
     'screen.LargeMultiSend.stopNext.payUnpaid': '要向尚未收到付款的人付款，请现在保存他们的列表，然后用它开始新的批量发送。此页面不会再次打开。如果改为加载同一个文件，钱包会显示谁已收到付款，并让您只向其他人付款。',

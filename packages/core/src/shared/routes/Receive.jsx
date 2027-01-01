@@ -11,7 +11,7 @@
 import { isDeviceAddressSource, isUnlinkedDeviceAddress } from '../../schemas/constants.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import QRCode from 'qrcode';
-import { AddressField, AddressText, Button, CopyButton, EmptyState, FormNotice, FormPage, Icon, ListPage, MultisigBadge, PageHeader, Screen, StatusMessage } from '@xchain-wallet/core/ui';
+import { AddressField, AddressText, Button, CopyButton, EmptyState, FormNotice, FormPage, Icon, ListPage, MultisigBadge, Notice, PageHeader, Screen, StatusMessage } from '@xchain-wallet/core/ui';
 import {
     registry as registryLib,
     uri as uriLib,
@@ -64,6 +64,7 @@ import {
 import styles from './Receive.module.css';
 import qrStyles from '../../ui/QrDisplay.module.css';
 import { t } from '../../i18n/index.js';
+import '../../i18n/locales/en/addressList.js';
 import '../../i18n/locales/en/history.js';
 import '../../i18n/locales/en/multisig.js';
 import '../../i18n/locales/en/receive.js';
@@ -80,6 +81,12 @@ const TOKEN_AMOUNT_MAX_DECIMALS = 18;
 const QR_FALLBACK_PIXEL_SIZE = 512;
 
 export { requestLabelFor };
+
+/** Whether an address's balances hold any coin or token. */
+function holdsCoins(balances) {
+    return [balances?.native, ...(Array.isArray(balances?.tokens) ? balances.tokens : [])]
+        .some((entry) => /[1-9]/.test(String(entry?.quantity ?? '')));
+}
 
 /** A leading decimal mark is a zero whole part (".5" is 0.5), never a dropped key that leaves the "5" to read as five coins. */
 export function withLeadingZero(typed) {
@@ -198,8 +205,9 @@ function preferredAddressOfType(addresses, addressType, chainId, usageByKey) {
  *        BTC-native QR).
  * @param {() => void} [props.onBack]
  * @param {() => void} [props.onChangeAsset]   Unused; the Token field opens TokenPicker inside Receive.
+ * @param {(address: any) => void} [props.onShowPrivateKey]   opens the key page of one of this wallet's own addresses
  */
-export function Receive({ walletId, accountId, prefill = null, onBack, onChangeAsset }) {
+export function Receive({ walletId, accountId, prefill = null, onBack, onChangeAsset, onShowPrivateKey }) {
     const { messaging, shell } = useMessaging();
     const variant = screenVariantFor(shell);
     const { showToast } = useToast();
@@ -303,6 +311,8 @@ export function Receive({ walletId, accountId, prefill = null, onBack, onChangeA
     const [multisigs, setMultisigs] = useState(
         /** @type {Array<{ multisigConfigId: string, address: string, schemeLabel: string, threshold: number, cosignerCount: number, cosignerNames: string[], scheme: string }>} */ ([]),
     );
+    const canShowKey = typeof onShowPrivateKey === 'function';
+    const [sharedKeyAddresses, setSharedKeyAddresses] = useState(/** @type {Record<string, any>} */ ({}));
     const [multisigQrs, setMultisigQrs] = useState(/** @type {Record<string, string>} */ ({}));
 
     useEffect(() => {
@@ -664,6 +674,34 @@ export function Receive({ walletId, accountId, prefill = null, onBack, onChangeA
         }
         return () => { cancelled = true; };
     }, [walletId, activeChainId, messaging]);
+
+    // Find the key row shown with the notice about shared addresses.
+    useEffect(() => {
+        setSharedKeyAddresses({});
+        const held = multisigs.filter((multisig) => multisig.address && multisig.localPublicKey);
+        if (held.length === 0 || !canShowKey || typeof messaging.getAddressBalances !== 'function') {
+            return undefined;
+        }
+        let cancelled = false;
+        (async () => {
+            const byChain = await messaging.getAddressesByChain(walletId).catch(() => null);
+            const own = (byChain?.[activeChainId] || []).filter((candidate) => (
+                !isDeviceAddressSource(candidate?.source)
+            ));
+            for (const { address: shared, localPublicKey, multisigConfigId } of held) {
+                const record = own.find(({ publicKey }) => (
+                    String(publicKey || '').toLowerCase() === localPublicKey.toLowerCase()
+                ));
+                if (!record) continue;
+                const balances = await messaging.getAddressBalances(activeChainId, shared).catch(() => null);
+                if (cancelled) return;
+                if (holdsCoins(balances)) {
+                    setSharedKeyAddresses((prev) => ({ ...prev, [multisigConfigId]: record }));
+                }
+            }
+        })();
+        return () => { cancelled = true; };
+    }, [multisigs, activeChainId, walletId, messaging, canShowKey]);
 
     useEffect(() => {
         if (!multisigs || multisigs.length === 0) {
@@ -1318,6 +1356,19 @@ export function Receive({ walletId, accountId, prefill = null, onBack, onChangeA
                         />
                         <strong>{multisig.schemeLabel}</strong>
                     </header>
+                    <Notice variant="warning" role="note" testId="shared-address-notice">
+                        {t('multisig.sharedAddressNotice')}
+                    </Notice>
+                    {sharedKeyAddresses[multisig.multisigConfigId] ? (
+                        <ActionList className={styles.sharedKey}>
+                            <ActionListItem
+                                icon={<Icon.KeyIcon />}
+                                title={t('addressList.detail.secretKey')}
+                                description={sharedKeyAddresses[multisig.multisigConfigId].address}
+                                onClick={() => onShowPrivateKey(sharedKeyAddresses[multisig.multisigConfigId])}
+                            />
+                        </ActionList>
+                    ) : null}
                     <div className={`${qrStyles.stack} ${styles.receiveQrDisplay}`}>
                         {multisigQrs[multisig.multisigConfigId] ? (
                             <div className={styles.qrSurface}>

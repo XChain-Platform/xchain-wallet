@@ -215,8 +215,8 @@ export function SwapForm({ walletId, onBack, initialChainId, initialGiveTick, in
     // Counts review attempts, so a section holding an error reopens on
     // every attempt even after the user closed it (the standard's revealKey).
     const [reviewAttempt, setReviewAttempt] = useState(0);
-    const { payFeeInNativeCoin, setPayFeeInNativeCoin, mandatory: nativeFeeMandatory } =
-        useNativeFee(chainId);
+    const { payFeeInNativeCoin, setPayFeeInNativeCoin, mandatory: nativeFeeMandatory, flag: nativeFeeFlag } =
+        useNativeFee(chainId, { messaging, chainId });
     const [password, setPassword] = useState('');
     const [givePickerOpen, setGivePickerOpen] = useState(false);
     const [getPickerOpen, setGetPickerOpen] = useState(false);
@@ -519,7 +519,7 @@ export function SwapForm({ walletId, onBack, initialChainId, initialGiveTick, in
                 from,
                 actionData: { action: 'SWAP', params: swapParams },
                 encoderOpts: {
-                    payFeeInNativeCoin: payFeeInNativeCoin || undefined,
+                    payFeeInNativeCoin: nativeFeeFlag,
                     ...(feePerKb != null ? { feePerKb } : {}),
                 },
                 onApprove: (prebuiltPsbt) => submitConfirmed({
@@ -527,7 +527,7 @@ export function SwapForm({ walletId, onBack, initialChainId, initialGiveTick, in
                     chainId,
                     from,
                     params: swapParams,
-                    payFeeInNativeCoin: payFeeInNativeCoin || undefined,
+                    payFeeInNativeCoin: nativeFeeFlag,
                     ...(feePerKb != null ? { feePerKb } : {}),
                     prebuiltPsbt,
                 }),
@@ -625,7 +625,7 @@ export function SwapForm({ walletId, onBack, initialChainId, initialGiveTick, in
                     signerId: fromAddress.signerId,
                 },
                 params,
-                payFeeInNativeCoin: payFeeInNativeCoin || undefined,
+                payFeeInNativeCoin: nativeFeeFlag,
                 ...(feePerKb != null ? { feePerKb } : {}),
             };
             let r;
@@ -635,7 +635,7 @@ export function SwapForm({ walletId, onBack, initialChainId, initialGiveTick, in
                     from: base.from,
                     actionData: { action: 'SWAP', params },
                     encoderOpts: {
-                        payFeeInNativeCoin: payFeeInNativeCoin || undefined,
+                        payFeeInNativeCoin: nativeFeeFlag,
                         ...(feePerKb != null ? { feePerKb } : {}),
                     },
                 });
@@ -911,6 +911,7 @@ export function SwapForm({ walletId, onBack, initialChainId, initialGiveTick, in
             <TokenPicker
                 purpose="send"
                 walletId={walletId}
+                from={{ chainId, address: fromAddress?.address }}
                 title={t("screen.CrossChainOrderForm.selectGiveToken", {}, "Select Give Token")}
                 // The give picker lists every network the wallet holds
                 // assets on; the picked asset's chain becomes the swap's network
@@ -930,6 +931,7 @@ export function SwapForm({ walletId, onBack, initialChainId, initialGiveTick, in
             <TokenPicker
                 purpose="receive"
                 walletId={walletId}
+                from={{ chainId, address: fromAddress?.address }}
                 title={t("screen.CrossChainOrderForm.selectGetToken", {}, "Select Get Token")}
                 // A swap settles on one chain, so once a give token is
                 // picked the get list holds to its network; with no give token

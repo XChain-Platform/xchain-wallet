@@ -172,7 +172,7 @@ const messages = {
     "screen.walletAlerts.somePaymentsDidNotLoad": "일부 결제를 불러오지 못함",
     "screen.walletAlerts.unreadMessages": "읽지 않은 메시지",
     "screen.walletAlerts.upgradeRecoveryPhrase": "복구 문구 업그레이드",
-    "screen.walletAlerts.upgradeToAStandardBIP39Phrase": "표준 BIP39 문구로 업그레이드",
+    "screen.walletAlerts.walletWorksUpgradingIsOptional": "지갑은 정상입니다. 업그레이드는 선택.",
 };
 
 export default messages;

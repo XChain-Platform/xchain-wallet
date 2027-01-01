@@ -148,7 +148,7 @@ const messages = {
     "screen.OracleForm.usageFeeTitle": "사용 수수료",
     "screen.OracleForm.usageFee": "사용 수수료",
     "screen.OracleForm.usageFeeInfoAria": "사용 수수료 작동 방식",
-    "screen.OracleForm.usageFeeInfo": "누군가 이 오라클로 디스펜서를 열 때 부과되는 백분율입니다. 수수료는 에스크로 금액에 비례합니다. 사용 수수료는 매우 낮아야 하며 대부분의 오라클은 1%보다 훨씬 낮게 부과합니다. 무료는 수수료를 부과하지 않습니다.",
+    "screen.OracleForm.usageFeeInfo": "누군가 이 오라클로 디스펜서를 열 때 부과되는 백분율입니다. 수수료는 판매 수량에 비례합니다. 사용 수수료는 매우 낮아야 하며 대부분의 오라클은 1%보다 훨씬 낮게 부과합니다. 무료는 수수료를 부과하지 않습니다.",
     "screen.OracleForm.percentValue": "{percent}퍼센트",
     "screen.OracleForm.freePercent": "무료, 0퍼센트",
     "screen.OracleForm.customUsageFee": "사용자 지정 사용 수수료",

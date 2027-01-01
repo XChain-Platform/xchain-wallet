@@ -39,21 +39,21 @@ const NOTICES = {
         rule: t("screen.dispenserReopen.completeRule", {}, "Sold-out dispensers can't be refilled"),
     },
     max_dispenses_reached: {
-        what: t("screen.dispenserReopen.maxDispensesReachedWhat", {}, "This dispenser reached its 1,000-dispense limit and closed. Any escrow left went back to the owner."),
+        what: t("screen.dispenserReopen.maxDispensesReachedWhat", {}, "This dispenser reached its 1,000-dispense limit and closed. Anything still for sale went back to the owner."),
         rule: t("screen.dispenserReopen.maxDispensesReachedRule", {}, "A closed dispenser can't be refilled"),
     },
     // A cancel returns escrow to whichever owner address closed it, or to a
     // SWEEP destination, so this copy does not name where it went.
     cancelled: {
-        what: t("screen.dispenserReopen.cancelledWhat", {}, "This dispenser was closed and any escrow left was returned."),
+        what: t("screen.dispenserReopen.cancelledWhat", {}, "This dispenser was closed and anything still for sale was returned."),
         rule: t("screen.dispenserReopen.cancelledRule", {}, "A closed dispenser can't be reopened"),
     },
     closed: {
-        what: t("screen.dispenserReopen.cancelledWhat", {}, "This dispenser was closed and any escrow left was returned."),
+        what: t("screen.dispenserReopen.cancelledWhat", {}, "This dispenser was closed and anything still for sale was returned."),
         rule: t("screen.dispenserReopen.cancelledRule", {}, "A closed dispenser can't be reopened"),
     },
     expired: {
-        what: t("screen.dispenserReopen.expiredWhat", {}, "This dispenser expired. Any escrow left went back to the owner."),
+        what: t("screen.dispenserReopen.expiredWhat", {}, "This dispenser expired. Anything still for sale went back to the owner."),
         rule: t("screen.dispenserReopen.expiredRule", {}, "An expired dispenser can't be refilled"),
     },
 };

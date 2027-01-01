@@ -7,6 +7,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- On Litecoin and Dogecoin you can pay the protocol fee from your XCHAIN balance once the network's servers accept it.
+- The approval screen shows the XCHAIN protocol fee of a website transaction that carries no fee payment.
+- Sign PSBT shows the protocol fee of a pasted transaction that pays it in XCHAIN.
+- The approval screen shows the network fee of a website request, and signs the transaction that fee belongs to.
+- The approval screen shows the new values and asks again when a website's transaction changed before you approved it.
+- The approval screen says when the same payment already went out, and sends it a second time only after two approvals.
+- The approval screen shows the network fee of a plain Litecoin or Dogecoin payment from a website.
+- The approval screen says why a website's payment cannot be built, for example when the address holds too few coins.
+- The approval screen and Sign PSBT warn when a network fee is far above the wallet's own rate.
+- Create Multisig and Receive show a notice about shared addresses.
+- Large Send shows a notice about payment lists.
+
+### Fixed
+- A FreeWallet wallet counts normal and SegWit addresses separately from the first one, so new addresses are the same as in FreeWallet.
+- A FreeWallet wallet can make a new address when the used-address check cannot be reached.
+- Payments from a shared address each use their own coin until they are sent, cancelled or left unfinished for 14 days.
+- FreeWallet and Dogewallet phrases made of standard words can be imported and open the same normal and SegWit addresses as there, but not Taproot addresses yet.
+- After a restart the wallet still waits for the change of a payment it sent before it builds the next one.
+- The coin of a sent payment stays in use while the network cannot say whether it has the payment, for 14 days at most.
+- Import Wallet asks which wallet a phrase is from when its used addresses do not show it or could not be checked.
+- A site can still ask a FreeWallet wallet to co-sign after the wallet adds a SegWit address.
+- Phone Signer no longer adds a wallet after its screen was closed.
+- My Tokens lists only the tokens the active address owns, also right after a switch.
+- Home never shows the balance of another address or the total of all addresses while it loads.
+- Token details, the marketplace, the wallet search and the Hide Small Balances preview show the balance of the active address only.
+- The token list in Send, Receive and every form shows what the From address holds, or the active address where there is no From.
+- The token list says when another address in the wallet holds a token.
+- Upgrade Wallet asks once for your existing password and checks it before it shows a new recovery phrase.
+- The notification about an older recovery phrase no longer keeps the bell lit.
+- A notification you read stays read.
+- Show More History always shows the older actions, also when the list updates while they load.
+- History keeps showing new actions when the wallet stays open past midnight.
+- Issue Token says what to enter when a subtoken's name holds a dot, for example the parent's name.
+- The fee shown for publishing in several parts follows the chosen rate instead of a fixed minimum per transaction.
+- A new transaction right after the last one waits for its change instead of being refused.
+- A network fee rate above the wallet's highest rate is kept at that highest rate instead of a small built-in one.
+- On Litecoin and Dogecoin, a website's request is checked with the protocol fee it will pay.
+
+### Changed
+- Import Wallet names BIP39 and Dogewallet in its wallet types.
+- Address details list "Set active" first for an address that is not active.
+- Dispensers describe their tokens as for sale instead of locked or escrowed, in every language.
+- When a website asks you to sign a transaction, the wallet waits for the change of your last one.
+
 ## [1.0.3] - 2026-12-30
 
 ### Added

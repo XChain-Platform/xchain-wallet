@@ -19,13 +19,10 @@ import {
     COUNTERWALLET_WORDLIST,
     isValidCounterwalletMnemonic,
 } from '../../../packages/core/src/crypto/counterwallet.js';
-import {
-    importPhraseFormat,
-    importPhraseFormatArg,
-} from '../../../packages/core/src/shared/utils/importPhraseCheck.js';
+import { importPhraseFormat } from '../../../packages/core/src/shared/utils/importPhraseCheck.js';
 
 const PASSWORD = 'correct-horse-battery';
-const REFUSAL = "This phrase doesn't pass the standard recovery phrase check. Choose FreeWallet / PartyWallet as the Wallet type.";
+const REFUSAL = "This phrase doesn't pass the standard recovery phrase check. Choose FreeWallet / Dogewallet / PartyWallet as the Wallet type.";
 
 // Deterministic draw so the test never depends on a lucky random phrase.
 function seededRandom(seed) {
@@ -114,13 +111,8 @@ describe('regular recovery phrase lane', () => {
 describe('importPhraseFormat', () => {
     it('keeps BIP39 and legacy wallet types strict', () => {
         expect(importPhraseFormat(TYPO_SHARED, false)).toBeNull();
-        expect(importPhraseFormat(TYPO_SHARED, true)).toBe('counterwallet');
+        expect(importPhraseFormat(TYPO_SHARED, true)).toBe('counterwallet-legacy');
         expect(importPhraseFormat(VALID_SHARED, false)).toBe('bip39');
-        expect(importPhraseFormat(VALID_SHARED, true)).toBe('counterwallet');
-    });
-
-    it('pins both accepted formats on the request', () => {
-        expect(importPhraseFormatArg('bip39')).toEqual({ format: 'bip39' });
-        expect(importPhraseFormatArg('counterwallet')).toEqual({ format: 'counterwallet-legacy' });
+        expect(importPhraseFormat(VALID_SHARED, true)).toBe('counterwallet-legacy');
     });
 });

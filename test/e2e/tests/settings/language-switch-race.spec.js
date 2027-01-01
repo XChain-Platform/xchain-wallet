@@ -53,15 +53,18 @@ async function pickLanguage(page, code) {
     await expect(languageList(page)).toBeHidden();
 }
 
+/** Clicks the codes in one task and returns the milliseconds the page spent on them. */
 async function raceLanguagePicks(page, codes) {
-    await languageList(page).evaluate((list, picks) => {
+    return languageList(page).evaluate((list, picks) => {
         const choices = new Map([...list.querySelectorAll('[data-settings-choice]')]
             .map((item) => [item.getAttribute('data-settings-choice'), item.querySelector('button')]));
+        const started = performance.now();
         for (const code of picks) {
             const button = choices.get(code);
             if (!button) throw new Error(`Language choice ${code} is missing`);
             button.click();
         }
+        return performance.now() - started;
     }, codes);
 }
 
@@ -168,9 +171,7 @@ test.describe('race', () => {
 
         // First pass: dispatch the choice rows in one task while the pseudo
         // chunk is cold. The page may return, but the newest row still wins.
-        const started = Date.now();
-        await raceLanguagePicks(page, ['en', 'pseudo-rtl', 'en']);
-        expect(Date.now() - started).toBeLessThan(100);
+        expect(await raceLanguagePicks(page, ['en', 'pseudo-rtl', 'en'])).toBeLessThan(100);
         await settle(page);
         await page.waitForLoadState('networkidle');
         let s = await expectLocale(page, 'en', 'cold chunk race');

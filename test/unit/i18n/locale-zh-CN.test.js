@@ -80,7 +80,7 @@ const translatedCapitalTokenKeys = new Map([
 ]);
 const protectedNames = [
     'Apple Watch', 'BarcodeDetector', 'Counterparty', 'Counterwallet', 'FreeWallet',
-    'PartyWallet', 'getUserMedia', 'Android', 'Chromium', 'Forkcoin',
+    'Dogewallet', 'PartyWallet', 'getUserMedia', 'Android', 'Chromium', 'Forkcoin',
     'iOS',
     'CoinGecko', 'Trezor', 'Ledger', 'Chrome', 'Apple', 'Google', 'Tor',
     'Cloudflare', 'Brave', 'Edge', 'Firefox', 'Safari', 'Sparrow', 'Coldcard',

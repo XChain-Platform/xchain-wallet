@@ -66,7 +66,7 @@ const messages = {
     'screen.MyTokens.createToken': 'トークンを作成',
     'screen.MyTokens.loading': '所有しているトークンを読み込み中',
     'screen.MyTokens.emptyTitle': '所有しているトークンはまだありません',
-    'screen.MyTokens.emptyBody': 'このウォレットが所有するトークンがここに表示されます。',
+    'screen.MyTokens.emptyBody': '使用中のアドレスが所有するトークンがここに表示されます。',
     'screen.MyTokens.noResultsBody': '絞り込み条件をリセットすると、すべてのトークンを表示できます。',
     'screen.MyTokens.supplyLocked': '供給量はロック済み',
     'screen.MyTokens.supplyUnlocked': '供給量はロック解除済み',

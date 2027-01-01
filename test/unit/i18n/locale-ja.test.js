@@ -36,7 +36,7 @@ const copiedIdentifierLowercaseTokens = new Set([
 ]);
 const protectedNames = [
     'Apple Watch', 'BarcodeDetector', 'Counterparty', 'Counterwallet', 'DevTools',
-    'FreeWallet', 'PartyWallet', 'Replace-by-Fee', 'getUserMedia',
+    'FreeWallet', 'Dogewallet', 'PartyWallet', 'Replace-by-Fee', 'getUserMedia',
     'Android', 'Chromium', 'Forkcoin', 'Mainnet', 'Regtest', 'Taproot', 'Testnet',
     'DeFi', 'iOS', 'iPhone', 'localhost', 'Tile', 'xchain-wallet',
     'CoinGecko', 'Trezor', 'Ledger', 'Chrome', 'Apple', 'Google', 'Tor',

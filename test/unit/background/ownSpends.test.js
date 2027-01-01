@@ -414,7 +414,7 @@ describe('every action the background signs over the same coins', () => {
             ['broadcast.signedTx', 'claims the raw transaction in its own wrapper'],
             ['broadcast.queue.broadcast', 'its coins are held through the queue entry'],
             ['tx.replace', 'replaces a transaction this wallet already holds the coins of'],
-            ['multisigSign.finalize', 'finalizes a session whose PSBT the cosigners built; no claim path yet'],
+            ['multisigSign.finalize', 'claims the session transaction in its own wrapper'],
         ]);
         const routes = [...BROADCAST_MESSAGE_TYPES].filter((type) => !type.endsWith('.hw') && !exempt.has(type));
         expect(routes).toEqual(expect.arrayContaining(['messaging.handshake', 'wallet.publishLabels', 'action.order']));

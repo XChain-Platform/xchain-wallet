@@ -5,6 +5,8 @@
 
 const messages = {
     'flows.broadcastQueue.unavailable': '保留中の送信を確認できませんでした。何も署名されていません。もう一度お試しください。',
+    'flows.changeWait.waiting': '前回のトランザクションのおつりを待っています。通常は1分もかかりません。',
+    'flows.changeWait.notReady': '前回のトランザクションは送信されましたが、そのおつりはまだ使用できません。1分ほど待ってから、もう一度お試しください。何も署名または送信されていません。',
     'flows.coinsSetAside.all': 'このアドレスのコインはすべて、未完了の一括送信のために確保されています。「一括送信」を開いて完了または終了してから、もう一度お試しください。',
     'flows.coinsSetAside.chosen': 'このトランザクションに必要なコインは、未完了の一括送信のために確保されています。別のコインを選ぶか、「一括送信」を開いて完了または終了してください。',
     'flows.coinsSetAside.rest': 'このアドレスで使えるコインだけでは足りません。残りのコインは未完了の一括送信のために確保されています。「一括送信」を開いて完了または終了してから、もう一度お試しください。',
@@ -49,6 +51,7 @@ const messages = {
     'flows.protocolFee.paidInPlural': 'プロトコル手数料は{ticker}で支払います',
     'flows.protocolFee.onlyWay':
         'このネットワークでは、プロトコル手数料を支払えるのは{ticker}だけです。',
+    'flows.protocolFee.coinOnScreen': 'この画面ではプロトコル手数料を{ticker}で支払います。',
     'flows.protocolFee.unverifiedNotice':
         '金額は確定していますが、ネットワークはコントラクトのアクションを事前に確認しないため、受け入れられるかを前もって判断できません。拒否された場合も手数料は消費されます。',
     'flows.protocolFee.unverifiedNoticeInParts': 'ネットワークはコントラクトのアクションを事前に確認しないため、受け入れられるかを前もって判断できません。拒否された場合も手数料は消費されます。',

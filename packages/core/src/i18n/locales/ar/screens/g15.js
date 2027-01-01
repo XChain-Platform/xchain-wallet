@@ -24,6 +24,8 @@ const messages = {
     'screen.TokenPicker.receiveEmptyBody': 'اختر شبكة لعرض عنوان استلام جديد لها.',
     'screen.TokenPicker.sendEmptyBody': 'ستظهر هنا أرصدة العملات والرموز المميزة القابلة للإرسال بعد استلام الأموال.',
     'screen.TokenPicker.networkEmptyBody': 'ستظهر أرصدة هذه الشبكة هنا بعد أن تستلم هذه المحفظة أموالًا.',
+    'screen.TokenPicker.heldElsewhereFrom': 'يحتوي عنوان آخر في هذه المحفظة على {tokens}. اختر ذلك العنوان في حقل عنوان المصدر.',
+    'screen.TokenPicker.heldElsewhereActive': 'يحتوي عنوان آخر في هذه المحفظة على {tokens}. عيّن ذلك العنوان نشطًا لاستخدامه هنا.',
     'screen.TokenPicker.onPlatform': 'على المنصة',
     'screen.TokenPicker.searchingPlatform': 'جارٍ البحث في المنصة',
 

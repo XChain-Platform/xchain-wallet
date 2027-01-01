@@ -190,7 +190,7 @@ describe('View Address Actions list (G101)', () => {
         await open(WATCH);
 
         const list = screen.getByRole('list', { name: 'Actions' });
-        expect(rowTitles(list)).toEqual(['Receive', 'Edit label', 'On-chain prefs', 'Unhide', 'Set active', 'Secret key', 'Explorer', 'Delete']);
+        expect(rowTitles(list)).toEqual(['Set active', 'Receive', 'Edit label', 'On-chain prefs', 'Unhide', 'Secret key', 'Explorer', 'Delete']);
         const secret = within(list).getByRole('button', { name: /^Secret key/ });
         // An off ActionList row stays focusable and announces why it is off.
         expect(secret).toHaveAttribute('aria-disabled', 'true');

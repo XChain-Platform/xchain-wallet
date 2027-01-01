@@ -73,7 +73,7 @@ const messages = {
     "screen.MyTokens.createToken": "토큰 만들기",
     "screen.MyTokens.loading": "소유한 토큰 불러오는 중",
     "screen.MyTokens.emptyTitle": "아직 소유한 토큰 없음",
-    "screen.MyTokens.emptyBody": "이 지갑이 소유한 토큰이 여기에 표시됩니다.",
+    "screen.MyTokens.emptyBody": "활성 주소가 소유한 토큰이 여기에 표시됩니다.",
     "screen.MyTokens.noResultsBody": "필터를 초기화하면 모든 토큰을 볼 수 있습니다.",
     "screen.MyTokens.supplyLocked": "공급량 잠김",
     "screen.MyTokens.supplyUnlocked": "공급량 잠금 해제됨",

@@ -11,6 +11,7 @@
 import { rawTxid, readSignedRawTx } from '../signers/verifySignedTx.js';
 import { sigopAdjustedVsize } from './txVsize.js';
 import { Transaction } from 'bitcoinjs-lib';
+import { displayRateToPerByte, fetchNativeSendFeeTiers } from './feeEstimate.js';
 
 function bytesToHex(bytes) {
     let out = '';
@@ -155,6 +156,29 @@ export function psbtFeeRateInfo(value) {
         rawVsize: unsignedBytes.length,
         adjustedVsize: sigopAdjustedVsize(tx, prevouts),
     };
+}
+
+/** How many times the wallet's own fast rate a network fee pays before the review warns. */
+export const FEE_FAR_ABOVE_RATE = 5;
+
+/**
+ * Whether any of these unsigned transactions pays far above the wallet's fast rate.
+ * False when its fee cannot be read. Each input counts with a generous signature, so
+ * the rate never reads higher than it is.
+ *
+ * @param {{ psbts: unknown[], messaging?: any, chainId: string, chainRegistry: any }} args
+ * @returns {Promise<boolean>}
+ */
+export async function isFeeFarAboveRate({ psbts, messaging, chainId, chainRegistry }) {
+    const tiers = await fetchNativeSendFeeTiers({ messaging, chainId, chainRegistry });
+    const fast = displayRateToPerByte(tiers?.unit, tiers?.fast?.rateValue);
+    return fast > 0 && psbts.some((psbt) => {
+        let parts = null;
+        try { parts = psbtFeeParts(psbt); } catch { /* read as unknown */ }
+        if (!parts) return false;
+        const size = parts.prevouts.reduce((sum, { script }) => sum + (script.length === 23 ? 260 : 110), parts.unsignedBytes.length);
+        return Number(parts.fee) > FEE_FAR_ABOVE_RATE * fast * size;
+    });
 }
 
 function sameUnsignedTransaction(expected, actual) {

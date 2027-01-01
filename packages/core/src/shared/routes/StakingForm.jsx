@@ -2127,6 +2127,7 @@ export function StakingForm({
             <TokenPicker
                 purpose="send"
                 walletId={walletId}
+                from={{ chainId, address: fromAddress?.address }}
                 // A contract stake locks a token; the network coin cannot be staked.
                 kindFilter="tokens"
                 kindLocked

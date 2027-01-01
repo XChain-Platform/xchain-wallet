@@ -118,6 +118,14 @@ export const NAME_SALE_IN_FLIGHT_NAME = 'NameSaleInFlightError';
 /** Error name for an action refused because other sends of this wallet hold the coins it needs. */
 export const COINS_HELD_NAME = 'CoinsHeldError';
 
+/** Error code of a `CoinsHeldError` whose holding sends all went out: only their change is missing. */
+export const CHANGE_NOT_READY_CODE = 'CHANGE_NOT_READY';
+
+/** The sentence for an action that stopped waiting for the change of the last transaction. */
+export function changeNotReadyMessage() {
+    return t('flows.changeWait.notReady');
+}
+
 /**
  * The sentence for an action that needs coins an unfinished large send set aside.
  *

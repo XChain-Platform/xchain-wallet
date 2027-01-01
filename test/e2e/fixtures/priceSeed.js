@@ -342,6 +342,14 @@ export const SYNTHETIC_ROUNDS = Object.freeze([
 const SYNTHETIC = new Set(SYNTHETIC_ROUNDS);
 
 /**
+ * Rounds a spec writes to give one user oracle feed the coin price of its own
+ * day. Kept out of `SYNTHETIC_ROUNDS`, because that family is stamped forward
+ * to stay fresh and the price would leave the feed's day again. Cleared with
+ * that family, so none of them outranks a venue's own oracle later.
+ */
+export const FEED_DAY_ROUNDS = Object.freeze([777100002, 777100003]);
+
+/**
  * Lowest synthetic round any XChain fixture writes. A finalized row below it came
  * from a real oracle, not from this seed or a sibling seed (the DOGE setups write
  * 990001-990012 on the same venues), so the live-oracle check keys on it.
@@ -853,7 +861,7 @@ export function writeRowsScript(rows, { chainTime } = {}) {
     `, {
         ROWS: rows,
         PRICE_SEED_MARKER_FLOOR,
-        SYNTHETIC_ROUNDS,
+        SYNTHETIC_ROUNDS: [...SYNTHETIC_ROUNDS, ...FEED_DAY_ROUNDS],
         STALE_BEFORE: Number(chainTime) > 0 ? Number(chainTime) - ORACLE_MAX_PRICE_AGE_SECONDS : null,
     }, [writePriceSeedRows, clearStaleSeedRows]);
 }

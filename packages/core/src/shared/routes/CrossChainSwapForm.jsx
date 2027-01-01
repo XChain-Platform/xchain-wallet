@@ -421,7 +421,7 @@ export function CrossChainSwapForm({ walletId, onBack }) {
     // the native-coin output IS the protocol fee; without it the SWAP
     // confirms and the indexer rejects it "insufficient fee (native coin output
     // required)" while this form reports the swap as open.
-    const nativeFee = useNativeFee(giveChainId);
+    const nativeFee = useNativeFee(giveChainId, { messaging, chainId: giveChainId });
 
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId: giveChainId, chainRegistry }),
@@ -534,7 +534,7 @@ export function CrossChainSwapForm({ walletId, onBack }) {
                 from,
                 actionData: { action: 'SWAP', params: swapParams },
                 encoderOpts: {
-                    payFeeInNativeCoin: nativeFee.flag || undefined,
+                    payFeeInNativeCoin: nativeFee.flag,
                     ...(feePerKb != null ? { feePerKb } : {}),
                 },
                 onApprove: (prebuiltPsbt) => {
@@ -940,6 +940,7 @@ export function CrossChainSwapForm({ walletId, onBack }) {
             <TokenPicker
                 purpose="send"
                 walletId={walletId}
+                from={{ chainId: giveChainId, address: fromAddress?.address }}
                 title={t('screen.CrossChainOrderForm.selectGiveToken', {}, "Select Give Token")}
                 // Lists every network; the picked asset's chain becomes
                 // the give network (a new chain clears the give side first).

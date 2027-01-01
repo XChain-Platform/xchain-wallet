@@ -10,7 +10,7 @@ const messages = {
     'screen.DispenserDetail.dispenserActions': 'Dispenser actions',
     'screen.DispenserDetail.dispenserIsNotOpen': "Dispenser isn't open",
     'screen.DispenserDetail.eachDispenseGivesLabel': 'Each dispense gives',
-    'screen.DispenserDetail.inEscrow': 'In escrow',
+    'screen.DispenserDetail.inEscrow': 'For sale',
     'screen.DispenserDetail.notOpenDoesNotSell': "This dispenser isn't open, so it doesn't sell right now.",
     'screen.DispenserDetail.payToBuy': 'Pay to buy',
     'screen.DispenserDetail.pricePerDispense': 'Price per dispense',

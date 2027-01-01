@@ -1337,6 +1337,7 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
             <TokenPicker
                 purpose="receive"
                 walletId={walletId}
+                from={{ chainId, address: fromAddress?.address }}
                 title={t('projectRoster.pickerTitle')}
                 networkFilter={coinFromChainId(chainId)}
                 chainIdFilter={chainId}

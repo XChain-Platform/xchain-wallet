@@ -24,7 +24,9 @@ import {
 import { BalancesUncheckedState, useBalancesUnchecked } from '../components/BalancesUncheckedState.jsx';
 import { bridgeDisplayTick } from './BridgeTick.js';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
+import { readActiveAddresses } from '../utils/activeAddresses.js';
 import { loadBalancesByChain } from '../utils/chainBalanceLoader.js';
+import { balancesOfShown } from '../utils/displayBalances.js';
 import { userFacingMessage } from '../utils/userFacingMessage.js';
 import { useSettings } from '../hooks/useSettings.js';
 import {
@@ -79,6 +81,22 @@ function hasSpendableBalance(row) {
     }
 }
 
+// A bridged copy is stored origin-rooted ('BTC.PEPECASH') and must not be
+// listed by its wire name, which reads as a subasset of a token called BTC.
+// Only the label moves: the row's own `tick`, which a selection hands back and
+// the search still matches, is untouched.
+function withBridgeName(row) {
+    const { label, origin } = bridgeDisplayTick(row.tick, coinFromChainId(row.chainId));
+    return origin ? { ...row, displayName: `${label} (from ${origin})` } : row;
+}
+
+// The first three names of tokens another address holds, then how many more.
+function namesOf(rows) {
+    const names = [...new Set(rows.map((row) => withBridgeName(row).displayName || row.tick))];
+    const more = names.length > 3 ? ` +${names.length - 3}` : '';
+    return `${names.slice(0, 3).join(', ')}${more}`;
+}
+
 // A plain decimal ("1234.5") as the atomic digits and places a balance row
 // carries, or null for anything that is not a non-negative decimal.
 function decimalToAtomic(value) {
@@ -129,6 +147,10 @@ function explicitPickerRow(entry, walletRow, balanceReadFailed) {
  * own state. Hidden tokens (§27.4 / G073) are excluded; pinned tokens
  * (§27.3 / G072) sort to the top.
  *
+ * Balances are those of one address per chain, never a total: the form's own
+ * `from` address on its chain, the active address on every other. Tokens only
+ * another address holds are not listed; one sentence says where they are.
+ *
  * `rows` is how a form whose eligible tokens are not the wallet's balances
  * (a contract's holdings on Withdraw, the tokens this wallet owns on Bind)
  * still opens this one picker: the list is exactly those rows, under the same
@@ -150,6 +172,7 @@ function explicitPickerRow(entry, walletRow, balanceReadFailed) {
  * @param {'send' | 'receive'} [props.purpose]  defaults to 'receive'
  * @param {string} props.walletId
  * @param {string} [props.accountId]
+ * @param {{ chainId?: string | null, address?: string | null }} [props.from] the form's From address; without it the active address counts
  * @param {string} [props.networkFilter]
  * @param {string} [props.chainIdFilter] exact chain to show within a coin-family filter
  * @param {(coin: string) => void} [props.onNetworkFilterChange]
@@ -175,6 +198,7 @@ export function TokenPicker({
     purpose = 'receive',
     walletId,
     accountId,
+    from,
     networkFilter: networkFilterProp,
     chainIdFilter,
     onNetworkFilterChange: onNetworkFilterChangeProp,
@@ -223,6 +247,7 @@ export function TokenPicker({
         reload: null,
         balances: null,
         addressesByChain: null,
+        activeByChain: null,
         error: null,
         slowChainIds: [],
         pendingCount: 0,
@@ -233,6 +258,14 @@ export function TokenPicker({
         && balanceLoad.reload === balanceReload;
     const balances = balanceLoadMatches ? balanceLoad.balances : null;
     const addressesByChain = balanceLoadMatches ? balanceLoad.addressesByChain : null;
+    const activeByChain = balanceLoadMatches ? balanceLoad.activeByChain : null;
+    const fromChainId = from?.chainId || null;
+    const fromAddress = from?.address || null;
+    // An explicit list names its own tokens, so its rows keep the wallet's whole balance.
+    const shownBalances = useMemo(() => (explicit || !balances ? balances : balancesOfShown(balances, {
+        ...activeByChain,
+        ...(fromChainId && fromAddress ? { [fromChainId]: { address: fromAddress } } : {}),
+    })), [explicit, balances, activeByChain, fromChainId, fromAddress]);
     const loadError = balanceLoadMatches ? balanceLoad.error : null;
     const slowChainIds = balanceLoadMatches ? balanceLoad.slowChainIds : [];
     const pendingChainCount = balanceLoadMatches ? balanceLoad.pendingCount : 0;
@@ -272,13 +305,14 @@ export function TokenPicker({
     useEffect(() => {
         if (!walletId || !needsWalletBalances) return undefined;
         let cancelled = false;
-        const pendingLoad = {
+        let pendingLoad = {
             walletId,
             accountId,
             isReceive,
             reload: balanceReload,
             balances: null,
             addressesByChain: null,
+            activeByChain: null,
             error: null,
             slowChainIds: [],
             pendingCount: 0,
@@ -286,6 +320,13 @@ export function TokenPicker({
         setBalanceLoad(pendingLoad);
         (async () => {
             try {
+                // Read before any balance, so no total is ever listed.
+                if (!explicit) {
+                    const active = await readActiveAddresses(messaging, walletId, accountId);
+                    if (cancelled) return;
+                    pendingLoad = { ...pendingLoad, activeByChain: active };
+                    setBalanceLoad(pendingLoad);
+                }
                 // Receive needs addresses-by-chain too: it surfaces every
                 // chain the wallet has an address on (even zero-balance) and
                 // drives the platform token search. Send only needs balances.
@@ -388,7 +429,7 @@ export function TokenPicker({
             }
         })();
         return () => { cancelled = true; };
-    }, [walletId, accountId, messaging, isReceive, balanceReload, needsWalletBalances]);
+    }, [walletId, accountId, messaging, isReceive, explicit, balanceReload, needsWalletBalances]);
 
     const receiveChainKey = isReceive && addressesByChain
         ? flowsLib.offerableChainIds({
@@ -403,7 +444,7 @@ export function TokenPicker({
             if (!Array.isArray(explicitRows)) return [];
             const walletRows = new Map();
             if (needsWalletBalances) {
-                for (const row of buildBalanceRows(balances, chainRegistry)) {
+                for (const row of buildBalanceRows(shownBalances, chainRegistry)) {
                     walletRows.set(`${row.chainId}:${row.tick}`, row);
                 }
             }
@@ -422,7 +463,7 @@ export function TokenPicker({
             }
             return out;
         }
-        const rowsFromBalances = buildBalanceRows(balances, chainRegistry);
+        const rowsFromBalances = buildBalanceRows(shownBalances, chainRegistry);
         // Ensure every active chain contributes a native Receive row, even
         // before its first address exists or it has a balance.
         if (!isReceive || !addressesByChain) return rowsFromBalances;
@@ -438,7 +479,7 @@ export function TokenPicker({
             if (row) synthesized.push(row);
         }
         return synthesized.length > 0 ? [...rowsFromBalances, ...synthesized] : rowsFromBalances;
-    }, [balances, addressesByChain, isReceive, explicit, explicitRows, needsWalletBalances, loadError, receiveChainKey]);
+    }, [shownBalances, addressesByChain, isReceive, explicit, explicitRows, needsWalletBalances, loadError, receiveChainKey]);
 
     const coinFamilies = useMemo(() => {
         const seen = new Set();
@@ -452,53 +493,33 @@ export function TokenPicker({
     }, [allRows]);
 
     const tokenQueryTrim = tokenQuery.trim().toLowerCase();
+    const matchesFilters = useCallback((r) => {
+        if (chainIdFilter && r.chainId !== chainIdFilter) return false;
+        if (networkFilter !== 'all' && coinFromChainId(r.chainId) !== networkFilter) return false;
+        if (kindFilter === 'coins' && r.kind !== 'native') return false;
+        if (kindFilter === 'tokens' && r.kind === 'native') return false;
+        if (!tokenQueryTrim) return true;
+        const tick = String(r.tick || '').toLowerCase();
+        const name = String(r.displayName || '').toLowerCase();
+        // The chain id is matched only when the query is a chain:tick pair, so "bitcoin" does not match every row on the bitcoin chain.
+        const assetId = tokenQueryTrim.includes(':') ? `${r.chainId || ''}:${r.tick || ''}`.toLowerCase() : '';
+        return tick.includes(tokenQueryTrim)
+            || name.includes(tokenQueryTrim)
+            || (assetId !== '' && assetId.includes(tokenQueryTrim));
+    }, [networkFilter, chainIdFilter, kindFilter, tokenQueryTrim]);
     const rows = useMemo(() => {
         // A caller's explicit rows are the eligible set as given, zero included.
-        let next = (isReceive || explicit)
+        const eligible = (isReceive || explicit)
             ? allRows
             : allRows.filter(hasSpendableBalance);
-        if (chainIdFilter) {
-            next = next.filter((r) => r.chainId === chainIdFilter);
-        }
-        if (networkFilter !== 'all') {
-            next = next.filter((r) => coinFromChainId(r.chainId) === networkFilter);
-        }
-        if (kindFilter === 'coins') {
-            next = next.filter((r) => r.kind === 'native');
-        } else if (kindFilter === 'tokens') {
-            next = next.filter((r) => r.kind !== 'native');
-        }
-        if (tokenQueryTrim) {
-            next = next.filter((r) => {
-                const tick = String(r.tick || '').toLowerCase();
-                const name = String(r.displayName || '').toLowerCase();
-                // The chain id is matched only when the query is a chain:tick pair, so "bitcoin" does not match every row on the bitcoin chain.
-                const assetId = tokenQueryTrim.includes(':') ? `${r.chainId || ''}:${r.tick || ''}`.toLowerCase() : '';
-                return tick.includes(tokenQueryTrim)
-                    || name.includes(tokenQueryTrim)
-                    || (assetId !== '' && assetId.includes(tokenQueryTrim));
-            });
-        }
-        // A bridged copy is stored origin-rooted ('BTC.PEPECASH') and must not
-        // be listed by its wire name: on a picker the rooted string reads as a
-        // subasset of a token called BTC. Named here rather than in BalanceList
-        // so the rows' own `tick` (what a selection hands back, and what the
-        // action is composed against) is untouched - only the label moves.
-        // Search still matches the rooted form above, which is what someone
-        // pasting a ticker from the explorer will type.
-        next = next.map((r) => {
-            const { label, origin } = bridgeDisplayTick(r.tick, coinFromChainId(r.chainId));
-            if (!origin) return r;
-            return { ...r, displayName: `${label} (from ${origin})` };
-        });
-        const sorted = sortByChainThenAsset(next);
+        const sorted = sortByChainThenAsset(eligible.filter(matchesFilters).map(withBridgeName));
         return isReceive
             ? [
                 ...sorted.filter(hasSpendableBalance),
                 ...sorted.filter((row) => !hasSpendableBalance(row)),
             ]
             : sorted;
-    }, [allRows, isReceive, explicit, networkFilter, chainIdFilter, kindFilter, tokenQueryTrim]);
+    }, [allRows, isReceive, explicit, matchesFilters]);
 
     const hiddenSet = useMemo(() => new Set(hiddenTokens), [hiddenTokens]);
     const pinnedSet = useMemo(() => new Set(pinnedTokens), [pinnedTokens]);
@@ -606,6 +627,29 @@ export function TokenPicker({
             clearTimeout(handle);
         };
     }, [platformChainKey, explicitSearch, tokenQuery, kindFilter, networkFilter, chainIdFilter, messaging, localKeySet, platformReload]);
+
+    const everyRow = useMemo(() => (explicit ? [] : buildBalanceRows(balances, chainRegistry)), [explicit, balances]);
+    // What only another address holds, out of the balances already read. A
+    // Receive list takes any token, so it says this only when a search finds none.
+    const elsewhere = useMemo(() => {
+        if (isReceive && (!tokenQueryTrim || platformBusy)) return [];
+        const listed = new Set([
+            ...(isReceive ? allRows : allRows.filter(hasSpendableBalance)),
+            ...platformResults,
+        ].map((r) => `${r.chainId}:${r.tick}`));
+        return everyRow.filter((r) => (
+            hasSpendableBalance({ quantity: r.quantity })
+            && matchesFilters(r)
+            && !listed.has(`${r.chainId}:${r.tick}`)
+            && !hiddenSet.has(`${r.chainId}:${r.tick}`)
+        ));
+    }, [everyRow, isReceive, tokenQueryTrim, platformBusy, platformResults, allRows, matchesFilters, hiddenSet]);
+    const inFrom = elsewhere.filter((r) => r.chainId === fromChainId);
+    const notInFrom = elsewhere.filter((r) => r.chainId !== fromChainId);
+    const elsewhereHint = [
+        inFrom.length > 0 ? t('screen.TokenPicker.heldElsewhereFrom', { tokens: namesOf(inFrom) }, 'Another address in this wallet holds {tokens}. Choose that address in From.') : '',
+        notInFrom.length > 0 ? t('screen.TokenPicker.heldElsewhereActive', { tokens: namesOf(notInFrom) }, 'Another address in this wallet holds {tokens}. Set that address active to use it here.') : '',
+    ].filter(Boolean).join(' ');
 
     const resetFilters = () => {
         setTokenQuery('');
@@ -766,8 +810,8 @@ export function TokenPicker({
     // confidence over a token the address was holding. Where the read is known
     // to be incomplete, say so instead of asserting an absence.
     const partialRead = useMemo(() => {
-        if (!balances || typeof balances !== 'object') return false;
-        for (const entries of Object.values(balances)) {
+        if (!shownBalances || typeof shownBalances !== 'object') return false;
+        for (const entries of Object.values(shownBalances)) {
             if (!Array.isArray(entries)) continue;
             for (const entry of entries) {
                 if (entry?.error) return true;
@@ -776,7 +820,7 @@ export function TokenPicker({
             }
         }
         return false;
-    }, [balances]);
+    }, [shownBalances]);
 
     // The caller's list itself is empty, so no filter could bring a row back:
     // say the caller's words and offer no reset.
@@ -787,6 +831,8 @@ export function TokenPicker({
         ? t('screen.TokenPicker.incompleteBalanceTitle', undefined, 'Incomplete balance data')
         : tokenQueryTrim
             ? t('screen.TokenPicker.noMatchesTitle', undefined, 'No matching balances')
+            : elsewhereHint
+            ? t('screen.TokenPicker.noTokensTitle', undefined, 'No tokens to choose')
             : (networkFilter === 'all'
                 ? (isReceive
                     ? t('screen.TokenPicker.noReceiveBalancesTitle', undefined, 'No balances to receive against yet')
@@ -796,6 +842,8 @@ export function TokenPicker({
         ? (explicitEmptyBody || t('screen.TokenPicker.explicitEmptyBody', undefined, 'Tokens this form can use appear here.'))
         : partialRead
         ? t('screen.TokenPicker.incompleteBalanceBody', undefined, "Some token balances couldn't be read, so this list may be incomplete.")
+        : elsewhereHint
+        ? undefined
         : tokenQueryTrim
         ? t('screen.TokenPicker.noMatchesBody', { query: tokenQuery.trim() }, 'No balances match "{query}".')
         : (networkFilter === 'all'
@@ -869,6 +917,7 @@ export function TokenPicker({
                             onAction={filtersActive && !explicitEmpty ? resetFilters : undefined}
                         />
                     ) : null}
+                    {elsewhereHint ? <div className={styles.elsewhere}><Notice variant="info">{elsewhereHint}</Notice></div> : null}
                     {(platformResults.length > 0 || platformBusy || platformError) ? (
                         <div className={styles.platformSection}>
                             <SectionHeader title={t('screen.TokenPicker.onPlatform', undefined, 'On the platform')} />

@@ -54,6 +54,7 @@ afterEach(() => {
 function makeMessaging({ wallets = ['wallet-old', 'wallet-new'] } = {}) {
     return {
         getAddressesByChain: vi.fn(async (walletId) => (walletId === 'wallet-old' ? LEGACY_BY_CHAIN : NEW_BY_CHAIN)),
+        verifyVaultPassword: vi.fn().mockResolvedValue({ ok: true }),
         addImportedWallet: vi.fn().mockResolvedValue({ walletId: 'wallet-new' }),
         listWallets: vi.fn(async () => wallets.map((id) => ({ id }))),
     };
@@ -78,8 +79,7 @@ function mount(messaging, props = {}) {
 
 async function upgradeToDone(messaging) {
     const mounted = mount(messaging);
-    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'password1' } });
-    fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: 'password1' } });
+    fireEvent.change(screen.getByLabelText('Vault password'), { target: { value: 'password1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Generate Recovery Phrase' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Reveal Recovery Phrase' }));
     fireEvent.click(screen.getByRole('checkbox'));

@@ -17,7 +17,7 @@
 //     before anything was signed. Its own message is built for logs
 //     ("native-coin fee pre-flight failed (dust): 0.00002000 is below the
 //     dust threshold"); nativeFeeErrorMessage is the sentence that says what
-//     to do about it, and knows the advice differs off Bitcoin, where there
+//     to do about it, and knows the advice differs where there
 // is no XCHAIN lane to fall back to.
 //
 //   SDKEncoderError - the xchain-sdk encoder client refused or could not
@@ -54,8 +54,11 @@ import { broadcastFailureKindFromError, isSpendConflictRejection, refusalNamesSe
 import { OFFER_LIFECYCLE_REFUSAL } from '../../flows/marketExpiry.js';
 import { groupRuleApplies } from '../../flows/deployOutcome.js';
 import { isNativeFeeMandatory } from '../../registry/nativeFee.js';
+import { xchainFeeKnownAccepted } from './feeScheduleCache.js';
 import {
     BROADCAST_QUEUE_UNAVAILABLE_NAME,
+    CHANGE_NOT_READY_CODE,
+    changeNotReadyMessage,
     COINS_HELD_NAME,
     INPUTS_ALREADY_SPENT_NAME,
     NAME_SALE_IN_FLIGHT_NAME,
@@ -243,8 +246,9 @@ export function recordedContractBlockLimitMessage(entry, { coinTicker } = {}) {
     if (action !== 'EXECUTE' && action !== 'DEPLOY') return '';
     const raw = entry?.raw && typeof entry.raw === 'object' ? entry.raw : {};
     const feeMode = Number(raw.fee_payment_mode ?? raw.FEE_PAYMENT_MODE ?? raw.feePaymentMode);
-    // Litecoin and Dogecoin take the protocol fee in coin only.
-    const paidInCoin = feeMode === 1 || isNativeFeeMandatory(entry.chainId || coinTicker);
+    // A recorded mode wins. Without one, Litecoin and Dogecoin took the fee in coin.
+    const paidInCoin = feeMode === 1
+        || (feeMode !== 2 && isNativeFeeMandatory(entry.chainId || coinTicker));
     const contractFeePaidInNativeCoin = paidInCoin ? true : feeMode === 2 ? false : undefined;
     const actionFormat = Number(raw.action_format ?? raw.ACTION_FORMAT ?? raw.actionFormat);
     return contractBlockLimitMessage(raw.status ?? raw.STATUS ?? entry?.status, {
@@ -660,7 +664,9 @@ export function submitFailureMessage(
         // it refused ("mint exceeds MINT_ADDRESS_MAX"). The general filter
         // reads that field name as an error code and would hide the one thing
         // the user can act on, so the verdict gets the protocol-refusal check.
-        const copy = nativeFeeErrorMessage(err, { coinTicker, mandatory, chainId, networkKind });
+        const copy = nativeFeeErrorMessage(err, {
+            coinTicker, mandatory, chainId, networkKind, xchainAccepted: xchainFeeKnownAccepted(chainId),
+        });
         return isShowableRefusal(copy) ? copy : userFacingMessage(copy, generic);
     }
     // The oracle pre-flight's refusal names its remedy only through the
@@ -698,6 +704,8 @@ export function submitFailureMessage(
     if (/** @type {any} */ (err)?.name === BROADCAST_QUEUE_UNAVAILABLE_NAME) {
         return userFacingMessage(broadcastQueueUnavailableMessage(), generic);
     }
+    // The sentence already says that nothing was signed or sent.
+    if (/** @type {any} */ (err)?.code === CHANGE_NOT_READY_CODE) return changeNotReadyMessage();
     // Another send from this wallet is spending or holding these inputs, so the
     // background refused this one before signing. The sentence is the wallet's own
     // and names the way forward; the tail would read it as wire text.

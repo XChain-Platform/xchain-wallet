@@ -64,7 +64,7 @@
 //       --config=playwright.regtest.config.js tests/onboarding/pair-partner.regtest.spec.js
 
 import {
-    expect, test, createWallet, fillPairAnotherPhone,
+    expect, test, answerPhraseWalletQuestion, createWallet, fillPairAnotherPhone,
     LICENSE_ACCEPTED_AT_KEY, LICENSE_ACCEPTED_VERSION_KEY,
 } from '../../fixtures/wallet.js';
 import { launchWithQrCamera } from '../../fixtures/qrCamera.js';
@@ -141,6 +141,7 @@ async function pairLaneToExchange(page, { role, mnemonic, name, url = '/' }) {
     // about, not the mode string.
     await fillPairAnotherPhone(page, { words: mnemonic, name, password: PASSWORD, walletMode: role });
     await page.getByRole('button', { name: 'Continue' }).click();
+    await answerPhraseWalletQuestion(page, page.getByRole('button', { name: 'Copy Pairing Code' }));
 
     // Argon2id on the import, then the host derives an account node per active
     // chain. Both are slow enough to need the long budget. Race the code box

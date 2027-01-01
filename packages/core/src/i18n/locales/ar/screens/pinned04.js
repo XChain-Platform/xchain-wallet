@@ -8,7 +8,7 @@ const messages = {
     'screen.DispenserDetail.dispenserActions': 'إجراءات الموزع',
     'screen.DispenserDetail.dispenserIsNotOpen': 'الموزع غير مفتوح',
     'screen.DispenserDetail.eachDispenseGivesLabel': 'تعطي كل عملية صرف',
-    'screen.DispenserDetail.inEscrow': 'في الضمان',
+    'screen.DispenserDetail.inEscrow': 'معروض للبيع',
     'screen.DispenserDetail.notOpenDoesNotSell': 'هذا الموزع غير مفتوح، لذلك لا يبيع حاليًا.',
     'screen.DispenserDetail.payToBuy': 'الدفع للشراء',
     'screen.DispenserDetail.pricePerDispense': 'السعر لكل عملية صرف',

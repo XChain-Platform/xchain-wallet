@@ -12,8 +12,11 @@
 //
 // A broadcast that ends without an answer may have been delivered, and a node
 // that says a coin is spent may be describing this very transaction. Only a
-// positive answer is returned: the tracker refreshes about once a minute, so
+// positive answer counts there: the tracker refreshes about once a minute, so
 // "not found" proves nothing and no caller may read it as "not sent".
+//
+// A coin that an older payment spends is asked about with `mayBeOnNetwork`, where
+// only the encoder's clear "not here" ends the hold and a failed lookup keeps it.
 
 import {
     classifyBroadcastFailure, isAlreadyOnNetworkRejection, isBroadcastUnanswered,
@@ -29,24 +32,43 @@ export const MAYBE_LANDED_MESSAGE = 'The coins this transaction spends appear sp
 
 /** Statuses the encoder gives a transaction it can see. */
 const SEEN_STATUS = new Set(['mempool', 'chain']);
+/** The status it gives when its node and its tracker both answered and neither has it. */
+const ABSENT_STATUS = 'unknown';
 
-async function anyReadFinds({ sdk, txid, address }) {
+// True when a read finds the transaction, false when the encoder says it is not
+// there, null when nothing could be said.
+async function lookUp({ sdk, txid, address }) {
     const encoder = sdk?.encoder;
+    let absent = false;
     // Ask the encoder by txid first: its node's mempool holds a send whose change moved address.
     if (typeof encoder?.rpc === 'function') {
         try {
             const res = await encoder.rpc('get_tx_status', { txid });
             if (SEEN_STATUS.has(res?.status)) return true;
+            absent = res?.status === ABSENT_STATUS;
         } catch { /* fall through to the older reads */ }
     }
     const status = await legChainStatus({ sdk, txid, address });
     if (status === 'confirmed' || status === 'mempool') return true;
-    if (typeof sdk?.getTransaction !== 'function') return false;
+    const notFound = absent ? false : null;
+    if (typeof sdk?.getTransaction !== 'function') return notFound;
     const recorded = await probeTxInclusion({
         sdk: { getTransaction: (query, type) => sdk.getTransaction(query, type) },
         txids: [txid],
     });
-    return recorded.has(txid);
+    return recorded.has(txid) ? true : notFound;
+}
+
+async function lookUpInTime({ sdk, txid, address = null, limitMs = LANDED_LOOKUP_MS }) {
+    const wanted = String(txid ?? '').trim().toLowerCase();
+    if (!sdk || !/^[0-9a-f]{64}$/.test(wanted)) return null;
+    let timer;
+    const limit = new Promise((resolve) => { timer = setTimeout(() => resolve(null), limitMs); });
+    try {
+        return await Promise.race([lookUp({ sdk, txid: wanted, address }).catch(() => null), limit]);
+    } finally {
+        clearTimeout(timer);
+    }
 }
 
 /**
@@ -56,19 +78,19 @@ async function anyReadFinds({ sdk, txid, address }) {
  * @param {{ sdk: any, txid: unknown, address?: string | null, limitMs?: number }} args
  * @returns {Promise<boolean>}
  */
-export async function isOnNetwork({ sdk, txid, address = null, limitMs = LANDED_LOOKUP_MS }) {
-    const wanted = String(txid ?? '').trim().toLowerCase();
-    if (!sdk || !/^[0-9a-f]{64}$/.test(wanted)) return false;
-    let timer;
-    const limit = new Promise((resolve) => { timer = setTimeout(() => resolve(false), limitMs); });
-    try {
-        return await Promise.race([
-            anyReadFinds({ sdk, txid: wanted, address }).catch(() => false),
-            limit,
-        ]);
-    } finally {
-        clearTimeout(timer);
-    }
+export async function isOnNetwork(args) {
+    return (await lookUpInTime(args)) === true;
+}
+
+/**
+ * Report whether this transaction may still be on the network: true unless the
+ * encoder answers that neither its node nor its tracker has it. It never throws.
+ *
+ * @param {{ sdk: any, txid: unknown, address?: string | null, limitMs?: number }} args
+ * @returns {Promise<boolean>}
+ */
+export async function mayBeOnNetwork(args) {
+    return (await lookUpInTime(args)) !== false;
 }
 
 /**

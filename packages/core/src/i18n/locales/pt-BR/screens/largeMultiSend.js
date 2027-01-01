@@ -126,6 +126,7 @@ const messages = {
     'screen.LargeMultiSend.groupTitle.coming': 'Esperando em outro envio',
     'screen.LargeMultiSend.groupTitle.unpaid': 'Ainda não pagos',
     'screen.LargeMultiSend.stopNext.end': 'Encerre este envio para liberar as outras moedas dele.',
+    'screen.LargeMultiSend.deviceNotice': 'Termine esta lista no dispositivo em que você a começou. Outro dispositivo não sabe quem já foi pago.',
     'screen.LargeMultiSend.stopNext.checkFirst': 'Confira em um explorador de blocos quem já foi pago antes de pagar mais alguém.',
     'screen.LargeMultiSend.stopNext.endThenPay': 'Encerre este envio para liberar as outras moedas dele e depois pague com uma lista nova as pessoas que ainda não foram pagas.',
     'screen.LargeMultiSend.stopNext.payUnpaid': 'Para pagar as pessoas que ainda não foram pagas, salve a lista delas agora e depois inicie um novo envio em massa com ela. Esta página não abre de novo. Se você carregar o mesmo arquivo, a carteira mostra quem já foi pago e permite pagar somente os outros.',

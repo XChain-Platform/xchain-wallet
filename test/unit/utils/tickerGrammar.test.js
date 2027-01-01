@@ -31,6 +31,7 @@ import {
     TICKER_LIMIT,
     isAuthorableTicker,
     newTopLevelTickerError,
+    subtokenNameDot,
     tickerGrammarError,
     tickerReferenceError,
 } from '../../../packages/core/src/shared/utils/tickerGrammar.js';
@@ -208,6 +209,36 @@ describe('ticker grammar', () => {
             expect(tickerGrammarError(`X${char}X`, { allowDot: true }),
                 `the allowlist character "${char}" was refused`)
                 .toBeNull();
+        }
+    });
+});
+
+describe('a dot in a subtoken name', () => {
+    it.each([
+        ['HASHWALL.WHITEPAPER', 'HASHWALL', 'WHITEPAPER'],
+        [' hashwall.White ', ' HASHWALL ', 'White'],
+        ['A.B.C', 'A.B', 'C'],
+        ['HASHWALL.A.B', 'HASHWALL', ''],
+        ['HASHWALL.', 'HASHWALL', ''],
+        ['HASHWALL..A', 'HASHWALL', ''],
+        ['HASHWALL.A B', 'HASHWALL', ''],
+        ['HASHWALLS.A', 'HASHWALL', ''],
+        ['.A', 'HASHWALL', ''],
+        ['HASHWALL.A', '', ''],
+        ['.A', '', ''],
+    ])('reads %j under the parent %j', (value, parent, child) => {
+        expect(subtokenNameDot(value, parent)).toEqual({ parent: parent.trim(), child });
+    });
+
+    it.each(['', 'WHITEPAPER', 'A B', 'A^.B', `A.${'B'.repeat(MAX_TICKER_LENGTH)}`])(
+        'says nothing about %j, which another rule answers or none does',
+        (value) => { expect(subtokenNameDot(value, 'A')).toBeNull(); },
+    );
+
+    it('speaks only for names the grammar refuses for their dot', () => {
+        for (const value of ['HASHWALL.A', 'X.Y', '.A', 'A.', 'A..B', 'A.B C']) {
+            expect(subtokenNameDot(value, 'HASHWALL')).not.toBeNull();
+            expect(tickerGrammarError(value)).toMatch(/cannot contain a dot/);
         }
     });
 });

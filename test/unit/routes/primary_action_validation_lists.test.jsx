@@ -95,7 +95,7 @@ describe('primary actions explain missing list and migration input', () => {
         expect(await screen.findByText('Nothing changed: add or remove an item, or write a memo.')).toBeTruthy();
     });
 
-    it('MigrateToBip39 asks for both password fields', async () => {
+    it('MigrateToBip39 asks for the vault password', async () => {
         mount(MigrateToBip39, {
             legacyWalletId: 'legacy-wallet', onBack() {},
         });
@@ -104,6 +104,6 @@ describe('primary actions explain missing list and migration input', () => {
         expect(action).toBeEnabled();
         fireEvent.click(action);
 
-        expect(await screen.findByText('Enter and confirm a password.')).toBeTruthy();
+        expect((await screen.findAllByText('Enter your vault password.')).length).toBeGreaterThan(0);
     });
 });

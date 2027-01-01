@@ -231,6 +231,53 @@ describe('History batch rendering parity', () => {
         expect(screen.queryByRole('button', { name: 'Show More History' })).not.toBeInTheDocument();
     });
 
+    it.each([
+        ['contacts', 'listContacts', [{
+            id: 'contact-1',
+            name: 'Ann',
+            addresses: [{ address: 'rltc1qdestinationfixture', chainId: CHAIN }],
+        }]],
+        ['a multisig address', 'getMultisigReceiveAddress', { address: 'rltc1qmultisigfixture' }],
+    ])('keeps a Show More History click when %s arrives before the older page', async (_name, method, answer) => {
+        const records = addressRecords(1);
+        const address = records[0].address;
+        const rows = Array.from({ length: 250 }, (_, index) => ({
+            ...action(address, String(250 - index)),
+            timestamp: String(NOW_S - index),
+        }));
+        const olderPage = deferred();
+        const late = deferred();
+        const messaging = messagingFor(records);
+        messaging[method].mockReturnValue(late.promise);
+        messaging.getWalletHistoryBatch.mockImplementation(async (request) => (request.before
+            ? olderPage.promise
+            : { amount_unit: 'base', actions: rows.slice(0, 100), next_cursor: '150' }));
+        messaging.getAddressHistory.mockResolvedValue({ data: rows.slice(0, 100), total: 250 });
+        const view = mount(messaging, `late-${method}`);
+        const shownRows = () => view.container.querySelectorAll('[data-history-key]');
+
+        await waitFor(() => expect(shownRows()).toHaveLength(100));
+        await settle();
+        expect(messaging[method]).toHaveBeenCalled();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Show More History' }));
+        await waitFor(() => {
+            expect(messaging.getWalletHistoryBatch).toHaveBeenCalledTimes(2);
+        });
+        // The list is worked out again here, while it still holds one page.
+        late.resolve(answer);
+        await settle();
+        expect(shownRows()).toHaveLength(100);
+
+        olderPage.resolve({
+            amount_unit: 'base',
+            actions: rows.slice(100, 200),
+            next_cursor: '50',
+        });
+        await waitFor(() => expect(shownRows()).toHaveLength(200));
+        expect(screen.getByText('200 of 250 history items shown')).toBeInTheDocument();
+    });
+
     it('applies the newest unfinished watermark across chains', async () => {
         const bitcoin = 'bitcoin-regtest';
         const litecoin = CHAIN;

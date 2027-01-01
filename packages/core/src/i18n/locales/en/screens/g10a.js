@@ -75,7 +75,7 @@ const messages = {
     "screen.MyTokens.createToken": "Create Token",
     "screen.MyTokens.loading": "Loading owned tokens",
     "screen.MyTokens.emptyTitle": "No owned tokens yet",
-    "screen.MyTokens.emptyBody": "Tokens this wallet owns appear here.",
+    "screen.MyTokens.emptyBody": "Tokens owned by the active address appear here.",
     "screen.MyTokens.noResultsBody": "Reset the filters to see all tokens.",
     "screen.MyTokens.supplyLocked": "Supply locked",
     "screen.MyTokens.supplyUnlocked": "Supply unlocked",

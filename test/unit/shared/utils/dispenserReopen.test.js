@@ -51,7 +51,7 @@ describe('terminalDispenserNotice', () => {
 
     it('explains that a cancelled dispenser cannot be reopened', () => {
         expect(terminalDispenserNotice('cancelled', { canReopen: false })).toBe(
-            "This dispenser was closed and any escrow left was returned. A closed dispenser can't be reopened.",
+            "This dispenser was closed and anything still for sale was returned. A closed dispenser can't be reopened.",
         );
     });
 
@@ -83,7 +83,7 @@ describe('dispenserStatusLabel', () => {
 describe('ownerActionRefusal', () => {
     it.each([
         ['max_dispenses_reached', 'close',
-            "This dispenser reached its 1,000-dispense limit and closed. Any escrow left went back to the owner. It can't be closed."],
+            "This dispenser reached its 1,000-dispense limit and closed. Anything still for sale went back to the owner. It can't be closed."],
         ['empty', 'refill', "This dispenser sold out. It can't be refilled."],
         ['cancelling', 'close', 'This dispenser is already closing.'],
         ['cancelling', 'refill', "This dispenser is closing, so it can't be refilled."],

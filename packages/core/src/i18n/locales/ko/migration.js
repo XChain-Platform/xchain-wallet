@@ -29,11 +29,10 @@ const messages = {
     'migration.reviewSweep': "스윕 검토",
     'migration.dismissList': "목록 닫기",
     'migration.finish': "완료",
-    'migration.whyUpgrade': "표준 복구 문구와 새 주소로 새 지갑을 만듭니다. 새 문구를 적은 다음 기존 지갑의 토큰을 새 지갑으로 옮깁니다. 코인(BTC, LTC, DOGE)은 직접 보낼 때만 이동하므로 네트워크 수수료용 코인을 일부 남겨 두세요. 기존 지갑은 이 기기에서 변경되지 않습니다.",
+    'migration.whyUpgrade': "이 업그레이드는 선택 사항입니다. 가져온 지갑은 업그레이드하지 않아도 계속 사용할 수 있습니다. 표준 복구 문구와 새 주소로 새 지갑을 만듭니다. 새 문구를 적은 다음 기존 지갑의 토큰을 새 지갑으로 옮깁니다. 코인(BTC, LTC, DOGE)은 직접 보낼 때만 이동하므로 네트워크 수수료용 코인을 일부 남겨 두세요. 기존 지갑은 이 기기에서 변경되지 않습니다. 새 지갑에는 이 기기에서 이미 사용 중인 지갑 비밀번호를 사용합니다.",
     'migration.generatePhrase': "복구 문구 생성",
     'migration.walletNameLabel': "새 지갑 이름",
-    'migration.passwordHelp': "이 기기에서 새 지갑을 암호화합니다. {min}자 이상 사용하세요.",
-    'migration.confirmPasswordHelp': "새 지갑 비밀번호를 확인하려면 같은 비밀번호를 다시 입력하세요.",
+    'migration.passwordHelp': "이 기기에서 이미 사용 중인 기존 지갑 비밀번호를 입력하세요.",
 };
 
 export default messages;

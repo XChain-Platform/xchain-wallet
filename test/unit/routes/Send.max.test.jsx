@@ -231,6 +231,40 @@ describe('Send Max', () => {
         expect(screen.getByRole('button', { name: /^Send$/ })).toBeEnabled();
     });
 
+    describe('right after a send took every coin', () => {
+        const pending = { maxSats: '0', feeSats: '0', inputSats: '0', otherOutputSats: '0', source: 'encoder-quote', coinsHeld: true, changePending: true };
+        const wait = () => screen.findByRole('dialog', { name: /^Waiting for the change from your last transaction\./ });
+        const note = /its change isn't ready to spend yet\. Wait a minute and try again\. Nothing was signed or sent\./;
+
+        it('waits for the change in plain sight and then fills in the exact amount', async () => {
+            vi.useFakeTimers({ shouldAdvanceTime: true });
+            const quote = vi.fn().mockResolvedValueOnce(pending).mockResolvedValue({
+                maxSats: '99999000', feeSats: '1000', inputSats: '100000000', otherOutputSats: '0', source: 'encoder-quote',
+            });
+            mount({ quote });
+            await prepareNativeMax();
+            await wait();
+            await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+            await waitFor(() => expect(screen.getByLabelText(/^Amount \(/)).toHaveValue('0.99999000'));
+            expect(screen.queryByRole('dialog')).toBeNull();
+            expect(quote).toHaveBeenCalledTimes(2);
+        });
+
+        it.each([
+            ['Cancel is pressed', async () => { fireEvent.click(screen.getByRole('button', { name: 'Cancel' })); }],
+            ['the change does not come', async () => { await vi.advanceTimersByTimeAsync(80_000); }],
+        ])('fills in no estimate when %s', async (_name, end) => {
+            vi.useFakeTimers({ shouldAdvanceTime: true });
+            mount({ quote: vi.fn().mockResolvedValue(pending) });
+            await prepareNativeMax();
+            await wait();
+            await act(end);
+            await screen.findByText(note);
+            expect(screen.queryByRole('dialog')).toBeNull();
+            expect(screen.getByLabelText(/^Amount \(/)).toHaveValue('');
+        });
+    });
+
     it('names the unfinished large send that set the coins aside', async () => {
         mount({
             quote: vi.fn().mockResolvedValue({

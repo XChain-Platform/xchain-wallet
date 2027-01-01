@@ -168,7 +168,7 @@ const messages = {
     "screen.walletAlerts.somePaymentsDidNotLoad": "Some payments did not load",
     "screen.walletAlerts.unreadMessages": "Unread messages",
     "screen.walletAlerts.upgradeRecoveryPhrase": "Upgrade recovery phrase",
-    "screen.walletAlerts.upgradeToAStandardBIP39Phrase": "Upgrade to a standard BIP39 phrase",
+    "screen.walletAlerts.walletWorksUpgradingIsOptional": "Wallet works. Upgrading is optional.",
 };
 
 addEnglish(messages);

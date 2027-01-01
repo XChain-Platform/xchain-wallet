@@ -167,7 +167,7 @@ describe('discoverWalletAddresses', () => {
         expect(explorer.options).toContain(EXPLORER_BACKGROUND_REQUEST);
     });
 
-    it('scans every encoding in a legacy shared index space and counts one gap per index', async () => {
+    it('scans every encoding of a legacy wallet and counts one gap per index', async () => {
         const w = await restoredWallet({
             mnemonic: LEGACY_MNEMONIC,
             format: 'counterwallet-legacy',

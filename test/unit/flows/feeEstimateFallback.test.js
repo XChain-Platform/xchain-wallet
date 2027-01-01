@@ -75,6 +75,25 @@ describe('fee estimate source fallback', () => {
         expect(tiers.normal.coinAmount).toBe('0.00000252');
     });
 
+    it('keeps a busy network at the highest rate instead of the built-in one', async () => {
+        const tiers = await fetchTiers(async () => ({
+            low: { rate: 900 }, normal: { rate: 1_200 }, fast: { rate: 5_000 }, minimumRate: 800,
+        }));
+
+        expect([tiers.low, tiers.normal, tiers.fast].map(({ source, rateValue }) => [source, rateValue]))
+            .toEqual([['sdk', 900], ['sdk', 1_000], ['sdk', 1_000]]);
+        expect(tiers.normal.sats).toBe(250_000);
+    });
+
+    it('lifts every rate to the highest one when the node asks for more', async () => {
+        const tiers = await fetchTiers(async () => ({
+            low: { rate: 1 }, normal: { rate: 2 }, fast: { rate: 3 }, minimumRate: 1_200,
+        }));
+
+        expect(tiers.minimumRate).toBe(1_000);
+        expect([tiers.low, tiers.normal, tiers.fast].map(({ rateValue }) => rateValue)).toEqual([1_000, 1_000, 1_000]);
+    });
+
     it('falls back to the relay floor when the estimator returns zero', async () => {
         const tiers = await fetchTiers(async () => ({ minimumRate: 0 }));
 

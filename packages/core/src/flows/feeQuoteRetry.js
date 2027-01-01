@@ -138,10 +138,15 @@ export async function retryFeeQuoteAfterBusy(request, { signal, maxAttempts = FE
     }
 }
 
-/** Quote an action through the SDK within the four requests one tap may make. */
-export function quoteNativeFeeAfterBusy(sdk, actionData, { source, signal, onCall } = {}) {
+/**
+ * Quote an action through the SDK within the four requests one tap may make.
+ * `feeMode` is stated only for a lane that is not the chain's default.
+ */
+export function quoteNativeFeeAfterBusy(sdk, actionData, { source, signal, onCall, feeMode } = {}) {
     return retryFeeQuoteAfterBusy(() => {
         onCall?.();
-        return sdk.quoteNativeFee(actionData, { source, signal, busyRetryDelayMs: FEE_QUOTE_DEFAULT_RETRY_MS });
+        return sdk.quoteNativeFee(actionData, {
+            source, signal, busyRetryDelayMs: FEE_QUOTE_DEFAULT_RETRY_MS, ...(feeMode ? { feeMode } : {}),
+        });
     }, { signal, maxAttempts: SDK_QUOTE_CALLS });
 }

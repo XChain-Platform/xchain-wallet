@@ -9,8 +9,8 @@
 // contact legal@dankest.llc.
 
 // importMnemonic (§15.4). Import a user-supplied 12/24-word BIP39
-// mnemonic, or a 12-word Counterwallet-legacy mnemonic (for FreeWallet
-// migration). Creates the Wallet + first Account + initial address per
+// mnemonic, or a FreeWallet phrase: 12 old Counterwallet words, or the BIP39
+// words a FreeWallet or Dogewallet wallet was made from. Creates the Wallet + first Account + initial address per
 // active chain, matching the shape produced by createWallet so the two
 // paths are interchangeable downstream.
 //
@@ -21,11 +21,10 @@
 //     not a fresh wallet; restore rather than import.
 
 import { isValidBip39Mnemonic } from '../crypto/mnemonic.js';
-import {
-    isValidCounterwalletMnemonic,
-    validateCounterwalletMnemonic,
-} from '../crypto/counterwallet.js';
+import { isValidCounterwalletMnemonic } from '../crypto/counterwallet.js';
+import { validateFreeWalletMnemonic } from '../crypto/freewallet.js';
 import { normalizeRecoveryPhrase } from '../crypto/recoveryPhrase.js';
+import { isFreeWalletFormat } from '../schemas/constants.js';
 import { persistHdWallet } from './_persistHdWallet.js';
 
 export class InvalidMnemonicError extends Error {
@@ -54,6 +53,7 @@ export class UnknownMnemonicFormatError extends Error {
 const DEFAULT_ORIGIN_BY_FORMAT = {
     'bip39': 'imported-mnemonic',
     'counterwallet-legacy': 'imported-freewallet',
+    'freewallet-bip39': 'imported-freewallet',
 };
 
 // 'created' is the Create screen: it generates the phrase in-app and then
@@ -72,7 +72,9 @@ export function normalizeMnemonic(s) {
 
 /**
  * Detect format: BIP39 first (checksum catches typos), Counterwallet as
- * fallback. Returns null if neither validates.
+ * fallback. Returns null if neither validates. A BIP39 phrase made by
+ * FreeWallet reads as 'bip39' here: the words alone cannot tell the two
+ * apart, so 'freewallet-bip39' is only ever the caller's explicit choice.
  * @param {string} normalized
  * @returns {'bip39' | 'counterwallet-legacy' | null}
  */
@@ -90,9 +92,9 @@ export function detectMnemonicFormat(normalized) {
  * @property {import('../registry/index.js').ChainRegistry} chainRegistry
  * @property {import('../sdk/SDKRegistry.js').SDKRegistry} sdkRegistry
  * @property {string[]} activeChainIds
- * @property {'bip39' | 'counterwallet-legacy'} [format]       auto-detect if omitted
+ * @property {'bip39' | 'counterwallet-legacy' | 'freewallet-bip39'} [format]       auto-detect if omitted
  * @property {string} [name]                                   default 'Imported Wallet'
- * @property {string} [bip39Passphrase]                        BIP39 only; rejected on Counterwallet
+ * @property {string} [bip39Passphrase]                        BIP39 only; rejected on a FreeWallet format
  * @property {'created' | 'demo' | 'imported-mnemonic' | 'imported-freewallet' | 'imported-xchain-backup'} [origin]  default derived from format
  * @property {import('../crypto/kdf.js').KdfParams} [kdfParams]
  * @property {Uint8Array} [masterKey]                         key already derived from `password` under `kdfParams` (required with it); copied, never zeroed here, the caller zeroes its own
@@ -101,7 +103,7 @@ export function detectMnemonicFormat(normalized) {
 
 /**
  * @typedef {Object} ImportMnemonicResult
- * @property {'bip39' | 'counterwallet-legacy'} format
+ * @property {'bip39' | 'counterwallet-legacy' | 'freewallet-bip39'} format
  * @property {import('../schemas/wallet.js').Wallet} wallet
  * @property {import('../schemas/account.js').Account} account
  * @property {Array<{ chainId: string, address: import('../schemas/address.js').Address }>} addresses
@@ -158,9 +160,9 @@ export async function importMnemonic({
             if (!isValidBip39Mnemonic(normalized)) {
                 throw new InvalidMnemonicError('bip39', ['not a valid BIP39 mnemonic']);
             }
-        } else if (format === 'counterwallet-legacy') {
-            const r = validateCounterwalletMnemonic(normalized);
-            if (!r.ok) throw new InvalidMnemonicError('counterwallet-legacy', r.errors);
+        } else if (isFreeWalletFormat(format)) {
+            const r = validateFreeWalletMnemonic(normalized, format);
+            if (!r.ok) throw new InvalidMnemonicError(format, r.errors);
         } else {
             throw new Error(`importMnemonic: unsupported format "${format}"`);
         }
@@ -171,9 +173,9 @@ export async function importMnemonic({
         resolvedFormat = detected;
     }
 
-    if (resolvedFormat === 'counterwallet-legacy' && bip39Passphrase.length > 0) {
+    if (isFreeWalletFormat(resolvedFormat) && bip39Passphrase.length > 0) {
         throw new Error(
-            'importMnemonic: counterwallet-legacy wallets do not support a BIP39 passphrase',
+            `importMnemonic: ${resolvedFormat} wallets do not support a BIP39 passphrase`,
         );
     }
 

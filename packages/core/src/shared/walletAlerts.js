@@ -102,6 +102,10 @@ export function buildPendingNoticeAlerts({ pendingCoinpays = [], coinpaysIncompl
 
 const NOTICE_ID_PREFIXES = ['payment-due:', 'airdrop-pending:'];
 
+// Items buildWalletAlerts works out from the wallet each time. Reading one
+// stores a copy that holds only its read state.
+const DERIVED_IDS = new Set(['unread-messages', 'migration-sweeps', 'legacy-format']);
+
 // Alert ids that need the user to act, not just read, and that stay live only
 // while the thing is pending: a payment due on a matched order, an airdrop
 // waiting to be signed or resumed, an unfinished migration sweep. Everything
@@ -121,18 +125,26 @@ export function isNoticeAlertId(id) {
 }
 
 /**
- * Drops the stored copy of a notice-backed item whose notice is no longer
- * pending. These items are live, not history: they list only while the notice
- * is pending, whether or not they were read. Every list and counter filters
- * stored rows through this, so no shell shows a dead copy.
+ * Drops the stored copy of a notice-backed or wallet-derived item that is no
+ * longer live. These items are live, not history: they list only while they
+ * apply, whether or not they were read. Every list and counter filters stored
+ * rows through this, so no shell shows a dead copy.
  *
- * @param {any[]} rows        stored inbox rows
- * @param {any[]} liveNotices items buildPendingNoticeAlerts returned now
+ * The unread-messages item keeps one id for every count, so its stored copy
+ * applies only while the count it was read at still stands. Otherwise reading
+ * it once would hide every later message from the bell.
+ *
+ * @param {any[]} rows       stored inbox rows
+ * @param {any[]} liveAlerts items buildPendingNoticeAlerts and buildWalletAlerts returned now
  * @returns {any[]}
  */
-export function withoutDeadNoticeAlerts(rows, liveNotices = []) {
-    const live = new Set((Array.isArray(liveNotices) ? liveNotices : []).map((alert) => alert?.id));
-    return (Array.isArray(rows) ? rows : []).filter((row) => !isNoticeAlertId(row?.id) || live.has(row.id));
+export function withoutDeadNoticeAlerts(rows, liveAlerts = []) {
+    const live = new Map((Array.isArray(liveAlerts) ? liveAlerts : []).filter(Boolean).map((alert) => [alert.id, alert]));
+    return (Array.isArray(rows) ? rows : []).filter((row) => {
+        if (!isNoticeAlertId(row?.id) && !DERIVED_IDS.has(row?.id)) return true;
+        if (!live.has(row.id)) return false;
+        return row.id !== 'unread-messages' || live.get(row.id).message === row.message;
+    });
 }
 
 /**
@@ -197,9 +209,10 @@ export function buildWalletAlerts({ activeWallet = null, messagingUnread = 0, in
             severity: 'info',
             label: t("settings.thisWallet.wallet", {}, "Wallet"),
             title: t("screen.walletAlerts.olderRecoveryPhraseFormat", {}, "Older recovery phrase format"),
-            message: t("screen.walletAlerts.upgradeToAStandardBIP39Phrase", {}, "Upgrade to a standard BIP39 phrase"),
+            message: t("screen.walletAlerts.walletWorksUpgradingIsOptional", {}, "Wallet works. Upgrading is optional."),
             at,
-            read: false,
+            // The upgrade is optional, so it lists as read and never counts for the bell.
+            read: true,
             action: { label: t("screen.walletAlerts.upgradeRecoveryPhrase", {}, "Upgrade recovery phrase"), onSelect: onMigrateToBip39 },
         });
     }
@@ -207,7 +220,7 @@ export function buildWalletAlerts({ activeWallet = null, messagingUnread = 0, in
         .filter(Boolean).map((alert) => [alert.id, alert]));
     for (let index = 0; index < alerts.length; index += 1) {
         const stored = persistedById.get(alerts[index].id);
-        if (stored) alerts[index] = { ...stored, ...alerts[index], at: stored.at, read: stored.read === true };
+        if (stored) alerts[index] = { ...stored, ...alerts[index], at: stored.at, read: stored.read === true || alerts[index].read };
     }
     const derivedIds = new Set(alerts.map((alert) => alert.id));
     const persisted = (Array.isArray(inboxAlerts) ? inboxAlerts : [])
