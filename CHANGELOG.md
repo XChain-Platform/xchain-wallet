@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Upgrade Wallet asks once for your existing password and checks it before it shows a new recovery phrase.
 - The notification about an older recovery phrase no longer keeps the bell lit.
 - A notification you read stays read.
+- Show More History always shows the older actions, also when the list updates while they load.
 - History keeps showing new actions when the wallet stays open past midnight.
 - Issue Token says what to enter when a subtoken's name holds a dot, for example the parent's name.
 - The fee shown for publishing in several parts follows the chosen rate instead of a fixed minimum per transaction.

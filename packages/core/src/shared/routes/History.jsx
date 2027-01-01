@@ -1649,11 +1649,12 @@ export function History({ walletId, accountId, onBack, onReceive, onSelectEntry,
         if (previous.scope === listScope) {
             setListWindow((window) => {
                 if (window.scope !== listScope) return window;
-                const count = retainedHistoryItemCount(
+                // Never below the count a click asked for: its page may still be loading.
+                const count = Math.max(window.count, retainedHistoryItemCount(
                     previous.items,
                     groupedItems,
                     window.count,
-                );
+                ));
                 return count === window.count ? window : { ...window, count };
             });
         }
