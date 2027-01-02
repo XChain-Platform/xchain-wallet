@@ -95,7 +95,7 @@ assert.equal(typeof flows.fileAction, 'function',
     'flows.fileAction re-exported');
 await assert.rejects(
     async () => flows.fileAction({}),
-    /fileAction: name is required/,
+    /fileAction: name must be text/,
     'fileAction guards name',
 );
 await assert.rejects(

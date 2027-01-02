@@ -72,6 +72,17 @@ describe('mintedAmountForAddress', () => {
         });
     });
 
+    it('asks the explorer for a fresh answer only when told to', async () => {
+        const getMints = vi.fn(async () => ({ total: 1, data: [row('1')] }));
+        await mintedAmountForAddress({
+            sdkRegistry: { get: () => ({ getMints }) },
+            chainId: 'bitcoin-mainnet', address: ADDRESS, tick: 'CAP', fresh: true,
+        });
+        expect(getMints).toHaveBeenCalledWith(ADDRESS, 'address', {
+            page: 1, limit: 1000, sortorder: 'asc', fresh: true,
+        });
+    });
+
     it('validates the read boundary', async () => {
         await expect(mintedAmountForAddress({})).rejects.toThrow(/sdkRegistry/);
         await expect(mintedAmountForAddress({

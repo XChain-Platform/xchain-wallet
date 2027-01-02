@@ -39,6 +39,7 @@ import { preferredSourceId } from '../addressSelection.js';
 import { pickDefaultChainId } from '../chainSelection.js';
 import { submitFailureMessage } from '../utils/submitFailureMessage.js';
 import { useActionConfirmFlow, useConfirmSubmit, isUserRejection } from '../hooks/useActionConfirmFlow.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { ActionConfirmScreen } from '../components/ActionConfirmScreen.jsx';
 import { ConfirmActionModal } from '../components/ConfirmActionModal.jsx';
 import { MAX_MEMO_LENGTH, memoLengthError } from '../utils/memoLimit.js';
@@ -370,9 +371,7 @@ export function LinkForm({ walletId, onBack }) {
 
     // Network fee: Low / Normal / Fast / Custom via FeeSelector on the
     // submit chain; feePerKb prices the broadcast.
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(submitChainId);
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId: submitChainId, chainRegistry }),
         [submitChainId],

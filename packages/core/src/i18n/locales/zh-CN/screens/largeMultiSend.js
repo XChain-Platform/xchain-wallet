@@ -51,7 +51,6 @@ const messages = {
     'screen.LargeMultiSend.invalidLine': '第 {line} 行：{reason}',
     'screen.LargeMultiSend.lookupLabel': '查找收款人',
     'screen.LargeMultiSend.lookupPlaceholder': '输入地址',
-    'screen.LargeMultiSend.lowestFee': '本次发送的最低费用为 {fee}。',
     'screen.LargeMultiSend.mergeDuplicates': '合并重复项',
     'screen.LargeMultiSend.mistakesTitle': '{count, plural, one {文件中有 1 行无法支付} other {文件中有 # 行无法支付}}',
     'screen.LargeMultiSend.moreMistakes': '{count, plural, one {以及另外 1 行} other {以及另外 # 行}}',

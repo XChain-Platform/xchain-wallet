@@ -102,9 +102,9 @@ describe('large multi-send estimate structure', () => {
         expect(dogecoin.coinNeeded).toBeGreaterThan(dogecoin.fee);
     });
 
-    // Match the encoder, which cuts the compiled payload into 476-byte carrier outputs.
+    // Match the encoder, which cuts "XCHN" and the compiled payload into 476-byte carrier outputs.
     it('counts carrier outputs exactly on either side of a chunk boundary', () => {
-        const [low, below, across] = estimateJobFee(dataPlan(472, 476, 477), 1).outputs;
+        const [low, below, across] = estimateJobFee(dataPlan(468, 472, 473), 1).outputs;
 
         expect([below - low, across - below]).toEqual([0, 1_000_000]);
         for (const bytes of [472, 473, 476, 477, 949, 952, 953]) {

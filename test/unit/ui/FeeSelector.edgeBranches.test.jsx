@@ -62,41 +62,17 @@ describe('<FeeSelector> edge branches', () => {
         expect(onChange).toHaveBeenCalledWith({ mode: 'custom', customRate: 1 });
     });
 
-    it('uses the tier fee ratio when exact-fee editing has no vsize', () => {
+    it('opens the rate of a per-kilobyte chain from the selected amount', () => {
         const onChange = vi.fn();
-        render(
-            <FeeSelector tiers={TIERS} value={{ mode: 'normal' }} onChange={onChange} />,
-        );
-
-        fireEvent.click(screen.getByRole('button', { name: 'Edit exact fee amount' }));
-        fireEvent.change(screen.getByRole('textbox', { name: 'Network fee amount' }), {
-            target: { value: '0.00000500' },
-        });
-
-        expect(onChange).toHaveBeenLastCalledWith({ mode: 'custom', customRate: 5 });
-    });
-
-    it('converts per-kilobyte exact fees with the estimate vsize', () => {
-        const onChange = vi.fn();
-        const perKbTiers = {
-            unit: 'DOGE/kB',
-            low: { rateValue: 1000, coinAmount: '0.001', vsize: 100 },
-            normal: { rateValue: 2000, coinAmount: '0.002', vsize: 100 },
-            fast: { rateValue: 3000, coinAmount: '0.003', vsize: 100 },
-        };
         render(
             <FeeSelector
-                tiers={perKbTiers}
+                tiers={{ unit: 'DOGE/kB', normal: { rateValue: 0.01, coinAmount: '0.0025' } }}
                 value={{ mode: 'normal' }}
                 onChange={onChange}
             />,
         );
 
-        fireEvent.click(screen.getByRole('button', { name: 'Edit exact fee amount' }));
-        fireEvent.change(screen.getByRole('textbox', { name: 'Network fee amount' }), {
-            target: { value: '0.5' },
-        });
-
-        expect(onChange).toHaveBeenLastCalledWith({ mode: 'custom', customRate: 5 });
+        fireEvent.click(screen.getByRole('button', { name: 'Edit fee rate (DOGE/kB)' }));
+        expect(onChange).toHaveBeenLastCalledWith({ mode: 'custom', customRate: 0.01 });
     });
 });

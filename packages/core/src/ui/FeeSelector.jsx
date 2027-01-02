@@ -12,7 +12,7 @@ import { useContext, useEffect, useId, useMemo, useState } from 'react';
 import {
     customFeeRateBoundsError,
     customFeeRateDecimalsError,
-    isPerKbUnit,
+    encoderDisplayRate,
     resolveFeeUnit,
 } from '../flows/feeEstimate.js';
 import { defaultRegistry } from '../registry/index.js';
@@ -65,16 +65,12 @@ const BUTTON_BASE = `${buttonStyles.btn} ${buttonStyles.ghost} ${buttonStyles.sm
  * For the three tier stops the active rate + ETA + fee amount are
  * shown under the track.
  *
- * There is one custom fee editor (G113): the fee amount on the readout.
- * Selecting the amount (when `allowCustom`) turns it into an exact-fee
- * input in place, and landing on the Custom stop opens that same input;
- * no second rate box ever appears. An exact fee is converted to the
- * equivalent rate (fee / vsize) before being emitted, so the onChange
- * contract stays `{ mode: 'custom', customRate }` and callers recompute
- * the estimate through the same custom-rate path. Typing a fee snaps the
- * slider to the Custom stop. Only a chain with no estimate at all (no
- * slider, no size to divide by) edits the rate itself, in that same
- * place on the readout.
+ * There is one custom fee editor: the rate, in the unit Settings names for
+ * the chain (sat/vB, DOGE/kB), on a line of its own right above what the
+ * transaction costs. Landing on the Custom stop opens it, and so does
+ * selecting the amount of a preset tier, which starts from that tier's rate.
+ * The cost is plain text, never a second input. A chain with no estimate at
+ * all (no slider) shows the same editor.
  *
  * Callers fetch tiers via `estimateNativeSendFeeTiers` and pass them in;
  * the selected tier (or custom rate) flows back via
@@ -89,11 +85,9 @@ const BUTTON_BASE = `${buttonStyles.btn} ${buttonStyles.ghost} ${buttonStyles.sm
  *                     its `coinAmount` + fiat figure render in the same readout
  *                     slot the tier modes use, so the live fee stays visible
  *                     as the user edits the rate.
- *   - customFeeVsize  optional caller-owned transaction size for the exact-fee
- *                     editor. `null` means the caller is still measuring it;
- *                     omitted keeps the ordinary single-transaction fallback.
- *   - minimumFeeMessage  explanation shown after a typed fee is raised to the
- *                        lowest total the caller can submit
+ *   - pendingFee  words for the fee's place while the caller knows no size to
+ *                 price, such as an upload with no file yet; the rate can
+ *                 be typed, and no amount shows
  *   - chainId    registry chain id used for the fiat rate and empty-state unit
  *   - disabled   `boolean`
  *   - coinTicker native coin symbol (BTC / LTC / DOGE) shown after the fee
@@ -104,8 +98,7 @@ const BUTTON_BASE = `${buttonStyles.btn} ${buttonStyles.ghost} ${buttonStyles.sm
  *   - lineLabel  the Fees section's "Network fee" label (with its help tip).
  *               When set, the readout becomes that section's Network fee
  *               line, 8px under the slider: the label on the left, the fee
- *               (still click-to-edit, and the one custom fee editor) and its
- *               fiat on the right, and no rate figure.
+ *               and its fiat on the right.
  *
  * @typedef {object} FeeSelectorValue
  * @property {'low' | 'normal' | 'fast' | 'custom'} mode
@@ -144,8 +137,7 @@ function FeeSelectorContent({
     value,
     onChange,
     customEstimate = null,
-    customFeeVsize,
-    minimumFeeMessage = null,
+    pendingFee = null,
     disabled = false,
     allowCustom = true,
     label = null,
@@ -154,22 +146,13 @@ function FeeSelectorContent({
     error = null,
 }) {
     const customInputId = useId();
-    const feeInputId = useId();
     const customFeedbackId = useId();
-    // The one custom fee editor (G113): while `feeEditing` the fee amount
-    // renders as a text input. Landing on Custom, selecting the amount or
-    // selecting the rate opens it; blur or Enter closes it unless what was
-    // typed is refused, and a preset tier closes it. `feeDraft` echoes
-    // exactly what the user typed (so "0.0" doesn't get reformatted
-    // mid-keystroke); before the first keystroke the input shows the live
-    // fee, so a custom estimate that lands a render later still reads true.
-    // The derived rate flows out through onChange on every change.
-    const [feeEditing, setFeeEditing] = useState(false);
-    const [feeDraft, setFeeDraft] = useState(null);
-    const [blurredFee, setBlurredFee] = useState(null);
-    // Only a chain with no estimate edits the rate itself (there is no size
-    // to turn a fee into a rate); this is that input's typed text.
-    const [customRateDraft, setCustomRateDraft] = useState(null);
+    // True once the user picked Custom here, so the rate field takes focus;
+    // a form that opens on a saved custom rate leaves focus where it is.
+    const [focusRate, setFocusRate] = useState(false);
+    // Echoes exactly what the user typed, so "0.0" is not reformatted
+    // mid-keystroke; the parsed rate flows out through onChange.
+    const [draft, setDraft] = useState(/** @type {{ text: string, rate: number, owner: string, answer: string | null } | null} */ (null));
     const SPEEDS = allowCustom ? SPEEDS_WITH_CUSTOM : TIER_SPEEDS;
     const MAX_INDEX = SPEEDS.length - 1;
 
@@ -212,15 +195,19 @@ function FeeSelectorContent({
         }
     }, [opensOnCustom, onChange, value?.customRate, value?.mode]);
 
-    // The form moving the pick to a preset (a network change resets the fee)
-    // closes the editor; opening it on a preset's amount changes no mode.
-    const pickedMode = value?.mode;
-    useEffect(() => {
-        if (pickedMode !== 'custom') {
-            setFeeEditing(false);
-            setFeeDraft(null);
-        }
-    }, [pickedMode]);
+    // The typed text belongs to the network and unit it was typed on. It also
+    // goes when the form moves to another choice than the rate the text gave,
+    // or than the rate the form made of it: Large Send rounds to whole rates.
+    const owner = `${chainId ?? ''}|${effectiveTiers.unit}`;
+    const held = `${owner}|${value?.mode}|${value?.customRate}`;
+    const [seen, setSeen] = useState(held);
+    const answer = draft?.answer ?? held;
+    if (draft && draft.answer === null) setDraft({ ...draft, answer });
+    if (seen !== held) {
+        setSeen(held);
+        if (draft && held !== answer && held !== `${draft.owner}|custom|${draft.rate}`) setDraft(null);
+    }
+    const customRateDraft = draft?.text ?? null;
 
     if (noEstimate && !chainId) {
         return <div className={styles.wrap}>{headerRow()}</div>;
@@ -231,11 +218,8 @@ function FeeSelectorContent({
     const sliderSpeed = SPEEDS.includes(mode) ? mode : 'normal';
     const sliderIndex = SPEEDS.indexOf(sliderSpeed);
     const activeEstimate = isCustom ? customEstimate : effectiveTiers[sliderSpeed];
-    // With no estimate there is no size to turn a fee into a rate, so the
-    // line's one editor edits the rate there, always open.
-    const rateOnly = noEstimate;
-    const editingFee = !rateOnly && feeEditing;
-
+    // A typed rate leaves the field as the encoder takes it; the speeds are whole already.
+    const asTaken = (rate) => encoderDisplayRate(effectiveTiers.unit, rate);
     const seedCustomRate = () => (
         value?.customRate
         ?? effectiveTiers.normal?.rateValue
@@ -244,90 +228,25 @@ function FeeSelectorContent({
         ?? 0
     );
 
-    const openFeeEditor = () => {
-        setFeeDraft(null);
-        setBlurredFee(null);
-        setFeeEditing(true);
-    };
-    const closeFeeEditor = () => {
-        setFeeDraft(null);
-        setFeeEditing(false);
-    };
-
-    // Custom opens the Network fee line's own editor, never a second box.
     const pickSpeed = (speed) => {
-        setCustomRateDraft(null);
+        setDraft(null);
         if (speed === 'custom') {
+            setFocusRate(true);
             onChange({ mode: 'custom', customRate: seedCustomRate() });
-            openFeeEditor();
         } else {
-            closeFeeEditor();
             onChange({ mode: speed });
         }
     };
 
-    // Convert an exact fee (coin-scale decimal) to the displayed-unit
-    // rate that produces it. Prefers the estimate's vsize (exact inverse
-    // of customFeeEstimate's sats = rate x vsize); falls back to the
-    // rate/fee ratio of a known tier when vsize is absent (doc fixtures).
-    const feeToDisplayRate = (fee) => {
-        const ref = effectiveTiers.normal || effectiveTiers.fast || effectiveTiers.low;
-        const vsize = customFeeVsize !== undefined
-            ? customFeeVsize
-            : (activeEstimate?.vsize ?? ref?.vsize);
-        if (Number.isFinite(vsize) && vsize > 0) {
-            const raw = isPerKbUnit(effectiveTiers.unit)
-                ? (fee * 1000) / vsize
-                : (fee * 1e8) / vsize;
-            if (customFeeVsize !== undefined) {
-                const perByte = isPerKbUnit(effectiveTiers.unit) ? raw * 1e5 : raw;
-                const rounded = Math.ceil(perByte);
-                return isPerKbUnit(effectiveTiers.unit)
-                    ? Number((rounded / 1e5).toFixed(8))
-                    : rounded;
-            }
-            return Number(raw.toFixed(8));
-        }
-        if (customFeeVsize === null) return null;
-        const refFee = parseFloat(ref?.coinAmount);
-        if (Number.isFinite(ref?.rateValue) && Number.isFinite(refFee) && refFee > 0) {
-            return Number(((fee * ref.rateValue) / refFee).toFixed(8));
-        }
-        return seedCustomRate();
-    };
-
-    const beginFeeEdit = () => {
-        if (disabled || !allowCustom) return;
-        openFeeEditor();
-    };
-
-    const onFeeDraftChange = (raw) => {
-        setFeeDraft(raw);
-        setBlurredFee(null);
-        const canonical = normalizeLocalizedDecimal(raw);
-        const n = canonical !== null && canonical !== '' && canonical !== '.'
-            ? Number(canonical)
-            : Number.NaN;
-        const customRate = Number.isFinite(n) && n >= 0 ? feeToDisplayRate(n) : 0;
-        onChange({
-            mode: 'custom',
-            customRate,
-            ...(customFeeVsize === undefined ? {} : {
-                customFee: Number.isFinite(n) && n >= 0 ? n : null,
-            }),
-        });
-    };
-
-    // Click the tier rate readout to jump straight into Custom, seeded
-    // with the tier's own rate, with the fee editor open ready to tweak.
+    // Selecting a preset's amount or rate moves to Custom at that same rate.
     const beginRateEdit = () => {
         if (disabled || !allowCustom) return;
-        setCustomRateDraft(null);
+        setDraft(null);
+        setFocusRate(true);
         onChange({
             mode: 'custom',
             customRate: activeEstimate?.rateValue ?? seedCustomRate(),
         });
-        openFeeEditor();
     };
 
     const onSliderChange = (raw) => {
@@ -348,12 +267,14 @@ function FeeSelectorContent({
     };
 
     const onCustomRateChange = (raw) => {
-        setCustomRateDraft(raw);
         const canonical = normalizeLocalizedDecimal(raw);
         const parsed = canonical !== null && canonical !== '' && canonical !== '.'
             ? Number(canonical)
             : Number.NaN;
-        const n = parsed > 0 ? parsed : Number.NaN;
+        // An entry with too many places goes on as typed, so the form refuses it too.
+        const taken = customFeeRateDecimalsError(canonical) ? parsed : asTaken(parsed);
+        const n = parsed > 0 ? taken : Number.NaN;
+        setDraft({ text: raw, rate: Number.isFinite(n) ? n : 0, owner, answer: null });
         onChange({ mode: 'custom', customRate: Number.isFinite(n) ? n : 0 });
     };
 
@@ -363,24 +284,8 @@ function FeeSelectorContent({
     const customRateNumber = customRateCanonical !== null
         && customRateCanonical !== ''
         && customRateCanonical !== '.'
-        ? Number(customRateCanonical)
+        ? asTaken(Number(customRateCanonical))
         : Number.NaN;
-    const feeDraftCanonical = feeDraft === null ? null : normalizeLocalizedDecimal(feeDraft);
-    const feeDraftNumber = feeDraftCanonical !== null
-        && feeDraftCanonical !== ''
-        && feeDraftCanonical !== '.'
-        ? Number(feeDraftCanonical)
-        : Number.NaN;
-    const pendingFeeNumber = Number(value?.customFee);
-    const hasPendingFee = value?.customFee !== null
-        && value?.customFee !== undefined
-        && String(value.customFee).trim() !== ''
-        && Number.isFinite(pendingFeeNumber)
-        && pendingFeeNumber >= 0;
-    const feeSizePending = customFeeVsize === null && hasPendingFee;
-    const feeRaisedToMinimum = blurredFee !== null
-        && Number.isFinite(Number(activeEstimate?.coinAmount))
-        && Number(activeEstimate.coinAmount) > blurredFee;
     const fastPresetRate = Number.isFinite(effectiveTiers.fast?.rateValue) && effectiveTiers.fast.rateValue > 0
         ? effectiveTiers.fast.rateValue
         : null;
@@ -388,16 +293,10 @@ function FeeSelectorContent({
     const rangeError = isCustom ? customFeeRateBoundsError({ rate: customRateNumber, tiers: effectiveTiers }) : null;
     let customFeedback = null;
     let customFeedbackTone = null;
-    if (feeDraft !== null && feeDraft.trim() === '') {
-        customFeedback = 'Enter a custom network fee.';
-        customFeedbackTone = 'error';
-    } else if (feeDraft !== null && (!Number.isFinite(feeDraftNumber) || feeDraftNumber < 0)) {
-        customFeedback = 'Enter a valid non-negative network fee amount.';
-        customFeedbackTone = 'error';
-    } else if (isCustom && customRateRaw.trim() === '' && !feeSizePending) {
+    if (isCustom && customRateRaw.trim() === '') {
         customFeedback = 'Enter a custom fee rate.';
         customFeedbackTone = 'error';
-    } else if (isCustom && !feeSizePending && (!Number.isFinite(customRateNumber) || customRateNumber <= 0)) {
+    } else if (isCustom && (!Number.isFinite(customRateNumber) || customRateNumber <= 0)) {
         customFeedback = 'Custom fee rate must be greater than zero.';
         customFeedbackTone = 'error';
     } else if (isCustom && rangeError) {
@@ -410,19 +309,65 @@ function FeeSelectorContent({
         && customRateNumber > fastPresetRate * HIGH_FEE_MULTIPLIER) {
         customFeedback = 'This rate is more than 10 times the Fast rate. Check it carefully before sending.';
         customFeedbackTone = 'warning';
-    } else if (minimumFeeMessage && feeRaisedToMinimum) {
-        customFeedback = minimumFeeMessage;
-        customFeedbackTone = 'warning';
     }
-    // A refused entry keeps the editor open on blur, so the value stays on
-    // screen beside its message; a refusal from outside (the node's relay
-    // minimum) does not hold it.
+    // A refused entry keeps its typed text on blur, beside its message.
     const entryRefused = customFeedbackTone === 'error';
 
     if (error) {
         customFeedback = error;
         customFeedbackTone = 'error';
     }
+
+    const fiatStr = activeEstimate && typeof fiat?.formatNativeFee === 'function'
+        ? fiat.formatNativeFee(activeEstimate.coinAmount)
+        : null;
+    // What this transaction costs at the picked speed or typed rate.
+    const cost = pendingFee ?? (activeEstimate ? (
+        <>
+            {!isCustom && allowCustom ? (
+                <button
+                    type="button"
+                    className={`${BUTTON_BASE} ${styles.readoutEdit}`}
+                    onClick={beginRateEdit}
+                    disabled={disabled}
+                    aria-label={t('ui.feeSelector.editFeeRate', { unit: effectiveTiers.unit })}
+                    title={t('ui.feeSelector.selectToEditTheFee')}
+                >
+                    {formatWithThousands(activeEstimate.coinAmount)}
+                    <PencilIcon />
+                </button>
+            ) : formatWithThousands(activeEstimate.coinAmount)}
+            {coinTicker ? <span className={styles.sliderReadoutCoin}> {coinTicker}</span> : null}
+            {fiatStr ? <span className={styles.sliderReadoutFiat}>{fiatStr}</span> : null}
+        </>
+    ) : null);
+    const rateField = isCustom ? (
+        <span className={styles.customRow}>
+            <input
+                id={customInputId}
+                type="text"
+                inputMode="decimal"
+                enterKeyHint="done"
+                autoComplete="off"
+                min={0.00000001}
+                step="any"
+                className={styles.customInput}
+                ref={(el) => el?.setCustomValidity(rangeError || '')}
+                value={customRateRaw}
+                onChange={(e) => onCustomRateChange(e.target.value)}
+                onBlur={() => {
+                    if (!entryRefused) setDraft(null);
+                }}
+                onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+                aria-invalid={customFeedbackTone === 'error' ? 'true' : undefined}
+                aria-describedby={customFeedback ? customFeedbackId : undefined}
+                aria-label={t('ui.feeSelector.customFeeRate', { unit: effectiveTiers.unit })}
+                disabled={disabled}
+                autoFocus={focusRate || noEstimate}
+            />
+            <span className={styles.customUnit}>{effectiveTiers.unit}</span>
+        </span>
+    ) : null;
 
     return (
         <div className={styles.wrap}>
@@ -445,7 +390,7 @@ function FeeSelectorContent({
                             rate: Number.isFinite(value?.customRate) ? formatWithThousands(value.customRate) : '',
                             unit: effectiveTiers.unit,
                         }).trim()
-                        : (activeEstimate?.etaMinutes
+                        : pendingFee ? speedLabel(sliderSpeed) : (activeEstimate?.etaMinutes
                             ? t('ui.feeSelector.speedValueTextEta', {
                                 speed: speedLabel(sliderSpeed),
                                 amount: formatWithThousands(activeEstimate?.coinAmount ?? ''),
@@ -481,164 +426,45 @@ function FeeSelectorContent({
                 </div>
                     </>
                 ) : null}
-                {(isCustom || activeEstimate || editingFee) ? (() => {
-                    const fiatStr = activeEstimate && typeof fiat?.formatNativeFee === 'function'
-                        ? fiat.formatNativeFee(activeEstimate.coinAmount)
-                        : null;
-                    return (
-                        <>
-                            {/* As the Fees section's Network fee line, only the
-                                figures are live: the label holds a help button. */}
-                            <div
-                                className={`${styles.sliderReadout} ${lineLabel ? styles.feeLine : ''}`.trim()}
-                                role={lineLabel ? undefined : 'status'}
-                                aria-live={lineLabel ? undefined : 'polite'}
-                                data-fees-row={lineLabel ? 'network' : undefined}
-                            >
-                            {lineLabel ? <span className={styles.feeLineLabel}>{lineLabel}</span> : null}
-                            <span
-                                className={styles.sliderReadoutPrimary}
-                                role={lineLabel ? 'status' : undefined}
-                                aria-live={lineLabel ? 'polite' : undefined}
-                            >
-                                {rateOnly ? (
-                                    <>
-                                        <span className={styles.customRow}>
-                                            <input
-                                                id={customInputId}
-                                                type="text"
-                                                inputMode="decimal"
-                                                enterKeyHint="done"
-                                                autoComplete="off"
-                                                min={0.00000001}
-                                                step="any"
-                                                className={styles.customInput}
-                                                ref={(el) => el?.setCustomValidity(rangeError || '')}
-                                                value={customRateRaw}
-                                                onChange={(e) => onCustomRateChange(e.target.value)}
-                                                onBlur={() => {
-                                                    if (!entryRefused) setCustomRateDraft(null);
-                                                }}
-                                                aria-invalid={customFeedbackTone === 'error' ? 'true' : undefined}
-                                                aria-describedby={customFeedback ? customFeedbackId : undefined}
-                                                aria-label={t('ui.feeSelector.customFeeRate', { unit: effectiveTiers.unit })}
-                                                disabled={disabled}
-                                                autoFocus
-                                            />
-                                            <span className={styles.customUnit}>{effectiveTiers.unit}</span>
-                                        </span>
-                                        {activeEstimate ? (
-                                            <span className={styles.sliderReadoutFiat}>
-                                                {[`${formatWithThousands(activeEstimate.coinAmount)} ${coinTicker}`.trim(), fiatStr]
-                                                    .filter(Boolean).join(' ')}
-                                            </span>
-                                        ) : null}
-                                    </>
-                                ) : editingFee ? (
-                                    <span className={styles.customRow}>
-                                        <input
-                                            id={feeInputId}
-                                            type="text"
-                                            inputMode="decimal"
-                                            enterKeyHint="done"
-                                            autoComplete="off"
-                                            min={0}
-                                            step="any"
-                                            className={`${styles.customInput} ${styles.feeInput}`}
-                                            ref={(el) => el?.setCustomValidity(rangeError || '')}
-                                            value={feeDraft ?? formatWithThousands(activeEstimate?.coinAmount ?? (hasPendingFee ? value.customFee : ''))}
-                                            onChange={(e) => onFeeDraftChange(e.target.value)}
-                                            onBlur={() => {
-                                                if (entryRefused) return;
-                                                const leftWith = Number(feeDraft ?? value?.customFee);
-                                                setBlurredFee(Number.isFinite(leftWith) ? leftWith : null);
-                                                closeFeeEditor();
-                                            }}
-                                            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-                                            aria-invalid={customFeedbackTone === 'error' ? 'true' : undefined}
-                                            aria-describedby={customFeedback ? customFeedbackId : undefined}
-                                            aria-label={(coinTicker ? t('ui.feeSelector.networkFeeAmountTicker', { ticker: coinTicker }) : t('ui.feeSelector.networkFeeAmount'))}
-                                            disabled={disabled}
-                                            autoFocus
-                                        />
-                                        {coinTicker ? (
-                                            <span className={styles.sliderReadoutCoin}>{coinTicker}</span>
-                                        ) : null}
-                                    </span>
-                                ) : activeEstimate || hasPendingFee ? (
-                                    <>
-                                        {allowCustom ? (
-                                            <button
-                                                type="button"
-                                                className={`${BUTTON_BASE} ${styles.readoutEdit}`}
-                                                onClick={beginFeeEdit}
-                                                disabled={disabled}
-                                                aria-label={t('ui.feeSelector.editExactFeeAmount')}
-                                                title={t('ui.feeSelector.selectToEditTheExact')}
-                                            >
-                                                {formatWithThousands(activeEstimate?.coinAmount ?? value.customFee)}
-                                                <PencilIcon />
-                                            </button>
-                                    ) : formatWithThousands(activeEstimate?.coinAmount ?? value.customFee)}
-                                        {coinTicker ? (
-                                            <span className={styles.sliderReadoutCoin}> {coinTicker}</span>
-                                        ) : null}
-                                        {fiatStr ? (
-                                            <span className={styles.sliderReadoutFiat}>{fiatStr}</span>
-                                        ) : null}
-                                    </>
-                                ) : isCustom && allowCustom ? (
-                                    // A custom rate with no fee figure yet still
-                                    // offers its one way back into the editor.
-                                    <button
-                                        type="button"
-                                        className={`${BUTTON_BASE} ${styles.readoutEdit}`}
-                                        onClick={beginFeeEdit}
-                                        disabled={disabled}
-                                        aria-label={t('ui.feeSelector.editExactFeeAmount')}
-                                        title={t('ui.feeSelector.selectToEditTheExact')}
-                                    >
-                                        <PencilIcon />
-                                    </button>
-                                ) : null}
+                {isCustom ? (
+                    <div className={`${styles.sliderReadout} ${styles.feeLine}`} data-fees-row="rate">
+                        <label className={styles.feeLineLabel} htmlFor={customInputId}>{t('ui.feeSelector.feeRate')}</label>
+                        {rateField}
+                    </div>
+                ) : null}
+                {isCustom || activeEstimate || pendingFee ? (
+                    // As the Fees section's Network fee line, only the
+                    // figures are live: the label holds a help button.
+                    <div
+                        className={`${styles.sliderReadout} ${lineLabel ? styles.feeLine : ''}`.trim()}
+                        role={lineLabel ? undefined : 'status'}
+                        aria-live={lineLabel ? undefined : 'polite'}
+                        data-fees-row={lineLabel ? 'network' : undefined}
+                    >
+                        {lineLabel ? <span className={styles.feeLineLabel}>{lineLabel}</span> : null}
+                        <span
+                            className={styles.sliderReadoutPrimary}
+                            role={lineLabel ? 'status' : undefined}
+                            aria-live={lineLabel ? 'polite' : undefined}
+                        >
+                            {cost}
+                        </span>
+                        {lineLabel || isCustom || !activeEstimate ? null : (
+                            <span className={styles.sliderReadoutRate}>
+                                {formatWithThousands(activeEstimate.rateValue)} {effectiveTiers.unit}
                             </span>
-                            {/* The rate figure stands beside a bare readout only;
-                                on Custom it is read-only, since the fee amount is
-                                the one editor. */}
-                            {(rateOnly || lineLabel || !activeEstimate) ? null : isCustom ? (
-                                <span className={styles.sliderReadoutRate}>
-                                    {formatWithThousands(activeEstimate.rateValue)} {effectiveTiers.unit}
-                                </span>
-                            ) : allowCustom ? (
-                                <button
-                                    type="button"
-                                    className={`${BUTTON_BASE} ${styles.readoutEdit} ${styles.sliderReadoutRate}`}
-                                    onClick={beginRateEdit}
-                                    disabled={disabled}
-                                    aria-label={t('ui.feeSelector.editFeeRate', { unit: effectiveTiers.unit })}
-                                    title={t('ui.feeSelector.selectToEditTheFee')}
-                                >
-                                    {formatWithThousands(activeEstimate.rateValue)} {effectiveTiers.unit}
-                                    <PencilIcon />
-                                </button>
-                            ) : (
-                                <span className={styles.sliderReadoutRate}>
-                                    {formatWithThousands(activeEstimate.rateValue)} {effectiveTiers.unit}
-                                </span>
-                            )}
-                            </div>
-                            {customFeedback ? (
-                                <div
-                                    id={customFeedbackId}
-                                    className={`${styles.customFeedback} ${styles[customFeedbackTone]}`.trim()}
-                                    role="alert"
-                                >
-                                    {customFeedback}
-                                </div>
-                            ) : null}
-                        </>
-                    );
-                })() : null}
+                        )}
+                    </div>
+                ) : null}
+                {customFeedback ? (
+                    <div
+                        id={customFeedbackId}
+                        className={`${styles.customFeedback} ${styles[customFeedbackTone]}`.trim()}
+                        role="alert"
+                    >
+                        {customFeedback}
+                    </div>
+                ) : null}
             </div>
         </div>
     );

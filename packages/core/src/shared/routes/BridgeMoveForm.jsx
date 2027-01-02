@@ -46,6 +46,7 @@ import { normalizeProtocolFee } from '../../flows/protocolFeeRow.js';
 import { useSignerReady } from '../hooks/useSignerReady.js';
 import { useWalletMode } from '../hooks/useWalletMode.js';
 import { useActionConfirmFlow, useConfirmSubmit, isUserRejection } from '../hooks/useActionConfirmFlow.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { activeSourceId, externalIndexOf } from '../addressSelection.js';
 import { isUnlinkedDeviceAddress } from '../../schemas/constants.js';
 import { submitFailureMessage } from '../utils/submitFailureMessage.js';
@@ -322,9 +323,7 @@ export function BridgeMoveForm({ walletId, accountId, initialChainId, initialTic
     const requiredDepth = requiredBridgeDepth(sourceDescriptor, minDepth);
 
     const nativeFee = useNativeFee(sourceChainId, { messaging, chainId: sourceChainId });
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low'|'normal'|'fast'|'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(sourceChainId);
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId: sourceChainId, chainRegistry }),
         [sourceChainId],

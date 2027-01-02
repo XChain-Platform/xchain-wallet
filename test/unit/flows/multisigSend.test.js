@@ -120,6 +120,12 @@ describe('startMultisigSend', () => {
         expect(spend.input).toMatchObject({ txid: '88'.repeat(32), vout: 3, amount: 150000n, scriptPubKeyHex });
     });
 
+    it.each([[2, 386n], [2.5, 483n], [7.3, 1409n]])('pays %s per vbyte in the built transaction', async (feeRate, fee) => {
+        const h = harness({ utxos: [{ txid: '22'.repeat(32), vout: 1, value: 100000n, scriptPubKeyHex }] });
+        const spend = decodeMultisigSpend((await startMultisigSend({ ...h.opts, feeRate })).psbtHex);
+        expect(spend.input.amount - spend.outputs.reduce((sum, output) => sum + output.value, 0n)).toBe(fee);
+    });
+
     it('uses one output when the remainder is dust', async () => {
         const h = harness({ utxos: [
             { txid: '33'.repeat(32), vout: 2, value: 50400n, scriptPubKeyHex },

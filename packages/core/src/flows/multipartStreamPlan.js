@@ -17,8 +17,7 @@ import {
     multipartPartCapacity,
 } from './fileSizeLimits.js';
 import { assertPartSource } from './filePartSource.js';
-
-const COMPRESSION_MAX_RATIO = 150;
+import { storesCompressed } from './payloadCompression.js';
 
 function rangeError(code, message, details = {}) {
     const error = new RangeError(message);
@@ -178,10 +177,7 @@ function manifestParams(source, meta, plan) {
 }
 
 function selectedParts(raw, compressed, originalBytes) {
-    const smaller = compressed.totalBytes < originalBytes;
-    const withinRatio = compressed.totalBytes > 0
-        && originalBytes / compressed.totalBytes <= COMPRESSION_MAX_RATIO;
-    return smaller && withinRatio
+    return storesCompressed(originalBytes, compressed.totalBytes)
         ? { collector: compressed, compressed: true, compression: '1' }
         : { collector: raw, compressed: false, compression: '' };
 }

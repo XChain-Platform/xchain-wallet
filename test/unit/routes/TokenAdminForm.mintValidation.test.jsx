@@ -29,7 +29,8 @@ const TOKEN_INFO = {
 };
 
 // tokenInfo, when given, is the promise getTokenInfo returns, so a case can
-// hold the token record back until after the owner has typed.
+// hold the token record back until after the owner has typed. A function is
+// called per read, so a case can answer the re-read at Review differently.
 function mountMintSettings(tokenInfo = Promise.resolve(TOKEN_INFO)) {
     const composeForConfirm = vi.fn();
     const target = {
@@ -38,7 +39,7 @@ function mountMintSettings(tokenInfo = Promise.resolve(TOKEN_INFO)) {
         getSettings: vi.fn().mockResolvedValue({ walletMode: 'full' }),
         signerReady: vi.fn().mockResolvedValue({ ready: true }),
         getSignerStatus: vi.fn().mockResolvedValue({ status: 'unlocked' }),
-        getTokenInfo: vi.fn().mockReturnValue(tokenInfo),
+        getTokenInfo: vi.fn(() => (typeof tokenInfo === 'function' ? tokenInfo() : tokenInfo)),
         getIndexerWatermark: vi.fn().mockResolvedValue({ watermark: 900000 }),
         composeForConfirm,
     };
@@ -183,6 +184,37 @@ describe('TokenAdminForm mint supply against the supply cap', () => {
         await submitWhenEnabled();
 
         await waitFor(() => expect(composeForConfirm).toHaveBeenCalled());
+    });
+
+    // The first read is the form's; every later one is the re-read at Review.
+    function mountMoving(first, later) {
+        let reads = 0;
+        return mountMintSettings(() => { reads += 1; return Promise.resolve(reads === 1 ? first : later); });
+    }
+
+    it.each([
+        ['leaves plenty', { totalSupply: '450' }],
+        ['leaves exactly the amount', { totalSupply: '500' }],
+        ['shrank', { totalSupply: '100' }],
+    ])('composes when the supply %s while the form was open', async (_name, next) => {
+        const composeForConfirm = mountMoving(CAPPED, { ...CAPPED, ...next });
+        fireEvent.change(await screen.findByLabelText('Mint supply now'), { target: { value: '500' } });
+        await submitWhenEnabled();
+
+        await waitFor(() => expect(composeForConfirm).toHaveBeenCalled());
+    });
+
+    it.each([
+        ['one unit too little is left', { totalSupply: '501' }, 'Only 499 MINTABLE can still be minted.'],
+        ['a lock landed beside a harmless mint', { totalSupply: '450', locks: { mint_supply: true } }, /changed since this form opened/],
+        ['the fresh supply is unreadable', { totalSupply: null }, /changed since this form opened/],
+    ])('refuses when %s', async (_name, next, text) => {
+        const composeForConfirm = mountMoving(CAPPED, { ...CAPPED, ...next });
+        fireEvent.change(await screen.findByLabelText('Mint supply now'), { target: { value: '500' } });
+        await submitWhenEnabled();
+
+        expect(await screen.findByRole('alert', { name: 'Form errors' })).toHaveTextContent(text);
+        expect(composeForConfirm).not.toHaveBeenCalled();
     });
 
     it('composes any mint supply for an uncapped token', async () => {

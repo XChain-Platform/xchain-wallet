@@ -37,6 +37,7 @@ import { useOwnerActionLane } from '../hooks/useOwnerActionLane.js';
 import { useSignerReady } from '../hooks/useSignerReady.js';
 import { useFormDraft } from '../hooks/useFormDraft.js';
 import { useFormLeaveGuard } from '../hooks/useFormLeaveGuard.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { actionDisplayLabel } from '../utils/actionDisplayLabel.js';
 import { actionSelectOptions } from '../utils/actionOptionIcon.jsx';
 import { titleCase } from '../utils/titleCase.js';
@@ -537,9 +538,7 @@ export function ParallelComposer({ walletId, onBack, initialRows, hasDexSurface 
     const activeCoinTicker = activeDescriptor
         ? ({ bitcoin: 'BTC', litecoin: 'LTC', dogecoin: 'DOGE' }[activeDescriptor.coin] || '')
         : '';
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(activeChainId);
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId: activeChainId, chainRegistry }),
         [activeChainId],

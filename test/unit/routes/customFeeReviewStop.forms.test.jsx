@@ -9,10 +9,7 @@
 // (where it would price the carrier at that rate), and a rate the form cannot
 // price never composes at the encoder's default while the field shows the
 // typed rate. The refusal shows once, under the fee field. The custom fee is
-// typed into the one editor, the Network fee line (G113), as the fee the
-// named rate prices to; a rate with more than 8 decimals can no longer be
-// typed there (the fee converts to a rate of 8 places), so that refusal is
-// pinned on customFeeReviewStop itself.
+// typed into the one editor, the fee rate line (G113).
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -185,7 +182,7 @@ const FORMS = [
     },
 ];
 
-async function typeCustomRate(value) {
+async function openFees() {
     // The fee selector sits in the collapsed Network fee row; open it in place.
     const toggle = await waitFor(() => {
         const found = document.querySelector('[data-form-section="fee"] [data-form-section-toggle]');
@@ -193,6 +190,10 @@ async function typeCustomRate(value) {
         return found;
     });
     if (toggle.getAttribute('aria-expanded') !== 'true') fireEvent.click(toggle);
+}
+
+async function typeCustomRate(value) {
+    await openFees();
     await typeCustomFeeForRate(value);
 }
 
@@ -214,7 +215,8 @@ describe('customFeeReviewStop decimals', () => {
 describe.each(FORMS)('$name custom network fee at Review', (form) => {
     it.each([
         ['above the chain ceiling', '50000', /no higher than 1,000/gi],
-        ['empty', '', /enter a custom network fee/gi],
+        ['empty', '', /enter a custom fee rate/gi],
+        ['of more than 8 decimals', '5.123456789', /at most 8 decimal places/gi],
     ])('refuses a custom fee %s before compose and names it once', async (_label, rate, message) => {
         const { messaging, composeForConfirm } = messagingWith(form.messaging);
         mount(form.element, messaging);
@@ -238,5 +240,56 @@ describe.each(FORMS)('$name custom network fee at Review', (form) => {
 
         await waitFor(() => expect(composeForConfirm).toHaveBeenCalledTimes(1));
         expect(composeForConfirm.mock.calls[0][0].encoderOpts.feePerKb).toBe(25_000);
+    });
+});
+
+// The rate saved for the chain in Settings. 2.5 is no speed's rate.
+const savedFees = (customSatsPerKb) => ({
+    walletMode: 'full',
+    fees: { [CHAIN]: { strategy: 'custom', customSatsPerKb, rbfByDefault: null } },
+});
+
+describe.each(FORMS)('$name with a custom rate saved in Settings', (form) => {
+    it('composes at the saved rate', async () => {
+        const getSettings = vi.fn().mockResolvedValue(savedFees(2500));
+        const { messaging, composeForConfirm } = messagingWith({ ...form.messaging, getSettings });
+        mount(form.element, messaging);
+        await form.fill(messaging);
+        await drain();
+        fireEvent.click(form.review());
+
+        await waitFor(() => expect(composeForConfirm).toHaveBeenCalledTimes(1));
+        expect(composeForConfirm.mock.calls[0][0].encoderOpts.feePerKb).toBe(2500);
+    });
+
+    it('keeps the speed the user picked before the settings arrived', async () => {
+        // The saved fees come in with a later read, as after an unlock.
+        const getSettings = vi.fn().mockResolvedValue({ walletMode: 'full' });
+        const { messaging, composeForConfirm } = messagingWith({ ...form.messaging, getSettings });
+        mount(form.element, messaging);
+        await form.fill(messaging);
+        await openFees();
+        fireEvent.change(screen.getByLabelText('Network fee', { selector: 'input[type="range"]' }), { target: { value: '2' } });
+        getSettings.mockResolvedValue(savedFees(2500));
+        await act(async () => { window.dispatchEvent(new Event('xc:session-changed')); });
+        await drain();
+        fireEvent.click(form.review());
+
+        await waitFor(() => expect(composeForConfirm).toHaveBeenCalledTimes(1));
+        expect(composeForConfirm.mock.calls[0][0].encoderOpts.feePerKb).toBe(12_000);
+    });
+
+    it('names a saved rate above the range and does not compose', async () => {
+        const getSettings = vi.fn().mockResolvedValue(savedFees(5_000_000));
+        const { messaging, composeForConfirm } = messagingWith({ ...form.messaging, getSettings });
+        mount(form.element, messaging);
+        await form.fill(messaging);
+        await drain();
+        fireEvent.click(form.review());
+        await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 150); }); });
+        await drain();
+
+        expect(composeForConfirm).not.toHaveBeenCalled();
+        expect(feedbackText().match(/no higher than 1,000/gi)).toHaveLength(1);
     });
 });

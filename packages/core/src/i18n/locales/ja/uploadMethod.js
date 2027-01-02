@@ -10,6 +10,7 @@ const messages = {
     'uploadMethod.standardDescription': '従来の方式: ファイルを小さなスクリプト出力に分割します。',
     'uploadMethod.cheapest': '最安',
     'uploadMethod.fee': 'ネットワーク手数料の概算: {amount} {ticker}',
+    'uploadMethod.feeAfterFile': 'ファイルを選ぶと表示されます',
     'uploadMethod.multipartPending': '分割方法と手数料を計算しています。',
     'uploadMethod.reason.hardware': 'ハードウェアウォレットはまだリビールトランザクションに署名できません。',
     'uploadMethod.reason.watcher': '別のスマートフォンで署名する場合は利用できません。そのスマートフォンではリビールに署名できません。',

@@ -59,9 +59,7 @@ import {
     mintLockMessage, subtractDecimal,
 } from '../utils/mintHeadroom.js';
 import { amountEntryProblem, formatDisplayAmount, formatWithThousands, groupDecodedAmounts, sumDecimalStrings, tokenAmountPrecisionError } from '../utils/amountFormat.js';
-import {
-    TOKEN_RECORD_GATE_KEYS, tokenRecordChangedMessage, tokenRecordChangedSince, tokenRecordsDiffer,
-} from '../utils/tokenRecordDrift.js';
+import { recheckMintableRecord, tokenRecordChangedMessage } from '../utils/tokenRecordDrift.js';
 import { invalidateTokenInfo } from '../utils/tokenInfoCache.js';
 import { SignCredentials } from '../components/SignCredentials.jsx';
 import { ResultScreen } from '../components/ResultScreen.jsx';
@@ -79,6 +77,7 @@ import { TokenField } from '../components/TokenField.jsx';
 import { TokenPicker } from './TokenPicker.jsx';
 import styles from './IssueTokenForm.module.css';
 import { useFeeFiat } from '../hooks/useFeeFiat.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { submitFailureMessage } from '../utils/submitFailureMessage.js';
 import { tickerReferenceError } from '../utils/tickerGrammar.js';
 import { isValidAddressForChain } from '../utils/addressValidation.js';
@@ -286,9 +285,7 @@ export function MintForm({ walletId, onBack, initialChainId, initialTick, initia
 
     // Network fee: Low / Normal / Fast / Custom via FeeSelector; feePerKb
     // prices the broadcast (mirrors DispenserForm / SwapForm).
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId, chainRegistry }),
         [chainId],
@@ -389,16 +386,53 @@ export function MintForm({ walletId, onBack, initialChainId, initialTick, initia
         }));
     }, [stage, confirmModalOpen, actionParams, chainId]);
 
+    // Reads the token again and asks whether `amt` can still be minted from
+    // `address`. Every rule of the token must be as reviewed; of the supply only
+    // the room left counts, since other mints land all the time. The address's
+    // own total is no part of the record, so a capped token reads it again too.
+    async function recheckMint({ tick, amt, address, current, minted }) {
+        const { changed, fresh } = await recheckMintableRecord({ messaging, chainId, tick, current });
+        if (changed) return { refusal: tokenRecordChangedMessage(tick), record: current, minted };
+        if (!fresh) return { refusal: null, record: current, minted };
+        let mintedNow = minted;
+        if (fresh.mintAddressMax) {
+            try {
+                const read = await messaging.getMintedAmountForAddress({ chainId, address, tick, fresh: true });
+                if ([0, 1].includes(compareDecimal(read?.amount, '0'))) {
+                    mintedNow = String(read.amount).trim();
+                    const key = `${chainId}\n${address}\n${tick}`;
+                    setAddressMintRead((prev) => (
+                        prev.key === key ? { key, status: 'loaded', amount: mintedNow } : prev
+                    ));
+                }
+            } catch { /* the last known total stands */ }
+        }
+        const room = mintHeadroom({
+            maxSupply: fresh.maxSupply ?? null,
+            totalSupply: fresh.totalSupply ?? null,
+            mintMax: fresh.mintMax ?? null,
+            mintAddressMax: fresh.mintAddressMax ?? null,
+            mintedByAddress: mintedNow,
+        });
+        if (!exceedsHeadroom(amt, room)) return { refusal: null, record: fresh, minted: mintedNow };
+        invalidateTokenInfo(chainId, tick);
+        const addressLeft = subtractDecimal(fresh.mintAddressMax, mintedNow);
+        return { refusal: headroomRefusal({ room, addressLeft, tick }), record: fresh, minted: mintedNow };
+    }
+
     // Single-encode confirm (mirrors Send slice 1): compose + tamper-check +
     // pre-flight run HOST-side; Approve signs the byte-identical prebuilt
     // PSBT via mintToken.prebuiltPsbt. Reject is a calm no-op back to the
     // form; real failures land in the form error banner.
-    async function openConfirmModal() {
+    // `reviewed` is what the Review press read: the token record and this
+    // address's minted total.
+    async function openConfirmModal(reviewed) {
         const from = buildFrom();
         if (!chainId || !from) return;
         const mintAmount = String(amount).trim();
-        const supplyBefore = tokenInfo?.totalSupply != null && compareDecimal(tokenInfo.totalSupply, '0') !== null
-            ? String(tokenInfo.totalSupply)
+        const reviewedSupply = reviewed.record?.totalSupply;
+        const supplyBefore = reviewedSupply != null && compareDecimal(reviewedSupply, '0') !== null
+            ? String(reviewedSupply)
             : null;
         const snapshot = {
             chainId,
@@ -430,8 +464,6 @@ export function MintForm({ walletId, onBack, initialChainId, initialTick, initia
         };
         mintConfirmSnapshotRef.current = snapshot;
         setSubmitError(null);
-        // The record the user reviewed the mint against.
-        const reviewedRecord = tokenInfo;
         const reviewedTick = ticker.trim();
         try {
             const res = await confirmAction.confirm({
@@ -462,27 +494,17 @@ export function MintForm({ walletId, onBack, initialChainId, initialTick, initia
                 },
                 // Read the token once more at Approve. The confirm page can sit
                 // open while the issuer locks minting, closes the window or
-                // another mint uses the headroom, and a MINT signed against the
+                // other mints use up the headroom, and a MINT signed against the
                 // reviewed record pays its fees for a refusal. A read that fails
                 // proceeds, as at Review: the pre-flight is the backstop, and an
                 // explorer hiccup must not block every mint.
-                recheckBeforeSign: async () => {
-                    if (!reviewedRecord || typeof messaging.getTokenInfo !== 'function') return null;
-                    let fresh = null;
-                    try {
-                        fresh = await messaging.getTokenInfo({
-                            chainId: snapshot.chainId, tick: reviewedTick, demo: false, fresh: true,
-                        });
-                    } catch {
-                        return null;
-                    }
-                    if (!fresh || fresh.loadError) return null;
-                    if (!tokenRecordsDiffer(reviewedRecord, fresh, [...TOKEN_RECORD_GATE_KEYS, 'totalSupply'])) {
-                        return null;
-                    }
-                    invalidateTokenInfo(snapshot.chainId, reviewedTick);
-                    return tokenRecordChangedMessage(reviewedTick);
-                },
+                recheckBeforeSign: async () => (await recheckMint({
+                    tick: reviewedTick,
+                    amt: mintAmount,
+                    address: from.address,
+                    current: reviewed.record,
+                    minted: reviewed.minted,
+                })).refusal,
                 onApprove: (_creds, composed) => submit({
                     params: snapshot.params,
                     password: passwordValueRef.current,
@@ -577,27 +599,24 @@ export function MintForm({ walletId, onBack, initialChainId, initialTick, initia
             return;
         }
         if (exceedsHeadroom(amt, headroom)) {
-            const TICK = ticker.trim();
-            setFormError(addressRoom === '0'
-                ? t('screen.MintForm.addressCapReached', {}, 'This address has reached its per-address cap.')
-                : (Number(headroom) > 0
-                    ? t('screen.MintForm.onlyAmountLeftToMint', { amount: formatWithThousands(headroom) }, 'Only {amount} can still be minted.')
-                    : t('screen.MintForm.supplyCapReached', { tick: TICK }, '{tick} is at its supply cap - no more can be minted.')));
+            setFormError(headroomRefusal({ room: headroom, addressLeft: addressRoom, tick: ticker.trim() }));
             return;
         }
         // The gates above ran on the record read when the form opened. A lock,
         // a closed window or a smaller headroom that landed since would send
         // the user to a confirm page for an action the network refuses.
         reviewInFlightRef.current = true;
+        let reviewed;
         try {
-            if (await tokenRecordChangedSince({
-                messaging,
-                chainId,
+            reviewed = await recheckMint({
                 tick: ticker.trim(),
+                amt,
+                address: fromAddress.address,
                 current: tokenInfo,
-                keys: [...TOKEN_RECORD_GATE_KEYS, 'totalSupply'],
-            })) {
-                setFormError(tokenRecordChangedMessage(ticker.trim()));
+                minted: mintedByAddress,
+            });
+            if (reviewed.refusal) {
+                setFormError(reviewed.refusal);
                 return;
             }
         } finally {
@@ -607,7 +626,7 @@ export function MintForm({ walletId, onBack, initialChainId, initialTick, initia
         // Mints go straight to the single-encode confirm page instead of the
         // legacy review stage.
         if (!isWatcherMode) {
-            openConfirmModal();
+            openConfirmModal(reviewed);
             return;
         }
         setStage('review');
@@ -1084,6 +1103,20 @@ export function MintForm({ walletId, onBack, initialChainId, initialTick, initia
             {/* The fee selector lives in the Network fee section. */}
         </FormFrame>,
     );
+}
+
+/**
+ * Why an amount over the headroom is refused, naming how much is left.
+ *
+ * @param {{ room: string | null, addressLeft: string | null, tick: string }} args
+ */
+function headroomRefusal({ room, addressLeft, tick }) {
+    if (addressLeft === '0') {
+        return t('screen.MintForm.addressCapReached', {}, 'This address has reached its per-address cap.');
+    }
+    return Number(room) > 0
+        ? t('screen.MintForm.onlyAmountLeftToMint', { amount: formatWithThousands(room) }, 'Only {amount} can still be minted.')
+        : t('screen.MintForm.supplyCapReached', { tick }, '{tick} is at its supply cap - no more can be minted.');
 }
 
 function DetailRow({ label, value }) {

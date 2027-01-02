@@ -25,7 +25,6 @@ const messages = {
     'screen.AttachContentForm.fileDoesNotFit': '이 파일은 선택한 업로드 방식에 맞지 않습니다. 다른 방식을 선택하거나 더 작은 파일을 선택하세요.',
     'screen.AttachContentForm.fileExceedsCeiling': '이 파일은 {size}이며, 현재 제목과 메모를 사용할 때 온체인 한도는 {limit}입니다.{advice}',
     'screen.AttachContentForm.fileHelp': '아트워크를 체인 자체에 저장하고 {tick}에 연결합니다. 파일 업로드와 공식 아트워크 지정에 각각 한 번씩, 총 두 번 서명합니다. 용량이 작은 이미지(SVG, 작은 PNG/JPEG 또는 웹피)가 가장 적합합니다.{advice} 현재 제목과 메모를 사용할 때 최대 약 {limit}까지 가능합니다.',
-    'screen.AttachContentForm.fileNameEmpty': '파일 이름은 비워 둘 수 없습니다. 파일 이름을 바꾼 후 다시 선택하세요.',
     'screen.AttachContentForm.fileOnItsWay': '파일을 전송하는 중',
     'screen.AttachContentForm.fileRecordCheckFailed': '지갑에서 파일 기록을 확인하지 못했습니다. 계속 다시 시도합니다.',
     'screen.AttachContentForm.fileTransaction': '파일 거래',

@@ -266,15 +266,15 @@ import {
     estimateNativeSendFeeTiers,
     fetchNativeSendFeeTiers,
     customFeeEstimate,
-    settingsCustomToDisplayRate,
     displayRateToSettingsCustom,
-    resolveFeeUnit,
 } from '../../flows/feeEstimate.js';
 import { customFeeReviewStop } from '../../flows/feeEstimate.js';
 import { coinToFiatExact, fiatToCoin } from '../../flows/priceLookup.js';
 import { useTickFiatRate } from '../hooks/useFiatRate.js';
 import { usePriceAlertPrices } from '../hooks/usePriceAlertPrices.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { useFeeFiat } from '../hooks/useFeeFiat.js';
+import { carriedFeeChoice } from '../../flows/savedFeeChoice.js';
 import { HwSignBlock } from '../components/HwSignBlock.jsx';
 import { useToast } from '../components/ToastHost.jsx';
 import { AmountField } from '../components/AmountField.jsx';
@@ -2349,86 +2349,13 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
     // simulator's fee row + the §29.2 Max button. Default tier is
     // 'normal'; user picks via FeeSelector. Custom mode accepts a
     // sat/vB or DOGE/kB rate via the bound input.
-    const [feePick, setFeePick] = useState(() => {
-        // Prefill-encoded fee priority from a scanned receive-request URI
-        // wins over saved settings on first render; user can still change
-        // via the FeeSelector.
-        const fp = prefill?.feePriority;
-        if (fp && ['low', 'normal', 'fast'].includes(fp)) {
-            return /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: fp });
-        }
-        const selection = prefill?.feeSelection;
-        if (selection && ['low', 'normal', 'fast', 'custom'].includes(selection.mode)) {
-            return selection.mode === 'custom'
-                ? { mode: 'custom', customRate: Number(selection.customRate) || 0 }
-                : { mode: selection.mode };
-        }
-        return /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' });
+    //
+    // It starts from the choice saved for the chain in Settings. A fee named by
+    // a scanned payment request, or handed over by another screen, goes first.
+    const [feePick, setFeePick] = useFeeChoice(chainId, {
+        carried: carriedFeeChoice({ mode: prefill?.feePriority }) || prefill?.feeSelection,
     });
     const registryVersion = useRegistryVersion(chainRegistry);
-    const feeUnitRef = useRef({
-        chainId,
-        unit: chainId ? resolveFeeUnit(chainRegistry.get(chainId)) : null,
-    });
-    const prefillFeeConsumedRef = useRef(Boolean(
-        (prefill?.feePriority && ['low', 'normal', 'fast'].includes(prefill.feePriority))
-        || (prefill?.feeSelection && ['low', 'normal', 'fast', 'custom'].includes(prefill.feeSelection.mode)),
-    ));
-    const chainFeeSettings = chainId ? settings?.fees?.[chainId] : undefined;
-
-    // Step 5 of §44: initial mode + custom rate seeded from
-    // settings.fees[chainId]. Persisted preference flows from the §35
-    // Fees panel's Strategy picker; user can still flip per-tx via the
-    // FeeSelector without touching the saved default. Re-seeds when
-    // the active chain changes.
-    useEffect(() => {
-        if (!chainId) return;
-        // Skip the very first run when a scanned URI carried a feePriority
-        // hint; that pick already seeded feePick and should beat the
-        // saved default on initial render.
-        if (prefillFeeConsumedRef.current) {
-            prefillFeeConsumedRef.current = false;
-            return;
-        }
-        const desc = chainRegistry.get(chainId);
-        // §35.10: a stored null strategy follows the release default,
-        // resolved against the chain descriptor.
-        const chainFees = resolveFeeConfig(chainFeeSettings, desc);
-        // Display unit comes from the descriptor's declared feeStrategy.unit
-        // (one home), never from a coin-name check here.
-        const tableUnit = resolveFeeUnit(desc);
-        if (chainFees.strategy === 'custom' && Number.isFinite(chainFees.customSatsPerKb)) {
-            setFeePick({
-                mode: 'custom',
-                customRate: settingsCustomToDisplayRate(tableUnit, chainFees.customSatsPerKb),
-            });
-        } else {
-            setFeePick({
-                mode: ['low', 'normal', 'fast'].includes(chainFees.strategy)
-                    ? chainFees.strategy
-                    : 'normal',
-            });
-        }
-    }, [chainId, chainFeeSettings]);
-
-    // Keep a custom choice stable in smallest units per kB when a live
-    // descriptor changes only how that rate is displayed.
-    useEffect(() => {
-        const unit = chainId ? resolveFeeUnit(chainRegistry.get(chainId)) : null;
-        const previous = feeUnitRef.current;
-        feeUnitRef.current = { chainId, unit };
-        if (!chainId || previous.chainId !== chainId || previous.unit === unit
-            || feePick.mode !== 'custom') return;
-        const customRate = Number(feePick.customRate);
-        if (!Number.isFinite(customRate)) return;
-        const perKb = displayRateToSettingsCustom(previous.unit, customRate);
-        setFeePick((current) => current.mode === 'custom'
-            ? { ...current, customRate: settingsCustomToDisplayRate(unit, perKb) }
-            : current);
-        // registryVersion is the registry mutation signal; feePick is read from
-        // the render caused by that signal and must not retrigger conversion.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [chainId, registryVersion]);
 
     // §44.3 RBF toggle, in the shared Advanced section. The per-send
     // preference seeds from the chain's resolved fee config (§35.10: resolved

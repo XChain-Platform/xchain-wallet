@@ -38,7 +38,7 @@ assert.match(
 
 assert.match(sendSrc, /feePick/, 'feePick state slot');
 assert.match(sendSrc, /setFeePick/, 'feePick setter');
-assert.match(sendSrc, /mode: 'normal'/, 'default mode is normal');
+assert.match(sendSrc, /\[feePick, setFeePick\] = useFeeChoice\(chainId/, 'starts from the choice saved in Settings');
 
 // --- tier state + async fetch (Step 4) ---------------------------------
 

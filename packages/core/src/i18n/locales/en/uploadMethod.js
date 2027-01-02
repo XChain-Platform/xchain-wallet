@@ -22,6 +22,7 @@ const messages = {
     'uploadMethod.standardDescription': 'The original lane: the file split into small script outputs.',
     'uploadMethod.cheapest': 'Cheapest',
     'uploadMethod.fee': 'Network fee about {amount} {ticker}',
+    'uploadMethod.feeAfterFile': 'Shown once you pick a file',
     'uploadMethod.multipartPending': 'Working out the parts and the fee.',
     'uploadMethod.reason.hardware': "Hardware wallets can't sign the reveal transaction yet.",
     'uploadMethod.reason.watcher': "Not available when another phone signs: it can't sign the reveal.",

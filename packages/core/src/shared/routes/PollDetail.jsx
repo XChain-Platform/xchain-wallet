@@ -93,6 +93,7 @@ import { userFacingMessage } from '../utils/userFacingMessage.js';
 import { MAX_MEMO_LENGTH, memoLengthError } from '../utils/memoLimit.js';
 import { startVisibleInterval } from '../utils/visibleInterval.js';
 import { useTickBalance } from '../hooks/useTickBalance.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { compareDecimalStrings, formatDecimalAmount, formatWithThousands } from '../utils/amountFormat.js';
 import { OFFER_LIFECYCLE_REFUSAL } from '../../flows/marketExpiry.js';
 import { OwnAddressPickerScreen } from '../components/OwnAddressPickerScreen.jsx';
@@ -421,9 +422,7 @@ export function PollDetail({ walletId, chainId, pollIndex, onBack, embedded = fa
 
     // Network fee: Low / Normal / Fast / Custom via FeeSelector; feePerKb
     // prices the broadcast (mirrors DispenserForm / SwapForm).
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId, chainRegistry }),
         [chainId],

@@ -49,14 +49,8 @@ function ControlledSelector({ initialValue = { mode: 'normal' }, onPick, ...prop
     return <FeeSelector tiers={tiers} value={value} onChange={onChange} {...props} />;
 }
 
-// The one custom fee editor (G113) is the fee amount; the fixtures price a
-// rate at 250 vB, so these fees stand for the rates the cases name.
-const feeAt = (rate) => String(Number((rate * 250 / 1e8).toFixed(8)));
-const feeEditor = () => screen.getByRole('textbox', { name: /^Network fee amount/ });
-const openFeeEditor = () => {
-    fireEvent.click(screen.getByRole('button', { name: 'Edit exact fee amount' }));
-    return feeEditor();
-};
+// The one custom fee editor is the fee rate.
+const rateEditor = () => screen.getByRole('textbox', { name: /^Custom fee rate/ });
 
 describe('FeeSelector', () => {
     it('selects every tier and supports the range keyboard contract', () => {
@@ -74,9 +68,9 @@ describe('FeeSelector', () => {
         fireEvent.keyDown(slider, { key: 'End' });
         expect(slider.value).toBe('3');
         expect(slider.getAttribute('aria-valuetext')).toBe('Custom: 6 sat/vB');
-        // Custom opens the fee amount's own editor and no rate box.
-        expect(feeEditor()).toBeTruthy();
-        expect(screen.queryByLabelText(/Custom fee rate/)).toBeNull();
+        // Custom opens the rate field, seeded with the Normal rate.
+        expect(rateEditor().value).toBe('6');
+        expect(screen.getAllByRole('textbox')).toHaveLength(1);
 
         fireEvent.keyDown(slider, { key: 'Home' });
         expect(slider.value).toBe('0');
@@ -95,21 +89,21 @@ describe('FeeSelector', () => {
         ]);
     });
 
-    it('keeps an emptied fee editor open and rejects empty and zero fees visibly', () => {
+    it('keeps an emptied rate editor open and rejects empty and zero rates visibly', () => {
         const onChange = vi.fn();
         render(<ControlledSelector initialValue={{ mode: 'custom', customRate: 6 }} onPick={onChange} />);
-        const input = openFeeEditor();
+        const input = rateEditor();
 
-        fireEvent.change(input, { target: { value: feeAt(6) } });
+        fireEvent.change(input, { target: { value: '6' } });
         fireEvent.change(input, { target: { value: '' } });
         fireEvent.blur(input);
         // A refused entry holds the editor open beside its message.
-        expect(feeEditor().value).toBe('');
-        expect(feeEditor().getAttribute('aria-invalid')).toBe('true');
-        expect(screen.getByRole('alert').textContent).toMatch(/Enter a custom network fee/);
+        expect(rateEditor().value).toBe('');
+        expect(rateEditor().getAttribute('aria-invalid')).toBe('true');
+        expect(screen.getByRole('alert').textContent).toMatch(/Enter a custom fee rate/);
         expect(onChange).toHaveBeenLastCalledWith({ mode: 'custom', customRate: 0 });
 
-        fireEvent.change(feeEditor(), { target: { value: '0' } });
+        fireEvent.change(rateEditor(), { target: { value: '0' } });
         expect(screen.getByRole('alert').textContent).toMatch(/greater than zero/);
         expect(onChange).toHaveBeenLastCalledWith({ mode: 'custom', customRate: 0 });
     });
@@ -117,22 +111,22 @@ describe('FeeSelector', () => {
     it('warns outside the safe rate range without changing the chosen rate', () => {
         const onChange = vi.fn();
         render(<ControlledSelector initialValue={{ mode: 'custom', customRate: 6 }} onPick={onChange} />);
-        const input = openFeeEditor();
+        const input = rateEditor();
 
-        fireEvent.change(input, { target: { value: feeAt(0.5) } });
+        fireEvent.change(input, { target: { value: '0.5' } });
         expect(input.getAttribute('aria-invalid')).toBe('true');
         expect(screen.getByRole('alert').textContent).toBe('Enter a rate of at least 1 sat/vB.');
         expect(onChange).toHaveBeenLastCalledWith({ mode: 'custom', customRate: 0.5 });
 
-        fireEvent.change(input, { target: { value: feeAt(2.8) } });
+        fireEvent.change(input, { target: { value: '2.8' } });
         expect(input.getAttribute('aria-invalid')).toBeNull();
         expect(screen.queryByRole('alert')).toBeNull();
         expect(onChange).toHaveBeenLastCalledWith({ mode: 'custom', customRate: 2.8 });
 
-        fireEvent.change(input, { target: { value: feeAt(120) } });
+        fireEvent.change(input, { target: { value: '120' } });
         expect(screen.queryByRole('alert')).toBeNull();
 
-        fireEvent.change(input, { target: { value: feeAt(121) } });
+        fireEvent.change(input, { target: { value: '121' } });
         expect(input.getAttribute('aria-invalid')).toBeNull();
         expect(screen.getByRole('alert').textContent).toMatch(/more than 10 times the Fast rate/);
         expect(onChange).toHaveBeenLastCalledWith({ mode: 'custom', customRate: 121 });
@@ -152,7 +146,7 @@ describe('FeeSelector', () => {
             </form>,
         );
         expect(screen.getByRole('alert').textContent).toBe('Enter a rate no higher than 1,000 sat/vB.');
-        const input = openFeeEditor();
+        const input = rateEditor();
         expect(input.getAttribute('aria-invalid')).toBe('true');
         expect(input.validationMessage).toBe('Enter a rate no higher than 1,000 sat/vB.');
         container.querySelector('form').requestSubmit();
@@ -172,7 +166,7 @@ describe('FeeSelector', () => {
                 <button type="submit">Review</button>
             </form>,
         );
-        const input = openFeeEditor();
+        const input = rateEditor();
         expect(input.validationMessage).toBe('');
         expect(screen.getByRole('alert').textContent).toMatch(/more than 10 times the Fast rate/);
         container.querySelector('form').requestSubmit();
@@ -189,7 +183,7 @@ describe('FeeSelector', () => {
             />,
         );
 
-        expect(screen.queryByLabelText(/Custom fee rate/)).toBeNull();
+        expect(screen.getByRole('textbox', { name: 'Custom fee rate (DOGE/kB)' }).value).toBe('0.5');
         expect(screen.getByRole('slider', { name: 'Network fee' }).getAttribute('aria-valuetext'))
             .toBe('Custom: 0.5 DOGE/kB');
         expect(screen.getByRole('alert').textContent).toMatch(/1 DOGE\/kB/);
@@ -230,10 +224,10 @@ describe('FeeSelector', () => {
         expect(screen.queryByText(/Using safe default rates/)).toBeNull();
         fireEvent.keyDown(screen.getByRole('slider', { name: 'Network fee' }), { key: 'End' });
 
-        const customInput = feeEditor();
+        const customInput = rateEditor();
         expect(customInput.disabled).toBe(false);
-        fireEvent.change(customInput, { target: { value: feeAt(7.5) } });
-        expect(customInput.value).toBe(feeAt(7.5));
+        fireEvent.change(customInput, { target: { value: '7.5' } });
+        expect(customInput.value).toBe('7.5');
         expect(screen.queryByText(/Custom fees remain available/)).toBeNull();
     });
 
@@ -247,21 +241,5 @@ describe('FeeSelector', () => {
         const form = container.querySelector('form');
         expect(screen.queryByText(/Using safe default rates/)).toBeNull();
         expect(form).toContainElement(screen.getByRole('slider', { name: 'Network fee' }));
-    });
-
-    it('explains a fee that rises to the lowest payable total only after blur', () => {
-        render(
-            <ControlledSelector
-                initialValue={{ mode: 'custom', customRate: 1, customFee: 0.000001 }}
-                customEstimate={estimate(2, '0.00000200')}
-                customFeeVsize={100}
-                minimumFeeMessage="The lowest fee for this send is 0.00000200."
-            />,
-        );
-
-        const input = openFeeEditor();
-        expect(screen.queryByText('The lowest fee for this send is 0.00000200.')).toBeNull();
-        fireEvent.blur(input);
-        expect(screen.getByText('The lowest fee for this send is 0.00000200.')).toBeTruthy();
     });
 });

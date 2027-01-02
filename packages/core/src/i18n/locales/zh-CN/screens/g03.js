@@ -25,7 +25,6 @@ const messages = {
     'screen.AttachContentForm.fileDoesNotFit': '此文件不适用于所选上传方式。请选择其他方式或更小的文件。',
     'screen.AttachContentForm.fileExceedsCeiling': '该文件大小为 {size}；按当前标题和备注计算，链上上限为 {limit}。{advice}',
     'screen.AttachContentForm.fileHelp': '将图片存储在链上并关联到 {tick}。需要两次签名：一次用于上传文件，另一次用于将其设为官方图片。紧凑型图片（SVG、小型 PNG/JPEG 或网页图像格式）效果最佳。{advice}按当前标题和备注计算，最大约为 {limit}。',
-    'screen.AttachContentForm.fileNameEmpty': '文件名不能为空。请重命名文件后重新选择。',
     'screen.AttachContentForm.fileOnItsWay': '文件正在提交',
     'screen.AttachContentForm.fileRecordCheckFailed': '钱包无法检查文件记录。钱包将继续重试。',
     'screen.AttachContentForm.fileTransaction': '文件交易',

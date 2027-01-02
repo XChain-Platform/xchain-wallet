@@ -184,12 +184,33 @@ function pushPrefixLen(n) {
     return 5;
 }
 
+const SEGWIT_INPUT_VBYTES = 68;
+// What the encoder charges for an input of a base58 address (tx_size_estimator.js).
+export const LEGACY_INPUT_VBYTES = 180;
+const NESTED_SEGWIT_INPUT_VBYTES = 91;
+const BASE58_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{25,35}$/;
+
+const addressOf = (source) => String((typeof source === 'string' ? source : source?.address) ?? '');
+
+/** Does this source spend a larger input than the chain's segwit one? */
+export function spendsLegacyInput(source, descriptor) {
+    return !descriptor?.addressTypes?.includes('p2wpkh') || BASE58_ADDRESS.test(addressOf(source));
+}
+
+/** The vbytes a base58 source adds to a commit that is priced with a segwit input. */
+export function legacySourceVbytes(source, descriptor) {
+    return descriptor?.addressTypes?.includes('p2wpkh') && spendsLegacyInput(source, descriptor)
+        ? LEGACY_INPUT_VBYTES - SEGWIT_INPUT_VBYTES
+        : 0;
+}
+
 /** Byte sizes of one funding input, one change output and the tx overhead. */
-function walletShape(descriptor) {
+export function walletShape(descriptor, source = null) {
     const segwit = Array.isArray(descriptor?.addressTypes) && descriptor.addressTypes.includes('p2wpkh');
-    return segwit
-        ? { input: 68, change: 31, overhead: 11 }
-        : { input: 148, change: 34, overhead: 10 };
+    if (!segwit) return { input: 148, change: 34, overhead: 10 };
+    const nested = (source?.addressType ?? source?.type) === 'p2sh-p2wpkh';
+    const input = nested ? NESTED_SEGWIT_INPUT_VBYTES : SEGWIT_INPUT_VBYTES + legacySourceVbytes(source, descriptor);
+    return { input, change: 31, overhead: 11 };
 }
 
 /** Sizes of `total` bytes cut into pieces of at most `size`. */
@@ -199,7 +220,7 @@ function pieces(total, size) {
     return out;
 }
 
-function opReturnTxBytes(compiledBytes, shape) {
+export function opReturnTxBytes(compiledBytes, shape) {
     const script = 1 + pushPrefixLen(compiledBytes + MAGIC_BYTES) + compiledBytes + MAGIC_BYTES;
     return shape.overhead + shape.input + (8 + compactSizeLen(script) + script) + shape.change;
 }
@@ -239,9 +260,9 @@ function envelopePairVbytes(compiledBytes, shape) {
 }
 
 /** Return explicit P2SH and Taproot pair sizes even when Automatic would use OP_RETURN. */
-export function explicitEncodingPairSizes({ compiledBytes, descriptor }) {
+export function explicitEncodingPairSizes({ compiledBytes, descriptor, source = null }) {
     if (!Number.isFinite(compiledBytes) || compiledBytes <= 0) return { p2sh: null, taproot: null };
-    const shape = walletShape(descriptor);
+    const shape = walletShape(descriptor, source);
     return {
         p2sh: compiledBytes <= compiledCeilingFor(undefined)
             ? standardPairBytes(compiledBytes, shape)
@@ -258,13 +279,14 @@ export function explicitEncodingPairSizes({ compiledBytes, descriptor }) {
  * method for a compiled payload of `compiledBytes` (the action push plus the
  * file push). Null for a method this chain cannot build.
  *
- * @param {{ compiledBytes: number, descriptor: object | null | undefined }} args
+ * @param {{ compiledBytes: number, descriptor: object | null | undefined, source?: object | string | null }} args
+ *   source: the address that pays; a base58 one spends a larger input
  * @returns {{ taproot: number | null, standard: number | null }}
  */
-export function uploadMethodSizes({ compiledBytes, descriptor }) {
+export function uploadMethodSizes({ compiledBytes, descriptor, source = null }) {
     if (!Number.isFinite(compiledBytes) || compiledBytes <= 0) return { taproot: null, standard: null };
-    const shape = walletShape(descriptor);
-    const pairs = explicitEncodingPairSizes({ compiledBytes, descriptor });
+    const shape = walletShape(descriptor, source);
+    const pairs = explicitEncodingPairSizes({ compiledBytes, descriptor, source });
     // Both lanes put a payload this small in one OP_RETURN output: AUTO and the
     // no-encoding default make the same choice there.
     const automaticEncoding = automaticEncodingForPayload(compiledBytes);
@@ -309,6 +331,24 @@ export function multipartPairSizes(descriptor) {
 }
 
 /**
+ * Those estimators for the address that pays. The form's quote, the red box and
+ * the publisher all price through this, so a base58 address costs the same in each.
+ *
+ * @param {object} sizes   from multipartPairSizes
+ * @param {object | string | null | undefined} source
+ * @param {object | null | undefined} descriptor
+ */
+export function pairSizesForSource(sizes = {}, source, descriptor) {
+    const extra = legacySourceVbytes(source, descriptor);
+    if (!extra) return sizes;
+    return {
+        ...sizes,
+        envelopePairVbytes: (bytes) => sizes.envelopePairVbytes(bytes) + extra,
+        standardPairBytes: (bytes) => sizes.standardPairBytes(bytes) + extra,
+    };
+}
+
+/**
  * The estimated total network fee of each method, at the rate of the fee the
  * form already shows (its Low / Normal / Fast / Custom estimate from
  * flows/feeEstimate.js). One call prices every option.
@@ -317,10 +357,11 @@ export function multipartPairSizes(descriptor) {
  * @param {number | null} args.compiledBytes
  * @param {object | null | undefined} args.descriptor
  * @param {{ unit?: string, rateValue?: number | string } | null | undefined} args.feeEstimate
+ * @param {object | string | null} [args.source]  the address that pays
  * @returns {{ taproot: { sats: number, coinAmount: string, vbytes: number } | null,
  *             standard: { sats: number, coinAmount: string, vbytes: number } | null }}
  */
-export function estimateUploadMethodFees({ compiledBytes, descriptor, feeEstimate }) {
+export function estimateUploadMethodFees({ compiledBytes, descriptor, feeEstimate, source = null }) {
     const none = { taproot: null, standard: null };
     const rateValue = Number(feeEstimate?.rateValue);
     const unit = feeEstimate?.unit;
@@ -328,7 +369,7 @@ export function estimateUploadMethodFees({ compiledBytes, descriptor, feeEstimat
     // Per vbyte on BTC and LTC, per byte (from a per-kB rate) on DOGE.
     const perByte = displayRateToPerByte(unit, rateValue);
     if (!Number.isFinite(perByte) || perByte <= 0) return none;
-    const sizes = uploadMethodSizes({ compiledBytes, descriptor });
+    const sizes = uploadMethodSizes({ compiledBytes, descriptor, source });
     const price = (vbytes) => {
         if (!Number.isFinite(vbytes)) return null;
         const sats = Math.ceil(perByte * vbytes);

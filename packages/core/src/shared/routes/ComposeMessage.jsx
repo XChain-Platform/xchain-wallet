@@ -47,6 +47,7 @@ import { contactEntryChain } from '../utils/contactChain.js';
 import { useSignerReady } from '../hooks/useSignerReady.js';
 import { SignCredentials, isHwSource } from '../components/SignCredentials.jsx';
 import { useSignerInfo } from '../hooks/useSignerInfo.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import {
     estimateNativeSendFee,
     estimateNativeSendFeeTiers,
@@ -203,9 +204,7 @@ function ComposeMessageForm({
     const [password, setPassword] = useState('');
     // Network-fee tier picker (Low / Normal / Fast / Custom), mirroring Send.
     // Custom mode reveals a rate input. Defaults to Normal.
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     // Address-book picker: contacts load once (silently; the picker just shows
     // fewer rows on failure), the icon in the Address field opens the picker.
     const [contacts, setContacts] = useState(/** @type {any[]} */ ([]));

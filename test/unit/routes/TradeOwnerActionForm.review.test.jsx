@@ -87,11 +87,11 @@ async function step(fn) {
     await domAct(async () => { fn(); await drain(); });
 }
 
-function harness(calls) {
+function harness(calls, settings) {
     const log = (method, value) => (args) => { calls.push({ method, args }); return Promise.resolve(value); };
     const target = {
         getAddressesByChain: () => Promise.resolve({ [CHAIN]: [HD_ADDRESS] }),
-        getSettings: () => Promise.resolve({}),
+        getSettings: () => Promise.resolve(settings),
         listWallets: () => Promise.resolve([{ id: 'w', name: 'W', walletMode: 'full' }]),
         signerReady: () => Promise.resolve({ ready: true }),
         getSignerStatus: () => Promise.resolve({ status: 'unlocked' }),
@@ -117,12 +117,12 @@ function harness(calls) {
     });
 }
 
-async function mount(form) {
+async function mount(form, settings = {}) {
     const calls = [];
     let utils;
     await domAct(async () => {
         utils = render(
-            <MessagingProvider shell="web" messaging={harness(calls)}>
+            <MessagingProvider shell="web" messaging={harness(calls, settings)}>
                 <form.Component walletId="w" chainId={CHAIN} actionIndex={form.index} onBack={() => {}} />
             </MessagingProvider>,
         );
@@ -215,6 +215,15 @@ describe.each(FORMS)('the $route form', (form) => {
         expect(sign.args.prebuiltPsbt).toMatchObject({ psbtHex: 'aa00' });
         expect(sign.args.memo).toBeUndefined();
         expect(sign.args.params?.MEMO).toBeUndefined();
+    });
+
+    it('composes at the custom rate saved for the chain in Settings', async () => {
+        const { utils, calls } = await mount(form, {
+            fees: { [CHAIN]: { strategy: 'custom', customSatsPerKb: 3500000, rbfByDefault: null } },
+        });
+        if (form.edit) await makeEdit(utils);
+        await submit(utils, form);
+        expect(composeOf(calls).args.encoderOpts.feePerKb).toBe(3500000);
     });
 
     it('sends a typed memo as MEMO, trimmed, to compose and to the signing flow', async () => {

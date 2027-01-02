@@ -19,8 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The approval screen and Sign PSBT warn when a network fee is far above the wallet's own rate.
 - Create Multisig and Receive show a notice about shared addresses.
 - Large Send shows a notice about payment lists.
+- The name saved on the chain with a file can be changed before the file is published or attached.
 
 ### Fixed
+- Mint and Mint Settings no longer refuse an amount that still fits because someone else minted in the meantime.
+- A file in several parts sent with the Standard method no longer stops at its last piece because too few coins were set aside for it.
+- Combining lists, transferring a list and the order panel pay the network fee saved in Settings instead of always Normal.
 - A FreeWallet wallet counts normal and SegWit addresses separately from the first one, so new addresses are the same as in FreeWallet.
 - A FreeWallet wallet can make a new address when the used-address check cannot be reached.
 - Payments from a shared address each use their own coin until they are sent, cancelled or left unfinished for 14 days.
@@ -45,6 +49,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A new transaction right after the last one waits for its change instead of being refused.
 - A network fee rate above the wallet's highest rate is kept at that highest rate instead of a small built-in one.
 - On Litecoin and Dogecoin, a website's request is checked with the protocol fee it will pay.
+- Custom network fee takes a fee rate in the unit Settings uses for the chain and shows what the transaction costs, also in Large Send.
+- Every form starts at the network fee you saved in Settings for its network, not only Send and Large Send.
+- Send keeps the fee you picked, and the fee of a repeated payment, when Settings load later.
+- A custom fee rate saved in Settings that a network does not take is named on the form before anything is built.
+- The network fee of a file upload counts all its transactions before you press Publish, and shows no amount until you pick a file.
+- A file whose upload needs more than the address holds shows a red box under the file with what the address must hold, the balance and what helps.
+- The box shows for every file size, and names the least the address must hold where the whole upload sets aside much more.
+- The sums of an upload from an address of the old kind count its larger inputs in the form, the box, the review and the upload alike.
+- A custom fee rate is rounded to what the network fee can carry, so the field, the cost and the sent rate are the same number.
 
 ### Changed
 - Import Wallet names BIP39 and Dogewallet in its wallet types.

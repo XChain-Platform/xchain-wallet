@@ -51,6 +51,7 @@ import { useActionForm } from '../hooks/useActionForm.js';
 import { useOwnerActionLane } from '../hooks/useOwnerActionLane.js';
 import { isUserRejection } from '../hooks/useActionConfirmFlow.js';
 import { useSignerInfo } from '../hooks/useSignerInfo.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import {
     estimateNativeSendFee,
     estimateNativeSendFeeTiers,
@@ -197,9 +198,7 @@ export function AddressPreferencesForm({ walletId, chainId: initialChainId, addr
     }, [messaging, chainId, editedAddress, demoGuard.blocked]);
 
     // Network fee plumbing (mirrors DestroyForm).
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId, chainRegistry }),
         [chainId],

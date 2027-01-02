@@ -44,7 +44,6 @@ const messages = {
     'screen.LargeMultiSend.invalidLine': 'Linha {line}: {reason}',
     'screen.LargeMultiSend.lookupLabel': 'Procurar uma pessoa',
     'screen.LargeMultiSend.lookupPlaceholder': 'Digite um endereço',
-    'screen.LargeMultiSend.lowestFee': 'A menor taxa para este envio é {fee}.',
     'screen.LargeMultiSend.mergeDuplicates': 'Mesclar duplicatas',
     'screen.LargeMultiSend.mistakesTitle': '{count, plural, one {1 linha do arquivo não pode ser paga} other {# linhas do arquivo não podem ser pagas}}',
     'screen.LargeMultiSend.moreMistakes': '{count, plural, one {e mais 1} other {e mais #}}',

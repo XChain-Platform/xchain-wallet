@@ -131,6 +131,7 @@ import {
 } from '../utils/unusedDispenserAddress.js';
 import { DraftNotice } from '../components/DraftNotice.jsx';
 import { useDispenserPriceFloor, PRICE_BELOW_FLOOR_ERROR } from '../hooks/useDispenserPriceFloor.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { detectAddressCoin, isValidAddressForChain } from '../utils/addressValidation.js';
 import {
     dispenserAddressVerdict,
@@ -424,9 +425,7 @@ export function DispenserForm({ walletId, activeAccountId, onBack, initialChainI
 
     // Network fee: Low / Normal / Fast / Custom via FeeSelector. Mirrors
     // SwapForm / ComposeMessage; `feePerKb` prices the broadcast.
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId, chainRegistry }),
         [chainId],
@@ -589,7 +588,7 @@ export function DispenserForm({ walletId, activeAccountId, onBack, initialChainI
         if (typeof v.expInput === 'string') setExpInput(v.expInput);
         if (typeof v.allowListIdx === 'string') setAllowListIdx(v.allowListIdx);
         if (typeof v.blockListIdx === 'string') setBlockListIdx(v.blockListIdx);
-        if (v.feePick && ['low', 'normal', 'fast', 'custom'].includes(v.feePick.mode)) setFeePick(v.feePick);
+        if (v.feePick && ['low', 'normal', 'fast', 'custom'].includes(v.feePick.mode)) setFeePick(v.feePick, v.chainId);
         if (typeof v.payFeeInNativeCoin === 'boolean') setPayFeeInNativeCoin(v.payFeeInNativeCoin, v.chainId);
         if (v.addressMode === 'new' || v.addressMode === 'current' || v.addressMode === 'existing'
             || v.addressMode === 'other') {

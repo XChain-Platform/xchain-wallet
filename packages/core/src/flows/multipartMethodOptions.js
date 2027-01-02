@@ -22,7 +22,7 @@ function methodSummary(method, quote) {
     if (quote === null) return { summary: null, fee: null };
 
     const { parts, transactions } = quote;
-    const fee = multipartReviewFee(quote);
+    const fee = multipartReviewFee(quote) + (quote.fundingFee ?? 0);
     const partsValid = Number.isInteger(parts)
         && parts >= 2
         && parts <= MULTIPART_FILE_MAX_PARTS;

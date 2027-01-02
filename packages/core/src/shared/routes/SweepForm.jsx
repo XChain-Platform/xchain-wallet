@@ -62,6 +62,7 @@ import { useActionForm } from '../hooks/useActionForm.js';
 import { useSignerInfo } from '../hooks/useSignerInfo.js';
 import { useNativeFee } from '../hooks/useNativeFee.js';
 import { useProtocolFeeQuote } from '../hooks/useProtocolFeeQuote.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import {
     estimateNativeSendFee,
     estimateNativeSendFeeTiers,
@@ -217,9 +218,7 @@ export function SweepForm({
     // authoritative price check runs at submit via applyNativeFeePreflight.
     const nativeFee = useNativeFee(coinTicker, { messaging, chainId });
 
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId, chainRegistry }),
         [chainId],

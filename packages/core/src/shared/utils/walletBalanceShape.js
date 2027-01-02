@@ -65,6 +65,21 @@ export function sumTickOnChain(byChain, chainId, tick, opts = {}) {
 }
 
 /**
+ * The coin of one address from getAddressBalances, in base units, or null when
+ * the answer does not say.
+ *
+ * @param {{ native?: { tick?: string, quantity?: string | number } } | null | undefined} balances
+ * @param {string} [ticker]  when given, the coin the answer must name
+ * @returns {bigint | null}
+ */
+export function nativeBaseUnits(balances, ticker = '') {
+    const native = balances?.native;
+    if (!native || (ticker && String(native.tick || '').toUpperCase() !== ticker)) return null;
+    const quantity = String(native.quantity ?? '').trim();
+    return /^\d+$/.test(quantity) ? BigInt(quantity) : null;
+}
+
+/**
  * True when the balance read failed for any address the sum above covers, so
  * its total misses that address's holdings and must not be shown as the
  * balance. getWalletBalances reports a failed address as an entry carrying an

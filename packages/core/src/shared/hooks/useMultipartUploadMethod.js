@@ -12,6 +12,7 @@ import { useMemo } from 'react';
 import { multipartFieldOptions } from '../../flows/multipartFieldOptions.js';
 import { multipartSupportForMethod } from '../../flows/multipartMethodSupport.js';
 import { useMultipartQuotePreview } from './useMultipartQuotePreview.js';
+import { useStoredFileSize } from './useStoredFileSize.js';
 
 const METHODS = ['taproot', 'standard'];
 
@@ -51,7 +52,7 @@ function fieldState(input, supportError, previewState) {
 }
 
 export function useMultipartUploadMethod({
-    bytes, size = null, meta, gated = false, gate = null, rate,
+    bytes, file = null, size = null, meta, gated = false, gate = null, rate,
     descriptor, addressRecord, addressType, isWatcherMode = false,
     singleReasons, singleFits, lanes, sizes, preview,
 }) {
@@ -61,11 +62,21 @@ export function useMultipartUploadMethod({
     const methods = useMemo(() => plannedMethods(
         singleReasons, singleFits, supportState.support,
     ), [singleReasons, singleFits, supportState]);
+    // A file held by reference is priced as it is stored, like the publisher does.
+    const byReference = bytes === null && file !== null && methods.length > 0;
+    const stored = useStoredFileSize(byReference ? { file, size } : null, file);
     const previewState = useMultipartQuotePreview({
-        bytes, size, meta, gated, gate, rate, methods, lanes, sizes, preview,
+        bytes, size, stored: stored?.bytes ?? null, meta, gated, gate, rate, methods, lanes, sizes, descriptor,
+        source: addressRecord, preview,
     });
     const state = fieldState({
         singleReasons, singleFits, support: supportState.support,
     }, supportState.error, previewState);
-    return { ...state, loading: previewState.loading };
+    return {
+        ...state,
+        loading: previewState.loading,
+        ...(byReference ? { stored } : {}),
+        // The rate the quoted fees were worked out at.
+        ...(previewState.rate === undefined ? {} : { quotedRate: previewState.rate }),
+    };
 }

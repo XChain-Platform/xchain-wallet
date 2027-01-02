@@ -390,7 +390,7 @@ describe('publish forms replace file state safely', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Back' }));
         expect(await screen.findByLabelText('Title')).toHaveValue('  Quarterly report  ');
         expect(screen.getByLabelText('Memo')).toHaveValue(' keep these spaces ');
-        expect(document.body.textContent).toContain(' report.txt ');
+        expect(screen.getByRole('textbox', { name: 'File name' })).toHaveValue(' report.txt ');
     });
 
     it('composes the exact gated metadata and full existing pack hash for the confirm screen', async () => {
@@ -435,9 +435,9 @@ describe('publish forms replace file state safely', () => {
         expect(screen.getByLabelText('Memo')).toHaveValue('  October  ');
     });
 
-    // Typed into the one custom fee editor, the Network fee line (G113).
+    // Typed into the one custom fee editor, the fee rate line (G113).
     it.each([
-        ['', 'Enter a custom network fee.'],
+        ['', 'Enter a custom fee rate.'],
         ['50000', 'Enter a rate no higher than 1,000 sat/vB.'],
     ])('refuses the public custom fee %j before review', async (rate, message) => {
         const client = messaging();

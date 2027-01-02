@@ -207,7 +207,7 @@ describe('list edit validation and review', () => {
         await typeCustomRate('');
         fireEvent.click(screen.getByRole('button', { name: 'Publish Fork' }));
 
-        expect(await screen.findAllByText('Enter a custom network fee.')).toHaveLength(1);
+        expect(await screen.findAllByText('Enter a custom fee rate.')).toHaveLength(1);
         expect(screen.queryByText('Review List Edit')).toBeNull();        expect(messaging.buildActionPsbtRequest).not.toHaveBeenCalled();
     });
 

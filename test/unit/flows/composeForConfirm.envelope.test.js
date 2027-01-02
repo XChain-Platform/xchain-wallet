@@ -179,7 +179,7 @@ async function pickFile(utils, size = FILE_BYTES, { waitUntilLoaded = true } = {
     // Publish click on a loaded runner. The visible field is populated only
     // after PublishFileForm has received all bytes.
     if (waitUntilLoaded) {
-        await waitFor(() => expect(utils.getByDisplayValue(file.name)).toBeTruthy(), WAIT);
+        await waitFor(() => expect(utils.getByRole('textbox', { name: 'File name' }).value).toBe(file.name), WAIT);
     }
     return file;
 }

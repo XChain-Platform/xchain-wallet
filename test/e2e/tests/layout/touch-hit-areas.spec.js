@@ -133,10 +133,10 @@ test('fee selector stops and edit buttons give a 44px tap area on touch', async 
     const feeStops = page.locator('main button[class*="sliderTick"]');
     await expect(feeStops).toHaveCount(4, { timeout: 60_000 });
     await expect(feeStops.first()).toBeVisible();
-    await expect(page.getByRole('main').getByRole('button', { name: 'Edit exact fee amount' }))
+    await expect(page.getByRole('main').getByRole('button', { name: /^Edit fee rate/ }))
         .toBeVisible({ timeout: 60_000 });
     const targets = [0, 1, 2, 3].map((i) => ({ name: `fee tier stop ${i + 1}`, selector: 'main button[class*="sliderTick"]', index: i }));
-    // One custom fee editor, the fee amount (G113), so there is no separate rate edit button.
+    // The amount opens the one custom fee editor, the rate.
     targets.push({ name: 'fee amount edit', selector: 'main button[class*="readoutEdit"]', index: 0 });
     expectTapAreas(await page.evaluate(measureHitAreas, targets));
 });

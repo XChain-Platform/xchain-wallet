@@ -27,10 +27,12 @@ describe('fileAction input validation', () => {
         await expect(fileAction()).rejects.toThrow(/opts is required/);
     });
 
-    it('rejects a missing or empty name', async () => {
-        await expect(fileAction({ ...VALID, name: undefined })).rejects.toThrow(/name is required/);
-        await expect(fileAction({ ...VALID, name: '' })).rejects.toThrow(/name is required/);
-        await expect(fileAction({ ...VALID, name: '   ' })).rejects.toThrow(/name is required/);
+    it('rejects a missing name but takes an empty one, as the chain does', async () => {
+        await expect(fileAction({ ...VALID, name: undefined })).rejects.toThrow(/name must be text/);
+        // Past the name, the next check answers.
+        await expect(fileAction({ ...VALID, name: '', type: '' })).rejects.toThrow(/type \(MIME\) is required/);
+        await expect(fileAction({ ...VALID, name: '   ', type: '' })).rejects.toThrow(/type \(MIME\) is required/);
+        expect(fileActionParams({ name: '   ', type: 'image/png' }).NAME).toBe('');
     });
 
     it('rejects a missing MIME type', async () => {

@@ -44,10 +44,8 @@ const messages = {
     'ui.feeSelector.normal': '正常',
     'ui.feeSelector.fast': '快',
     'ui.feeSelector.custom': '自定义',
-    'ui.feeSelector.networkFeeAmount': '网络手续费金额',
-    'ui.feeSelector.editExactFeeAmount': '编辑精确手续费金额',
-    'ui.feeSelector.selectToEditTheExact': '选择以编辑精确手续费',
     'ui.feeSelector.customFeeRate': '自定义手续费率（{unit}）',
+    'ui.feeSelector.feeRate': '手续费率',
     'ui.feeSelector.editFeeRate': '编辑手续费率（{unit}）',
     'ui.feeSelector.selectToEditTheFee': '选择以编辑手续费率',
     'ui.animatedQrFrames.animatedQr': '动画 QR 码',
@@ -77,7 +75,6 @@ const messages = {
     'ui.feeSelector.customValueText': '自定义：{rate} {unit}',
     'ui.feeSelector.speedValueText': '{speed}：{amount}',
     'ui.feeSelector.speedValueTextEta': '{speed}：{amount} · 约 {eta} 分钟',
-    'ui.feeSelector.networkFeeAmountTicker': '网络手续费金额（{ticker}）',
     'ui.targetField.pickLabel': '选择另一个目标',
 };
 

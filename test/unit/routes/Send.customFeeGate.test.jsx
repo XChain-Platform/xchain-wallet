@@ -11,16 +11,14 @@ import { CHAIN, fillNativeSend, mountSend, sendButton } from './sendInputHarness
 
 afterEach(() => cleanup());
 
-// The custom fee is typed into the one editor, the Network fee line (G113).
-// A rate with more than 8 decimals cannot be typed there any more (a typed
-// fee converts to a rate of 8 places); customFeeReviewStop's own test pins
-// that refusal.
+// The custom fee is typed into the one editor, the fee rate line (G113).
 describe('Send custom fee gate', () => {
     it.each([
         ['0', /greater than zero/i],
-        ['-5', /valid non-negative network fee/i],
-        ['abc', /valid non-negative network fee/i],
-        ['', /enter a custom network fee/i],
+        ['-5', /must be greater than zero/i],
+        ['abc', /must be greater than zero/i],
+        ['', /enter a custom fee rate/i],
+        ['5.123456789', /at most 8 decimal places/i],
     ])('refuses review with custom fee %j instead of composing with the default fee', async (fee, expected) => {
         const messaging = mountSend();
         await fillNativeSend('0.001');

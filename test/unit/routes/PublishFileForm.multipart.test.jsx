@@ -87,7 +87,7 @@ describe('PublishFileForm multipart publish', () => {
             target: { files: [new File([new Uint8Array(20_000)], 'large|.bin', { type: 'application/octet-stream' })] },
         });
         expect(await screen.findByText("File name can't contain | or ;")).toBeInTheDocument();
-        expect(screen.getByLabelText(/^File \(up to/)).toHaveAttribute('aria-invalid', 'true');
+        expect(screen.getByRole('textbox', { name: 'File name' })).toHaveAttribute('aria-invalid', 'true');
         expect(screen.queryByText("File name, title, and memo can't contain | or ; characters.")).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Publish File' }));
         expect(screen.queryByRole('button', { name: 'Sign and Publish' })).toBeNull();
@@ -191,8 +191,8 @@ describe('PublishFileForm multipart panel', () => {
 
 describe('PublishFileForm fee validation with multipart available', () => {
     it.each([
-        // Typed into the one custom fee editor, the Network fee line (G113).
-        ['', 'Enter a custom network fee.'],
+        // Typed into the one custom fee editor, the fee rate line (G113).
+        ['', 'Enter a custom fee rate.'],
         ['50000', 'Enter a rate no higher than 1,000 sat/vB.'],
     ])('refuses the custom fee %j before starting any publish path', async (rate, message) => {
         const shell = messaging();

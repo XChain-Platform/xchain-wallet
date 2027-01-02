@@ -293,8 +293,9 @@ describe('large multi-send batch planning', () => {
         const expectedPairFees = pairVsizes.map((vsize) => (
             Math.max(Math.ceil(1.25 * rate * vsize), lane.outputFloor)
         ));
+        // One output per chunk of the magic and the payload, and the reveal's change.
         const expectedOutputs = expectedPairFees.map((fee, index) => (
-            fee + (Math.ceil(compiled[index] / 476) + 1) * lane.outputFloor
+            fee + (Math.ceil((compiled[index] + 4) / 476) + 1) * lane.outputFloor
         ));
         // Price a 180-byte input and 43-byte change slots, 50 bytes over the signed pair,
         // and floor the commit fee and the reveal fee one by one, as the encoder does.

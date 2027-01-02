@@ -67,6 +67,7 @@ import { submitFailureMessage } from '../utils/submitFailureMessage.js';
 import { useTickBalance } from '../hooks/useTickBalance.js';
 import { AmountField } from '../components/AmountField.jsx';
 import { useTokenInfo } from '../hooks/useTokenInfo.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { compareAmounts, multiplyAmounts } from '../../market/orderMath.js';
 import { tokenAmountPrecisionError } from '../utils/amountFormat.js';
 import { addressValidationError } from '../utils/addressValidation.js';
@@ -272,9 +273,7 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
         return () => { cancelled = true; };
     }, [messaging, walletId, autopayEligible]);
 
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const feeTiers = useMemo(() => estimateNativeSendFeeTiers({ chainId, chainRegistry }), [chainId]);
     const feeCustomEstimate = useMemo(
         () => (feePick.mode === 'custom' ? customFeeEstimate({ chainId, chainRegistry, rate: Number(feePick.customRate) || 0 }) : null),

@@ -167,8 +167,9 @@ async function prepareGatedPublish(opts, caller, { envelope = false } = {}) {
     if (typeof opts.gateTicker !== 'string' || opts.gateTicker.trim().length === 0) {
         throw new Error(`${caller}: gateTicker is required`);
     }
-    if (typeof opts.name !== 'string' || opts.name.length === 0) {
-        throw new Error(`${caller}: name is required`);
+    // The chain records a file with an empty name, so only a missing one is refused.
+    if (typeof opts.name !== 'string') {
+        throw new Error(`${caller}: name must be text`);
     }
     if (typeof opts.type !== 'string' || opts.type.length === 0) {
         throw new Error(`${caller}: type (MIME) is required`);
@@ -419,7 +420,7 @@ export async function gatedPublishAction(opts) {
     const pendingTxMeta = opts.trackPendingTx === false ? undefined : {
         fromAddress: source.address,
         toAddress: null,
-        actionSummary: `Publish gated file ${opts.name.trim()} (${ciphertextLength} bytes, gate ${opts.gateTicker.trim().toUpperCase()})`,
+        actionSummary: `Publish gated file ${opts.name.trim() ? `${opts.name.trim()} ` : ''}(${ciphertextLength} bytes, gate ${opts.gateTicker.trim().toUpperCase()})`,
     };
 
     const result = await submitAction({

@@ -65,6 +65,7 @@ import { ChipSection } from './sections/ChipSection.jsx';
 import { SwitchSection } from './sections/SwitchSection.jsx';
 import { DialogsSection } from './sections/DialogsSection.jsx';
 import { MultipartUploadSectionSection } from './sections/MultipartUploadSectionSection.jsx';
+import { UploadFileDetailsSection } from './sections/UploadFileDetailsSection.jsx';
 import {
     AddressComboboxSection,
     IconSelectSection,
@@ -136,6 +137,7 @@ export const SECTIONS = [
     { id: 'give-get',              label: 'Give / Get',             Component: GiveGetStandardSection },
     { id: 'file-field',            label: 'File field',             Component: FileFieldSection, components: ['FileField'] },
     { id: 'upload-method-field',   label: 'Upload method field',    Component: UploadMethodFieldSection, components: ['UploadMethodField'] },
+    { id: 'upload-file-details',   label: 'Upload file details',    Component: UploadFileDetailsSection, components: ['UploadFileDetails'] },
     { id: 'warning-card',          label: 'Warning card',           Component: WarningCardSection, components: ['WarningCard'] },
     { id: 'wallet-mode-field',     label: 'Wallet mode field',      Component: WalletModeFieldSection, components: ['WalletModeField'] },
     { id: 'list-filter-menu',      label: 'List filter menu',       Component: ListFilterMenuSection, components: ['ListFilterMenu'] },

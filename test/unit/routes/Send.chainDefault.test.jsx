@@ -17,11 +17,11 @@
 // chain, so the address it shows names the chain the form opened on.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import React from 'react';
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
 import { Send } from '../../../packages/core/src/shared/routes/Send.jsx';
-import { feeForRate, networkFeeEditor } from '../../helpers/customNetworkFee.js';
+import { networkFeeEditor } from '../../helpers/customNetworkFee.js';
 
 // The Asset field opens the token picker page; a stub with one button for the
 // token under test keeps these cases about the opening chain.
@@ -235,7 +235,7 @@ describe('Send resets asset-specific draft fields', () => {
         });
         await waitFor(() => expect(fromField().value).toBe(BTC_FROM));
         fireEvent.change(await screen.findByLabelText('Network fee'), { target: { value: '3' } });
-        fireEvent.change(networkFeeEditor(), { target: { value: feeForRate(77, BTC) } });
+        fireEvent.change(networkFeeEditor(), { target: { value: '77' } });
         expect(screen.getByLabelText('Network fee').getAttribute('aria-valuetext')).toContain('Custom: 77');
 
         const to = screen.getByLabelText(/^To$/);
@@ -256,5 +256,54 @@ describe('Send resets asset-specific draft fields', () => {
         await waitFor(() => expect(fromField().value).toBe(BTC_FROM));
         expect(screen.getByLabelText('Network fee').getAttribute('aria-valuetext')).toMatch(/^Normal:/);
         expect(screen.queryByDisplayValue('77')).not.toBeInTheDocument();
+    });
+});
+
+describe('Send starts at the network fee saved in Settings', () => {
+    const savedFees = {
+        activeNetwork: 'mainnet',
+        grace: { testSendThresholdSats: 0 },
+        fees: {
+            [BTC]: { strategy: 'custom', customSatsPerKb: 2500, rbfByDefault: null },
+            [LTC]: { strategy: 'fast', customSatsPerKb: null, rbfByDefault: null },
+        },
+    };
+    const feeText = () => screen.getByLabelText('Network fee', { selector: 'input[type="range"]' }).getAttribute('aria-valuetext');
+
+    // The saved fees come in with a later read, as after an unlock.
+    const lateSettings = () => vi.fn().mockResolvedValue({ activeNetwork: 'mainnet' });
+    async function settingsArrive(getSettings) {
+        const before = getSettings.mock.calls.length;
+        getSettings.mockResolvedValue(savedFees);
+        await act(async () => { window.dispatchEvent(new Event('xc:session-changed')); });
+        await waitFor(() => expect(getSettings.mock.calls.length).toBeGreaterThan(before));
+        await act(async () => {});
+    }
+
+    it('shows the saved rate, and the other chain its own saved speed', async () => {
+        mount({ settings: savedFees, prefill: { chainId: BTC } });
+        await waitFor(() => expect(feeText()).toMatch(/^Custom:/));
+        fireEvent.paste(screen.getByLabelText(/^To$/), {
+            clipboardData: { getData: () => 'xchain://litecoin-mainnet/LTC' },
+        });
+        await waitFor(() => expect(fromField().value).toBe(LTC_FROM));
+        expect(feeText()).toMatch(/^Fast:/);
+    });
+
+    it('keeps the speed picked before the settings arrived', async () => {
+        const getSettings = lateSettings();
+        mount({ prefill: { chainId: BTC }, overrides: { getSettings } });
+        const slider = await screen.findByLabelText('Network fee', { selector: 'input[type="range"]' });
+        fireEvent.change(slider, { target: { value: '0' } });
+        await settingsArrive(getSettings);
+        expect(feeText()).toMatch(/^Slow:/);
+    });
+
+    it('keeps the fee a payment request asks for when the settings arrive', async () => {
+        const getSettings = lateSettings();
+        mount({ prefill: { chainId: BTC, feePriority: 'fast' }, overrides: { getSettings } });
+        await waitFor(() => expect(feeText()).toMatch(/^Fast:/));
+        await settingsArrive(getSettings);
+        expect(feeText()).toMatch(/^Fast:/);
     });
 });

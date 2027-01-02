@@ -2,11 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 // G113: Speed and Fees is one shared component on every form, and its one
-// custom fee editor is the Network fee line. No route or component draws its
-// own fee slider, fee-rate input or custom fee box: the selector is placed
-// only by the Form Standard's FeeSection, and FeeSelector itself holds the
-// only fee inputs (the exact-fee editor, plus the rate editor a chain with no
-// estimate needs, in that same place).
+// custom fee editor is the fee rate line. No route or component draws its own
+// fee slider, fee-rate input or custom fee box: the selector is placed only by
+// the Form Standard's FeeSection, and FeeSelector itself holds the only fee
+// input, the rate.
 
 import { describe, expect, it } from 'vitest';
 
@@ -54,8 +53,8 @@ describe('one Speed and Fees editor (G113)', () => {
         for (const { relativePath, source } of scanned) {
             // The locale tables define the copy; they draw nothing.
             if (relativePath === SETTINGS_FEES || /\/i18n\//.test(relativePath)) continue;
-            // The selector's own copy keys name its two editors.
-            if (/ui\.feeSelector\.(customFeeRate|networkFeeAmount)/.test(source)) {
+            // The selector's own copy key names its editor.
+            if (/ui\.feeSelector\.customFeeRate/.test(source)) {
                 offenders.push(`${relativePath}: fee editor label`);
             }
             // A range input is a fee slider unless it is the duration slider.
@@ -72,11 +71,8 @@ describe('one Speed and Fees editor (G113)', () => {
         expect(offenders).toEqual([]);
     });
 
-    it('keeps exactly the two fee text inputs inside FeeSelector, with no row for a second box', () => {
+    it('keeps exactly one fee text input inside FeeSelector, the rate', () => {
         const selector = sources.find(({ relativePath }) => relativePath === SELECTOR).source;
-        expect(selector.match(/type="text"/g) || []).toHaveLength(2);
-        // The rate input renders only for a chain with no estimate.
-        expect(selector).toMatch(/\{rateOnly \? \(/);
-        expect(selector).not.toMatch(/feeLineCustom/);
+        expect(selector.match(/<input\b[^>]*?type="text"/g) || []).toHaveLength(1);
     });
 });

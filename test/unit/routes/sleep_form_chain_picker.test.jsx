@@ -213,7 +213,7 @@ describe('SleepForm address lock chain selection', () => {
         await typeCustomRate('');
         fireEvent.click(screen.getByRole('button', { name: 'Lock Address' }));
 
-        expect(await screen.findAllByText('Enter a custom network fee.')).toHaveLength(1);
+        expect(await screen.findAllByText('Enter a custom fee rate.')).toHaveLength(1);
         expect(screen.getByRole('heading', { name: 'Lock Address' })).toBeInTheDocument();
     });
 

@@ -63,7 +63,7 @@ function ticks() {
 }
 
 describe('FeeSelector buttons carry the shared Button base', () => {
-    it('gives every tier stop and both readout figures btn, ghost and sm in slider mode', () => {
+    it('gives every tier stop and the amount btn, ghost and sm in slider mode', () => {
         render(<ControlledSelector initialValue={{ mode: 'normal' }} />);
 
         const stops = ticks();
@@ -75,15 +75,12 @@ describe('FeeSelector buttons carry the shared Button base', () => {
         expect(stops[1]).toHaveClass(styles.sliderTickActive);
         expect(stops[0]).not.toHaveClass(styles.sliderTickActive);
 
-        const amount = document.querySelector('button[aria-label="Edit exact fee amount"]');
-        const rate = document.querySelector('button[aria-label="Edit fee rate (sat/vB)"]');
+        const amount = document.querySelector('button[aria-label="Edit fee rate (sat/vB)"]');
         expectButtonBase(amount);
         expect(amount).toHaveClass(styles.readoutEdit);
-        expectButtonBase(rate);
-        expect(rate).toHaveClass(styles.readoutEdit, styles.sliderReadoutRate);
     });
 
-    it('keeps the base on the stops and the fee figure in custom mode', () => {
+    it('keeps the base on the stops and shows the cost as plain text in custom mode', () => {
         render(
             <ControlledSelector
                 initialValue={{ mode: 'custom', customRate: 4 }}
@@ -98,21 +95,16 @@ describe('FeeSelector buttons carry the shared Button base', () => {
         }
         expect(stops[3]).toHaveClass(styles.sliderTickActive);
 
-        const amount = document.querySelector('button[aria-label="Edit exact fee amount"]');
-        expectButtonBase(amount);
-        expect(amount).toHaveClass(styles.readoutEdit);
+        expect(document.querySelectorAll('button')).toHaveLength(4);
+        expect(document.querySelector('[role="status"]')).toHaveTextContent('0.00000400');
     });
 
-    it('keeps the base on the rate figure while the fee amount is open for editing', () => {
+    it('keeps the base on the stops once the amount was selected for editing', () => {
         render(<ControlledSelector initialValue={{ mode: 'fast' }} />);
 
-        fireEvent.click(document.querySelector('button[aria-label="Edit exact fee amount"]'));
-        expect(document.querySelector('button[aria-label="Edit exact fee amount"]')).toBeNull();
-        expect(document.querySelector('input[aria-label="Network fee amount"]')).not.toBeNull();
-
-        const rate = document.querySelector('button[aria-label="Edit fee rate (sat/vB)"]');
-        expectButtonBase(rate);
-        expect(rate).toHaveClass(styles.readoutEdit, styles.sliderReadoutRate);
+        fireEvent.click(document.querySelector('button[aria-label="Edit fee rate (sat/vB)"]'));
+        expect(document.querySelector('button[aria-label="Edit fee rate (sat/vB)"]')).toBeNull();
+        expect(document.querySelector('input[aria-label="Custom fee rate (sat/vB)"]')).toHaveValue('12');
         for (const stop of ticks()) expectButtonBase(stop);
     });
 

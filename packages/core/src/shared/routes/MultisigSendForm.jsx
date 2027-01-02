@@ -43,6 +43,7 @@ import '../../i18n/locales/en/send.js';
 import '../../i18n/locales/en/multisig.js';
 import '../../i18n/locales/en/screens/pinned23.js';
 import { useMessaging } from '../useMessaging.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 
 const chainRegistry = registryLib.defaultRegistry();
 const TAPROOT_MESSAGE = t(
@@ -74,7 +75,7 @@ export function MultisigSendForm({
     const descriptor = chainRegistry.get(chainId);
     const [to, setTo] = useState('');
     const [amount, setAmount] = useState('');
-    const [feePick, setFeePick] = useState({ mode: 'normal' });
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState(null);
     const [resolved, setResolved] = useState(multisig || null);

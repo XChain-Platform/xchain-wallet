@@ -51,7 +51,6 @@ const messages = {
     'screen.LargeMultiSend.invalidLine': 'السطر {line}: {reason}',
     'screen.LargeMultiSend.lookupLabel': 'البحث عن شخص',
     'screen.LargeMultiSend.lookupPlaceholder': 'أدخل عنوانًا',
-    'screen.LargeMultiSend.lowestFee': 'أقل رسوم لهذا الإرسال هي {fee}.',
     'screen.LargeMultiSend.mergeDuplicates': 'دمج التكرارات',
     'screen.LargeMultiSend.mistakesTitle': '{count, plural, zero {لا توجد سطور يتعذر دفعها في ملفك} one {يتعذر دفع # سطر في ملفك} two {يتعذر دفع # سطرين في ملفك} few {يتعذر دفع # سطور في ملفك} many {يتعذر دفع # سطرًا في ملفك} other {يتعذر دفع # سطر في ملفك}}',
     'screen.LargeMultiSend.moreMistakes': '{count, plural, zero {ولا سطور أخرى} one {و# سطر آخر} two {و# سطرين آخرين} few {و# سطور أخرى} many {و# سطرًا آخر} other {و# سطر آخر}}',

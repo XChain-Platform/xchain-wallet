@@ -159,11 +159,11 @@ describe('SellOwnershipForm rendering', () => {
         // The fee selector sits in the Fees section, closed on load.
         fireEvent.click(screen.getByRole('button', { name: /^Speed and Fees/ }));
         fireEvent.change(screen.getByRole('slider', { name: 'Network fee' }), { target: { value: '3' } });
-        // Custom opened the Network fee line's one editor (G113).
+        // Custom opened the one custom fee editor, the fee rate line (G113).
         fireEvent.change(networkFeeEditor(), { target: { value: '' } });
         fireEvent.click(screen.getByRole('button', { name: /^List ownership for sale$/i }));
 
-        expect(screen.getAllByText('Enter a custom network fee.')).toHaveLength(1);
+        expect(screen.getAllByText('Enter a custom fee rate.')).toHaveLength(1);
         expect(screen.getByRole('heading', { name: 'Sell Ownership' })).toBeInTheDocument();
     });
 

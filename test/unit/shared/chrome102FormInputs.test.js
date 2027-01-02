@@ -94,7 +94,7 @@ describe('Chrome 102 shared form inputs', () => {
         expect(inputModes('packages/core/src/shared/components/settings/SafetySection.jsx'))
             .toEqual(['decimal']);
         expect(inputModes('packages/core/src/ui/FeeSelector.jsx'))
-            .toEqual(['decimal', 'decimal']);
+            .toEqual(['decimal']);
         // The Dispenser detail's dispense-count stepper is a bare native input.
         expect(inputModes('packages/core/src/shared/routes/DispenserDetail.jsx'))
             .toEqual(['numeric']);
@@ -102,7 +102,7 @@ describe('Chrome 102 shared form inputs', () => {
         expect(inputModes('packages/core/src/shared/components/giveGet/GiveGetQuick.jsx'))
             .toEqual(['decimal']);
 
-        expect(classified).toHaveLength(9);
+        expect(classified).toHaveLength(8);
         for (const { file, attributes } of classified) {
             expect(attributes.autoComplete, `${file}: autocomplete`).toBe('off');
             expect(['done', 'go'], `${file}: enterKeyHint`).toContain(attributes.enterKeyHint);

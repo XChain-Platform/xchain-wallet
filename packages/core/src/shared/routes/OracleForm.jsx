@@ -68,6 +68,7 @@ import { ActionConfirmScreen } from '../components/ActionConfirmScreen.jsx';
 import { ConfirmActionModal } from '../components/ConfirmActionModal.jsx';
 import { tickerForCoin, isProtocolCoinTicker } from '../../registry/coinTicker.js';
 import { useSignerInfo } from '../hooks/useSignerInfo.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { nativeFeeForFeelessAction } from '../../flows/feeBearingActions.js';
 import {
     quoteDeviationPct,
@@ -427,9 +428,7 @@ export function OracleForm({ walletId, onBack, initialChainId, initialFromAddres
         return consumerView.dispensers.filter((d) => String(d.give_tick || '').toUpperCase() === tick);
     }, [consumerView, tick]);
 
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const feeTiers = useMemo(() => estimateNativeSendFeeTiers({ chainId, chainRegistry }), [chainId]);
     const feeCustomEstimate = useMemo(
         () => (feePick.mode === 'custom' ? customFeeEstimate({ chainId, chainRegistry, rate: Number(feePick.customRate) || 0 }) : null),

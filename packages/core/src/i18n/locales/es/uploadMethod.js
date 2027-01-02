@@ -7,6 +7,7 @@ const messages = {
     'uploadMethod.standardDescription': 'La vía original: el archivo se divide en pequeñas salidas de script.',
     'uploadMethod.cheapest': 'Más barato',
     'uploadMethod.fee': 'Comisión de red aproximada: {amount} {ticker}',
+    'uploadMethod.feeAfterFile': 'Aparece al elegir un archivo',
     'uploadMethod.multipartPending': 'Calculando las partes y la comisión.',
     'uploadMethod.reason.hardware': 'Las carteras de hardware aún no pueden firmar la transacción de revelación.',
     'uploadMethod.reason.watcher': 'No está disponible cuando firma otro teléfono: no puede firmar la revelación.',

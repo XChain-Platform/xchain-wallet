@@ -44,7 +44,6 @@ const messages = {
     'screen.LargeMultiSend.invalidLine': '{line}行目：{reason}',
     'screen.LargeMultiSend.lookupLabel': '受取人を検索',
     'screen.LargeMultiSend.lookupPlaceholder': 'アドレスを入力',
-    'screen.LargeMultiSend.lowestFee': 'この送信の最低手数料は{fee}です。',
     'screen.LargeMultiSend.mergeDuplicates': '重複を統合',
     'screen.LargeMultiSend.mistakesTitle': '{count, plural, one {ファイル内の1行を支払えません} other {ファイル内の#行を支払えません}}',
     'screen.LargeMultiSend.moreMistakes': '{count, plural, one {ほか1件} other {ほか#件}}',

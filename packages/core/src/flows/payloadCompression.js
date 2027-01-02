@@ -39,6 +39,21 @@ const COMPRESSION_CODE_DEFLATE_RAW = '1';
 export const COMPRESSION_MAX_RATIO = 150;
 
 /**
+ * Is the compressed form what goes on the chain? Only when it is smaller and
+ * within the ratio a reader still inflates; else the file is stored as it is.
+ * The encoder decides one-transaction uploads by the same rule.
+ *
+ * @param {number} originalLength
+ * @param {number} compressedLength
+ * @returns {boolean}
+ */
+export function storesCompressed(originalLength, compressedLength) {
+    return compressedLength > 0
+        && compressedLength < originalLength
+        && originalLength / compressedLength <= COMPRESSION_MAX_RATIO;
+}
+
+/**
  * FILE v0 field indices in the FULL action string (ACTION token included):
  * FILE|0|NAME|TYPE|TITLE|MEMO|GATE_TICKER|ENCRYPTION_METHOD|KEY_HASH|GATE_MIN_AMOUNT|COMPRESSION
  */
