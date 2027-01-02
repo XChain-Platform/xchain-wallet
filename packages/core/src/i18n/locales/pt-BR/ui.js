@@ -40,10 +40,8 @@ const messages = {
     'ui.feeSelector.normal': 'Normal',
     'ui.feeSelector.fast': 'Rápida',
     'ui.feeSelector.custom': 'Personalizada',
-    'ui.feeSelector.networkFeeAmount': 'Valor da taxa de rede',
-    'ui.feeSelector.editExactFeeAmount': 'Editar o valor exato da taxa',
-    'ui.feeSelector.selectToEditTheExact': 'Selecione para editar a taxa exata',
     'ui.feeSelector.customFeeRate': 'Taxa personalizada ({unit})',
+    'ui.feeSelector.feeRate': 'Taxa',
     'ui.feeSelector.editFeeRate': 'Editar taxa ({unit})',
     'ui.feeSelector.selectToEditTheFee': 'Selecione para editar a taxa',
     'ui.animatedQrFrames.animatedQr': 'QR animado',
@@ -73,7 +71,6 @@ const messages = {
     'ui.feeSelector.customValueText': 'Personalizada: {rate} {unit}',
     'ui.feeSelector.speedValueText': '{speed}: {amount}',
     'ui.feeSelector.speedValueTextEta': '{speed}: {amount} · ~{eta} min',
-    'ui.feeSelector.networkFeeAmountTicker': 'Valor da taxa de rede ({ticker})',
     'ui.targetField.pickLabel': 'Escolher outro destino',
 };
 

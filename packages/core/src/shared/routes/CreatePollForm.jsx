@@ -65,6 +65,7 @@ import facts from './FactRows.module.css';
 import { WarningCard, WarningLine } from '../components/WarningCard.jsx';
 import { useTickBalance } from '../hooks/useTickBalance.js';
 import { useTokenInfo } from '../hooks/useTokenInfo.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import {
     compareDecimalStrings,
     formatWithThousands,
@@ -272,9 +273,7 @@ function CreatePollFormState({ walletId, chainId: initialChainId, presetTick, on
 
     // Network fee: Low / Normal / Fast / Custom via FeeSelector; feePerKb
     // prices the broadcast (mirrors DispenserForm / SwapForm).
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId, chainRegistry }),
         [chainId],

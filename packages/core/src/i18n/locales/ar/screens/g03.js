@@ -25,7 +25,6 @@ const messages = {
     'screen.AttachContentForm.fileDoesNotFit': 'هذا الملف لا يلائم طريقة الرفع المحددة. اختر طريقة أخرى أو ملفا أصغر.',
     'screen.AttachContentForm.fileExceedsCeiling': 'حجم هذا الملف {size}؛ ومع هذا العنوان والمذكرة يكون الحد الأقصى على السلسلة {limit}.{advice}',
     'screen.AttachContentForm.fileHelp': 'يخزن العمل الفني على السلسلة نفسها ويربطه بـ {tick}. يلزم توقيعان: واحد لرفع الملف، وآخر لاعتماده رسميا. الأفضل استخدام صورة مضغوطة (SVG أو PNG/JPEG/ويب بي صغير).{advice} يصل الحد إلى نحو {limit} مع العنوان والمذكرة الحاليين.',
-    'screen.AttachContentForm.fileNameEmpty': 'لا يمكن أن يكون اسم الملف فارغا. أعد تسمية الملف واختره مرة أخرى.',
     'screen.AttachContentForm.fileOnItsWay': 'الملف في طريقه',
     'screen.AttachContentForm.fileRecordCheckFailed': 'تعذر على المحفظة التحقق من سجل الملف. ستواصل المحاولة.',
     'screen.AttachContentForm.fileTransaction': 'معاملة الملف',

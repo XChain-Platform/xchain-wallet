@@ -64,6 +64,7 @@ import { submitFailureMessage } from '../utils/submitFailureMessage.js';
 import { actionTextSafetyError } from '../utils/actionTextSafety.js';
 import { tickerForDescriptor } from '../../registry/coinTicker.js';
 import { useSettings } from '../hooks/useSettings.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { explorerPageUrl } from '../utils/explorerLinks.js';
 
 const chainRegistry = registryLib.defaultRegistry();
@@ -206,9 +207,7 @@ export function BroadcastForm({ walletId, onBack, onDone, initialChainId, initia
 
     // Network fee: Low / Normal / Fast / Custom via FeeSelector; feePerKb
     // prices the broadcast (mirrors DispenserForm / SwapForm).
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId, chainRegistry }),
         [chainId],

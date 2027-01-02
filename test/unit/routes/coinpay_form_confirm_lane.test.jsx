@@ -17,7 +17,7 @@ import { act as domAct, cleanup, fireEvent, render } from '@testing-library/reac
 import React from 'react';
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
 import { publishWalletModes, resetWalletModes } from '../../../packages/core/src/shared/hooks/useWalletMode.js';
-import { feeForRate, openNetworkFeeEditor, typeCustomRate } from '../../helpers/customNetworkFee.js';
+import { openNetworkFeeEditor, typeCustomRate } from '../../helpers/customNetworkFee.js';
 import { CoinpayForm } from '../../../packages/core/src/shared/routes/CoinpayForm.jsx';
 
 const CHAIN = 'dogecoin-testnet';
@@ -209,7 +209,7 @@ describe('CoinpayForm shared confirmation', () => {
             .toBe('2 DOGE/kB');
 
         await step(() => fireEvent.click(utils.getByRole('button', { name: 'Back to previous screen' })));
-        expect(openNetworkFeeEditor(utils).value).toBe(feeForRate('2', CHAIN));
+        expect(openNetworkFeeEditor(utils).value).toBe('2');
         expect(utils.getByRole('button', { name: 'Pay Order' }).disabled).toBe(false);
         expect(utils.getByText('You pay', { selector: 'dt' }).nextElementSibling.textContent).toMatch(/^10 DOGE/);
 

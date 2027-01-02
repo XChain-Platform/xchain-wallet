@@ -50,6 +50,7 @@ import { OwnAddressPickerScreen } from '../components/OwnAddressPickerScreen.jsx
 import { AmountField } from '../components/AmountField.jsx';
 import { preferredSourceId } from '../addressSelection.js';
 import { useTokenInfo } from '../hooks/useTokenInfo.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import {
     compareDecimalStrings,
     divideDecimalStrings,
@@ -376,9 +377,7 @@ export function BetFeedDetail({
     // route. Back from Place Bet returns to the market with the outcome kept.
     const [stage, setStage] = useState(/** @type {'view' | 'place'} */ ('view'));
     const [memo, setMemo] = useState('');
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     // Open state of the Place Bet sections, held above the early returns (the
     // From picker page) so it survives them. The bet is the form's main
     // section and starts open; From, Memo and Network fee start closed.

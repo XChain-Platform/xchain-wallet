@@ -61,8 +61,6 @@ describe('<FeeSelector>', () => {
         expect(screen.getByRole('status')).toHaveTextContent('0.00000200 BTC');
         expect(screen.getByRole('status')).toHaveTextContent('~$0.42');
         expect(screen.getByRole('button', { name: 'Fee priority help' })).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: 'Edit exact fee amount' }))
-            .toHaveAttribute('title', 'Select to edit the exact fee');
         expect(screen.getByRole('button', { name: 'Edit fee rate (sat/vB)' }))
             .toHaveAttribute('title', 'Select to edit the fee rate');
     });
@@ -85,64 +83,42 @@ describe('<FeeSelector>', () => {
                 onChange={onChange}
             />,
         );
-        // Custom opened the one editor, the fee amount (G113); no rate box.
-        expect(screen.queryByRole('textbox', { name: /Custom fee rate/ })).toBeNull();
-        const editor = screen.getByRole('textbox', { name: 'Network fee amount' });
-        expect(editor).toHaveValue('0.00000400');
-        fireEvent.change(editor, { target: { value: '0.0000055' } });
+        const editor = screen.getByRole('textbox', { name: 'Custom fee rate (sat/vB)' });
+        expect(editor).toHaveValue('4');
+        fireEvent.change(editor, { target: { value: '5.5' } });
         expect(onChange).toHaveBeenLastCalledWith({ mode: 'custom', customRate: 5.5 });
     });
 
-    it('supports exact-fee editing and converts coin amount to rate', () => {
+    it('opens the rate from the amount and refuses text that is no number', () => {
         const onChange = vi.fn();
-        render(
-            <FeeSelector
-                tiers={TIERS}
-                value={{ mode: 'normal' }}
-                onChange={onChange}
-                coinTicker="BTC"
-            />,
+        const { rerender } = render(
+            <FeeSelector tiers={TIERS} value={{ mode: 'normal' }} onChange={onChange} coinTicker="BTC" />,
         );
-        fireEvent.click(screen.getByRole('button', { name: 'Edit exact fee amount' }));
-        const amount = screen.getByRole('textbox', { name: 'Network fee amount (BTC)' });
-        expect(amount).toHaveValue('0.00000200');
-        fireEvent.change(amount, { target: { value: '0.000005' } });
-        expect(onChange).toHaveBeenLastCalledWith({ mode: 'custom', customRate: 5 });
+        fireEvent.click(screen.getByRole('button', { name: 'Edit fee rate (sat/vB)' }));
+        expect(onChange).toHaveBeenLastCalledWith({ mode: 'custom', customRate: 2 });
 
-        fireEvent.change(amount, { target: { value: '1,2,3' } });
+        rerender(
+            <FeeSelector tiers={TIERS} value={{ mode: 'custom', customRate: 2 }} onChange={onChange} coinTicker="BTC" />,
+        );
+        const rate = screen.getByRole('textbox', { name: /^Custom fee rate/ });
+        expect(rate).toHaveFocus();
+        fireEvent.change(rate, { target: { value: '1,2,3' } });
         expect(onChange).toHaveBeenLastCalledWith({ mode: 'custom', customRate: 0 });
-        expect(amount).toHaveAttribute('aria-invalid', 'true');
-        expect(screen.getByRole('alert')).toHaveTextContent('valid non-negative network fee');
+        expect(rate).toHaveAttribute('aria-invalid', 'true');
+        expect(screen.getByRole('alert')).toHaveTextContent('greater than zero');
     });
 
-    it.each([
-        // 0.00000275 BTC over the fixtures' 100 vB is 2.75 sat/vB.
-        ['de-DE', '0,00000275'],
-        ['fr-FR', '0,00000275'],
-    ])('parses a localized custom fee in %s without changing its numeric value', async (
-        locale,
-        localizedFee,
-    ) => {
+    it.each(['de-DE', 'fr-FR'])('parses a localized custom rate in %s without changing its numeric value', async (locale) => {
         await setLocale(locale);
         const onChange = vi.fn();
         render(
-            <FeeSelector
-                tiers={TIERS}
-                value={{ mode: 'custom', customRate: 2.5 }}
-                customEstimate={{ rateValue: 2.5, coinAmount: '0.00000250', vsize: 100 }}
-                onChange={onChange}
-            />,
+            <FeeSelector tiers={TIERS} value={{ mode: 'custom', customRate: 2.5 }} onChange={onChange} />,
         );
-        // The one custom fee editor is the fee amount (G113).
-        expect(screen.queryByRole('textbox', { name: /Custom fee rate/ })).toBeNull();
-        fireEvent.click(screen.getByRole('button', { name: 'Edit exact fee amount' }));
-        const exactFee = screen.getByRole('textbox', { name: 'Network fee amount' });
-        expect(exactFee).toHaveValue('0,00000250');
-        fireEvent.change(exactFee, { target: { value: localizedFee } });
+        const rate = screen.getByRole('textbox', { name: /^Custom fee rate/ });
+        expect(rate).toHaveValue('2,5');
+        fireEvent.change(rate, { target: { value: '2,75' } });
         expect(onChange).toHaveBeenLastCalledWith({ mode: 'custom', customRate: 2.75 });
         expect(screen.queryByRole('alert')).toBeNull();
-        fireEvent.change(exactFee, { target: { value: '0,000005' } });
-        expect(onChange).toHaveBeenLastCalledWith({ mode: 'custom', customRate: 5 });
     });
 
     it('names a custom rate with more than 8 decimal places under the field', () => {
@@ -151,21 +127,7 @@ describe('<FeeSelector>', () => {
             <FeeSelector tiers={tiers} value={{ mode: 'custom', customRate: 5.123456789 }} onChange={() => {}} />,
         );
         expect(screen.getByRole('alert')).toHaveTextContent('Custom fee rate can have at most 8 decimal places.');
-        fireEvent.click(screen.getByRole('button', { name: 'Edit exact fee amount' }));
-        expect(screen.getByRole('textbox', { name: 'Network fee amount' })).toHaveAttribute('aria-invalid', 'true');
-    });
-
-    it('turns a typed fee into a rate of at most 8 decimal places', () => {
-        const onChange = vi.fn();
-        render(
-            <FeeSelector tiers={TIERS} value={{ mode: 'custom', customRate: 2 }} onChange={onChange} />,
-        );
-        fireEvent.click(screen.getByRole('button', { name: 'Edit exact fee amount' }));
-        fireEvent.change(screen.getByRole('textbox', { name: 'Network fee amount' }), {
-            target: { value: '0.00000212345678' },
-        });
-        expect(onChange).toHaveBeenLastCalledWith({ mode: 'custom', customRate: 2.12345678 });
-        expect(screen.queryByRole('alert')).toBeNull();
+        expect(screen.getByRole('textbox', { name: /^Custom fee rate/ })).toHaveAttribute('aria-invalid', 'true');
     });
 
     it('opens on Custom with the chain unit when no estimate exists', () => {

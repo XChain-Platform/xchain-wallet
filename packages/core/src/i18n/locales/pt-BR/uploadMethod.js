@@ -7,6 +7,7 @@ const messages = {
     'uploadMethod.standardDescription': 'O método original: o arquivo dividido em pequenas saídas de script.',
     'uploadMethod.cheapest': 'Mais barato',
     'uploadMethod.fee': 'Taxa de rede de cerca de {amount} {ticker}',
+    'uploadMethod.feeAfterFile': 'Aparece quando você escolhe um arquivo',
     'uploadMethod.multipartPending': 'Calculando as partes e a taxa.',
     'uploadMethod.reason.hardware': 'As carteiras de hardware ainda não podem assinar a transação de revelação.',
     'uploadMethod.reason.watcher': 'Indisponível quando outro telefone assina: ele não pode assinar a revelação.',

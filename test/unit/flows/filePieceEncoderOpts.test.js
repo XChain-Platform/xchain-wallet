@@ -196,3 +196,10 @@ describe('input immutability', () => {
         expect(args).toEqual(before);
     });
 });
+
+// 2.007 * 1000 is 2007.0000000000002, which the signed-fee check refuses.
+it.each([2.007, 1.001, 0.5, 2000])('asks for whole base units per kB at %s per byte', (rate) => {
+    const { feePerKb } = call({ rate });
+    expect(Number.isSafeInteger(feePerKb)).toBe(true);
+    expect(feePerKb).toBeCloseTo(rate * 1000, 6);
+});

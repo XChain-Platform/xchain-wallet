@@ -164,7 +164,7 @@ describe('Litecoin send flow', () => {
         await waitFor(() => expect(messaging.estimateFee).toHaveBeenCalledWith({ chainId: CHAIN }));
         // The Fees section starts closed: open it to see the Network fee line.
         fireEvent.click(screen.getByRole('button', { name: /^Speed and Fees/, expanded: false }));
-        const feeFigure = screen.getByRole('button', { name: 'Edit exact fee amount' });
+        const feeFigure = screen.getByRole('button', { name: /^Edit fee rate/ });
         expect(feeFigure.closest('[role="status"]')).toHaveTextContent('0.00001 LTC');
         expect(feeFigure.closest('[data-fees-row="network"]')).toHaveTextContent(/^Network fee/);
 

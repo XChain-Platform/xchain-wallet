@@ -111,6 +111,7 @@ import {
     openDispensersPaidBy,
     useDispenserDestination,
 } from '../hooks/useDispenserDestination.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { copyText } from '../clipboard.js';
 import { formatLocalDateTime, formatRelativeTime } from '../utils/dateTime.js';
 import { exceedsBalance } from '../utils/dividendPerUnit.js';
@@ -393,9 +394,7 @@ export function DispenserDetail({
 
     // Network-fee tier picker (Low / Normal / Fast / Custom) shared by the
     // close and refill forms, mirroring ComposeMessage / Send.
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId, chainRegistry }),
         [chainId],

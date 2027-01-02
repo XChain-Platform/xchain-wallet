@@ -65,6 +65,7 @@ import { useNativeFee } from '../hooks/useNativeFee.js';
 import { useProtocolFeeQuote } from '../hooks/useProtocolFeeQuote.js';
 import { submitFailureMessage } from '../utils/submitFailureMessage.js';
 import { useActionConfirmFlow, useConfirmSubmit, isUserRejection } from '../hooks/useActionConfirmFlow.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { ActionConfirmScreen } from '../components/ActionConfirmScreen.jsx';
 import { ConfirmActionModal } from '../components/ConfirmActionModal.jsx';
 import { tokenAmountPrecisionError } from '../utils/amountFormat.js';
@@ -391,9 +392,7 @@ export function SellOwnershipForm({ walletId, onBack, chainId: initialChainId, t
     // Network fee: Low / Normal / Fast / Custom, editable via FeeSelector on
     // the form stage. `feeEstimate` backs the slider readout and the review
     // row; `feePerKb` prices the broadcast. Mirrors ComposeMessage.
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId, chainRegistry }),
         [chainId],

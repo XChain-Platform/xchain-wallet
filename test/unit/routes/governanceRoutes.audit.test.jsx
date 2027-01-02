@@ -521,18 +521,17 @@ describe('governance route audit', () => {
         openSection('Speed and Fees');
         await typeCustomRate('');
         fireEvent.click(screen.getByRole('button', { name: /^Delegate votes$/i }));
-        expect(await screen.findAllByText('Enter a custom network fee.')).toHaveLength(1);
+        expect(await screen.findAllByText('Enter a custom fee rate.')).toHaveLength(1);
 
         for (const [rate, message] of [
             ['0', 'Custom fee rate must be greater than zero.'],
-            ['-1', 'Enter a valid non-negative network fee amount.'],
+            ['-1', 'Custom fee rate must be greater than zero.'],
         ]) {
             await typeCustomRate(rate);
             fireEvent.click(screen.getByRole('button', { name: /^Delegate votes$/i }));
             expect(await screen.findAllByText(message)).toHaveLength(1);
         }
-        // The one editor takes a fee, so a rate with more than 8 decimals cannot
-        // be typed; FeeSelector.test covers that message.
+        // FeeSelector.test covers a rate with more than 8 decimals.
 
         await typeCustomRate('1001');
         fireEvent.click(screen.getByRole('button', { name: /^Delegate votes$/i }));

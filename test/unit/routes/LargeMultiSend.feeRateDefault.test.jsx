@@ -145,10 +145,11 @@ describe('LargeMultiSend default fee rate', () => {
     });
 
     it.each([
-        [BTC, '0.002', 2],
-        [LTC, '0.002', 2],
-        [DOGE, '0.2', 200],
-    ])('keeps the typed total for a measured %s job', async (chain, typedFee, expectedRate) => {
+        [BTC, 'sat/vB', '2', 2, '2', '0.002 BTC'],
+        [BTC, 'sat/vB', '2.5', 3, '3', '0.003 BTC'],
+        [LTC, 'sat/vB', '2', 2, '2', '0.002 LTC'],
+        [DOGE, 'DOGE/kB', '0.02', 2_000, '0.02', '2 DOGE'],
+    ])('sends a job of $chainId at the typed rate in %s %s', async (chain, unit, typed, expectedRate, shown, wholeFee) => {
         const vsize = 100_000;
         const messaging = host({
             estimate: ({ feeRate }) => ({
@@ -164,85 +165,21 @@ describe('LargeMultiSend default fee rate', () => {
         fireEvent.change(screen.getByLabelText('Network fee', { selector: 'input[type="range"]' }), {
             target: { value: '3' },
         });
-        const input = await screen.findByLabelText(`Network fee amount (${chain.nativeTick})`);
-        for (const value of ['0', '0.', typedFee]) {
+        const input = await screen.findByLabelText(`Custom fee rate (${unit})`);
+        for (const value of ['0', '0.', typed]) {
             fireEvent.change(input, { target: { value } });
         }
 
         await waitFor(() => expect(messaging.largeMultiSendEstimate)
             .toHaveBeenLastCalledWith(expect.objectContaining({ feeRate: expectedRate })));
-        expect(messaging.largeMultiSendEstimate).not.toHaveBeenCalledWith(
-            expect.objectContaining({ feeRate: 800 }),
-        );
+        await waitFor(() => expect(document.querySelector('[data-fees-row="network"]')).toHaveTextContent(wholeFee));
+        expect(input).toHaveValue(typed);
+        fireEvent.blur(input);
+        expect(input).toHaveValue(shown);
         fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
         fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Confirm Send' }));
         await waitFor(() => expect(messaging.largeMultiSendStart)
             .toHaveBeenCalledWith(expect.objectContaining({ feeRate: expectedRate })));
-    });
-
-    it('remeasures merged rows before converting another typed total', async () => {
-        const mergedMeasure = {};
-        mergedMeasure.promise = new Promise((resolve) => { mergedMeasure.resolve = resolve; });
-        const messaging = host({
-            estimate: ({ feeRate, rows }) => {
-                if (rows.length === 1 && feeRate === 2) return mergedMeasure.promise;
-                const vsize = rows.length === 1 ? 50_000 : 100_000;
-                return {
-                    transactions: 3,
-                    fee: feeRate * vsize,
-                    coinNeeded: feeRate * vsize * 2,
-                };
-            },
-        });
-        render(
-            <MessagingProvider shell="web" messaging={messaging}>
-                <LargeMultiSend
-                    walletId="wallet-a"
-                    chainId={BTC.chainId}
-                    from={BTC.from}
-                    balances={{ BTC: '10' }}
-                    divisibilityByTick={{ BTC: 8 }}
-                    nativeTick="BTC"
-                    initialFeeRate={5}
-                    onBack={() => {}}
-                />
-            </MessagingProvider>,
-        );
-        const fileInput = await screen.findByLabelText('Large send CSV file');
-        await waitFor(() => expect(fileInput).toBeEnabled());
-        fireEvent.change(fileInput, {
-            target: { files: [new File([`${BTC.to},1\n${BTC.to},2`], 'repeats.csv', { type: 'text/csv' })] },
-        });
-        await screen.findByText('1 person is listed more than once');
-        fireEvent.click(screen.getByRole('button', { name: /^Speed and Fees/ }));
-        fireEvent.change(screen.getByLabelText('Network fee', { selector: 'input[type="range"]' }), {
-            target: { value: '3' },
-        });
-        const feeInput = await screen.findByLabelText('Network fee amount (BTC)');
-        fireEvent.change(feeInput, { target: { value: '0.002' } });
-        await waitFor(() => expect(messaging.largeMultiSendEstimate)
-            .toHaveBeenLastCalledWith(expect.objectContaining({ feeRate: 2 })));
-
-        fireEvent.click(screen.getByRole('button', { name: 'Merge Duplicates' }));
-        fireEvent.change(feeInput, { target: { value: '0.003' } });
-        await act(async () => {});
-        expect(messaging.largeMultiSendEstimate).not.toHaveBeenCalledWith(expect.objectContaining({
-            feeRate: 3,
-            rows: [{ address: BTC.to, tick: BTC.nativeTick, amount: '3' }],
-        }));
-
-        fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-        expect(screen.getByText('The estimate is still loading. Wait for it before continuing.'))
-            .toBeInTheDocument();
-        await act(async () => {
-            mergedMeasure.resolve({ transactions: 3, fee: 100_000, coinNeeded: 200_000 });
-        });
-        await waitFor(() => expect(messaging.largeMultiSendEstimate)
-            .toHaveBeenLastCalledWith(expect.objectContaining({ feeRate: 6 })));
-        fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-        fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Confirm Send' }));
-        await waitFor(() => expect(messaging.largeMultiSendStart)
-            .toHaveBeenCalledWith(expect.objectContaining({ feeRate: 6 })));
     });
 
     it('uses a late quote after an early Continue refusal', async () => {
@@ -319,7 +256,7 @@ describe('LargeMultiSend default fee rate', () => {
         }
     });
 
-    it.each(['', '0', 'abc'])('treats the typed fee %j as a fee problem', async (typedFee) => {
+    it.each(['', '0', 'abc'])('treats the typed rate %j as a fee problem', async (typedRate) => {
         const messaging = host();
         await review(messaging, BTC, { initialFeeRate: 5 });
         await screen.findByText('Transactions');
@@ -327,8 +264,8 @@ describe('LargeMultiSend default fee rate', () => {
         fireEvent.change(screen.getByLabelText('Network fee', { selector: 'input[type="range"]' }), {
             target: { value: '3' },
         });
-        fireEvent.change(await screen.findByLabelText('Network fee amount (BTC)'), {
-            target: { value: typedFee },
+        fireEvent.change(await screen.findByLabelText('Custom fee rate (sat/vB)'), {
+            target: { value: typedRate },
         });
 
         fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
@@ -357,8 +294,8 @@ describe('LargeMultiSend default fee rate', () => {
         fireEvent.change(screen.getByLabelText('Network fee', { selector: 'input[type="range"]' }), {
             target: { value: '3' },
         });
-        fireEvent.change(await screen.findByLabelText('Network fee amount (BTC)'), {
-            target: { value: '0.002' },
+        fireEvent.change(await screen.findByLabelText('Custom fee rate (sat/vB)'), {
+            target: { value: '2' },
         });
         await waitFor(() => expect(screen.getByText(
             'The network fee couldn’t be read. Check the fee before you continue.',
@@ -370,7 +307,7 @@ describe('LargeMultiSend default fee rate', () => {
         )).toBeInTheDocument();
     });
 
-    it('applies a quote that arrives under confirm after Cancel and keeps a typed total', async () => {
+    it('applies a quote that arrives under confirm after Cancel and keeps a typed rate', async () => {
         const vsize = 100_000;
         let resolveRetryQuote;
         const messaging = host({
@@ -389,8 +326,8 @@ describe('LargeMultiSend default fee rate', () => {
         fireEvent.change(screen.getByLabelText('Network fee', { selector: 'input[type="range"]' }), {
             target: { value: '3' },
         });
-        const feeInput = await screen.findByLabelText('Network fee amount (BTC)');
-        fireEvent.change(feeInput, { target: { value: '0.002' } });
+        const feeInput = await screen.findByLabelText('Custom fee rate (sat/vB)');
+        fireEvent.change(feeInput, { target: { value: '2' } });
         await waitFor(() => expect(messaging.largeMultiSendEstimate)
             .toHaveBeenLastCalledWith(expect.objectContaining({ feeRate: 2 })));
 
@@ -401,8 +338,8 @@ describe('LargeMultiSend default fee rate', () => {
         });
         fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 
-        expect(screen.getByRole('button', { name: 'Edit exact fee amount' }))
-            .toHaveTextContent('0.002');
+        expect(screen.getByLabelText('Custom fee rate (sat/vB)')).toHaveValue('2');
+        expect(document.querySelector('[data-fees-row="network"]')).toHaveTextContent('0.002');
         fireEvent.click(document.querySelector('button[aria-label="Fast"]'));
         await waitFor(() => expect(messaging.largeMultiSendEstimate)
             .toHaveBeenLastCalledWith(expect.objectContaining({ feeRate: 11 })));
@@ -428,51 +365,39 @@ describe('LargeMultiSend default fee rate', () => {
         expect(await screen.findByRole('dialog')).toBeInTheDocument();
     });
 
-    it('reports a typed total as loading until its job size is measured', async () => {
-        let resolveFirst;
-        const first = new Promise((resolve) => { resolveFirst = resolve; });
+    it('says the estimate is loading until the typed rate is priced', async () => {
+        let resolveTyped;
+        const typed = new Promise((resolve) => { resolveTyped = resolve; });
         const messaging = host();
-        messaging.largeMultiSendEstimate
-            .mockReturnValueOnce(first)
-            .mockImplementation(({ feeRate }) => Promise.resolve({
-                transactions: 3,
-                fee: feeRate * 100_000,
-                coinNeeded: feeRate * 200_000,
-            }));
+        messaging.largeMultiSendEstimate.mockImplementation(({ feeRate }) => (
+            feeRate === 2 ? typed : Promise.resolve({ transactions: 3, fee: feeRate * 100_000, coinNeeded: feeRate * 200_000 })
+        ));
         await review(messaging, BTC, { initialFeeRate: 5 });
+        await screen.findByText('Transactions');
         fireEvent.click(screen.getByRole('button', { name: /^Speed and Fees/ }));
         fireEvent.change(screen.getByLabelText('Network fee', { selector: 'input[type="range"]' }), {
             target: { value: '3' },
         });
-        fireEvent.change(await screen.findByLabelText('Network fee amount (BTC)'), {
-            target: { value: '0.002' },
-        });
+        fireEvent.change(await screen.findByLabelText('Custom fee rate (sat/vB)'), { target: { value: '2' } });
 
         fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
         expect(screen.getByText('The estimate is still loading. Wait for it before continuing.'))
             .toBeInTheDocument();
         expect(screen.queryByText('Choose a valid network fee before continuing.')).not.toBeInTheDocument();
-
-        await act(async () => {
-            resolveFirst({ transactions: 3, fee: 500_000, coinNeeded: 1_000_000 });
-        });
-        await waitFor(() => expect(messaging.largeMultiSendEstimate)
-            .toHaveBeenLastCalledWith(expect.objectContaining({ feeRate: 2 })));
+        await act(async () => { resolveTyped({ transactions: 3, fee: 200_000, coinNeeded: 400_000 }); });
         await waitFor(() => expect(screen.queryByText(
             'The estimate is still loading. Wait for it before continuing.',
         )).not.toBeInTheDocument());
+        fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+        expect(await screen.findByRole('dialog')).toBeTruthy();
     });
 
-    it('retries a failed measurement before deriving a typed total', async () => {
+    it('retries a failed estimate at the typed rate', async () => {
         let failing = true;
         const messaging = host({
             estimate: ({ feeRate }) => {
                 if (failing) throw new Error('estimate unavailable');
-                return {
-                    transactions: 3,
-                    fee: feeRate * 100_000,
-                    coinNeeded: feeRate * 200_000,
-                };
+                return { transactions: 3, fee: feeRate * 100_000, coinNeeded: feeRate * 200_000 };
             },
         });
         await review(messaging, BTC, { initialFeeRate: 5 });
@@ -481,20 +406,13 @@ describe('LargeMultiSend default fee rate', () => {
         fireEvent.change(screen.getByLabelText('Network fee', { selector: 'input[type="range"]' }), {
             target: { value: '3' },
         });
-        fireEvent.change(await screen.findByLabelText('Network fee amount (BTC)'), {
-            target: { value: '0.002' },
-        });
+        fireEvent.change(await screen.findByLabelText('Custom fee rate (sat/vB)'), { target: { value: '2' } });
+        await waitFor(() => expect(screen.getByText('The estimate couldn’t be loaded. Try again.')).toBeTruthy());
 
         failing = false;
-        const beforeRetry = messaging.largeMultiSendEstimate.mock.calls.length;
         fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-        await waitFor(() => expect(messaging.largeMultiSendEstimate.mock.calls.length).toBeGreaterThan(beforeRetry));
-        expect(messaging.largeMultiSendEstimate.mock.calls.slice(beforeRetry))
-            .toEqual(expect.arrayContaining([
-                [expect.objectContaining({ feeRate: 5 })],
-            ]));
-        await waitFor(() => expect(messaging.largeMultiSendEstimate)
-            .toHaveBeenLastCalledWith(expect.objectContaining({ feeRate: 2 })));
+        await waitFor(() => expect(document.querySelector('[data-fees-row="network"]')).toHaveTextContent('0.002'));
+        expect(messaging.largeMultiSendEstimate).toHaveBeenLastCalledWith(expect.objectContaining({ feeRate: 2 }));
         fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
         expect(await screen.findByRole('dialog')).toBeTruthy();
     });
@@ -530,41 +448,6 @@ describe('LargeMultiSend default fee rate', () => {
         } finally {
             vi.useRealTimers();
         }
-    });
-
-    it('names the lowest fee only for a typed total that resolves to the relay floor', async () => {
-        const vsize = 35_000;
-        const messaging = host({
-            quote: { low: { rate: 1 }, normal: { rate: 4 }, fast: { rate: 8 } },
-            estimate: ({ feeRate }) => ({
-                transactions: 3,
-                fee: feeRate * vsize,
-                coinNeeded: feeRate * vsize * 2,
-            }),
-        });
-        await review(messaging, BTC, { initialFeeRate: 4 });
-        await screen.findByText('Transactions');
-        fireEvent.click(screen.getByRole('button', { name: /^Speed and Fees/ }));
-        fireEvent.change(screen.getByLabelText('Network fee', { selector: 'input[type="range"]' }), {
-            target: { value: '3' },
-        });
-        const input = await screen.findByLabelText('Network fee amount (BTC)');
-        fireEvent.change(input, { target: { value: '0.002' } });
-        await waitFor(() => expect(messaging.largeMultiSendEstimate)
-            .toHaveBeenLastCalledWith(expect.objectContaining({ feeRate: 6 })));
-        fireEvent.blur(input);
-        expect(screen.queryByText(/The lowest fee for this send/)).toBeNull();
-
-        fireEvent.click(screen.getByRole('button', { name: 'Edit exact fee amount' }));
-        const lowestInput = await screen.findByLabelText('Network fee amount (BTC)');
-        fireEvent.change(lowestInput, { target: { value: '0.00034' } });
-        await waitFor(() => expect(messaging.largeMultiSendEstimate)
-            .toHaveBeenLastCalledWith(expect.objectContaining({ feeRate: 1 })));
-        fireEvent.blur(lowestInput);
-        expect(screen.getByText('The lowest fee for this send is 0.00035.')).toBeTruthy();
-
-        fireEvent.click(document.querySelector('button[aria-label="Slow"]'));
-        expect(screen.queryByText(/The lowest fee for this send/)).toBeNull();
     });
 
     it('uses the Dogecoin relay floor when no quote is available', async () => {

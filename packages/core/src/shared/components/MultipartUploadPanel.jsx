@@ -12,6 +12,7 @@ import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/components.js';
 import '../../i18n/locales/en/screens/g01b.js';
 import { Button } from '../../ui/Button.jsx';
+import { fileNameShown } from '../utils/onChainFileName.js';
 import cardStyles from '../../ui/Card.module.css';
 
 const layout = {
@@ -91,9 +92,9 @@ function paidTransactionText(count) {
 
 function UnfinishedUpload({ upload, onContinue, onDiscard }) {
     return (
-        <article className={cardStyles.card} style={cardLayout} aria-label={upload.name}>
+        <article className={cardStyles.card} style={cardLayout} aria-label={fileNameShown(upload.name)}>
             <div style={body}>
-                <h3 style={heading}>{upload.name}</h3>
+                <h3 style={heading}>{fileNameShown(upload.name)}</h3>
                 <p style={copy}>{t('components.multipartUploadPanel.partsUploaded', { done: upload.partsSent, total: upload.totalParts })}</p>
                 <p style={copy}>{t('components.multipartUploadPanel.chooseSameFile')}</p>
             </div>

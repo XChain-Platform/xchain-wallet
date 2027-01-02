@@ -51,7 +51,6 @@ const messages = {
     'screen.LargeMultiSend.invalidLine': 'Строка {line}: {reason}',
     'screen.LargeMultiSend.lookupLabel': 'Найти получателя',
     'screen.LargeMultiSend.lookupPlaceholder': 'Введите адрес',
-    'screen.LargeMultiSend.lowestFee': 'Минимальная комиссия для этой отправки: {fee}.',
     'screen.LargeMultiSend.mergeDuplicates': 'Объединить дубликаты',
     'screen.LargeMultiSend.mistakesTitle': '{count, plural, one {Нельзя оплатить # строку из файла} other {Неоплачиваемых строк в файле: #}}',
     'screen.LargeMultiSend.moreMistakes': '{count, plural, one {и ещё #} other {и ещё #}}',

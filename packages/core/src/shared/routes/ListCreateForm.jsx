@@ -77,6 +77,8 @@ import { listFormatSupport, listMetaSupported } from '../../flows/listFormatSupp
 import { currentListItems, currentListMemberCount, findListOwner, recheckListOwner } from '../../flows/listMembership.js';
 import { unionPickState } from '../../flows/unionListPicks.js';
 import { useOwnerActionLane } from '../hooks/useOwnerActionLane.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
+import { useSavedNetworkFee } from '../hooks/useSavedNetworkFee.js';
 import { neutralizeControlText } from '../utils/textHardening.js';
 import '../../i18n/locales/en/ui.js';
 import {
@@ -748,9 +750,7 @@ function StandardListBody({
     // authoritative price check runs at submit via applyNativeFeePreflight.
     const nativeFee = useNativeFee(coinTicker, { messaging, chainId });
 
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const feeTiers = useMemo(() => estimateNativeSendFeeTiers({ chainId, chainRegistry }), [chainId]);
     const feeCustomEstimate = useMemo(
         () => (feePick.mode === 'custom'
@@ -1960,11 +1960,11 @@ function UnionListBody({
     }, [addressesByChain, activeByChain, chainId, fromAddressId]);
 
     const descriptor = chainId ? chainRegistry.get(chainId) : null;
-    // The standard's Network fee row, display only: the union lane
-    // takes no fee pick, so the row shows the normal-rate estimate the other
-    // list forms show, and the exact fee is set at review.
+    // The standard's Network fee row, display only: the union lane takes no
+    // fee pick, so it pays the fee saved in Settings and the row shows that
+    // one's estimate; the exact fee is set at review.
     const coinTicker = { bitcoin: 'BTC', litecoin: 'LTC', dogecoin: 'DOGE' }[descriptor?.coin] || '';
-    const feeEstimate = useMemo(() => (chainId ? estimateNativeSendFee({ chainId, chainRegistry }) : null), [chainId]);
+    const { feePick, feeEstimate, feePerKbOpts, feeRefusal } = useSavedNetworkFee(chainId);
     const fromAddress = useMemo(() => (
         (addressesByChain?.[chainId] || []).find((record) => record.id === fromAddressId) || null
     ), [addressesByChain, chainId, fromAddressId]);
@@ -2004,6 +2004,7 @@ function UnionListBody({
         const problems = {
             'form:sdk': sdkSupported !== true
                 ? (sdkSupported === 'error' ? UNION_CHECK_FAILED_REASON : UNION_SDK_REASON) : null,
+            'form:fee': feeRefusal,
             'list-union-from': !fromAddress ? t(
                 'publishFile.noSigner',
                 undefined,
@@ -2033,6 +2034,7 @@ function UnionListBody({
             setFormError(null);
             const next = await lane.run({
                 actionData: { action: 'LIST', params },
+                encoderOpts: feePerKbOpts,
                 submitExtra: { params },
             });
             setResult(next || {});
@@ -2206,7 +2208,9 @@ function UnionListBody({
                     {...formSections.bind('fee')}
                     chainId={chainId}
                     coinTicker={coinTicker}
-                    fixedFee={feeEstimate.coinAmount}
+                    fixedFee={feeRefusal ? null : feeEstimate.coinAmount}
+                    fixedFeeRefusal={feeRefusal}
+                    value={feePick}
                 >
                     <p className={styles.hint}>{t('screen.listCreateForm.anEstimateTheExactFeeIsSetWhenThe', undefined, "An estimate. The exact fee is set when the union list is built for review.")}</p>
                 </FeeSection>
@@ -2804,9 +2808,7 @@ function ListMembersBody({
     // legs are LIST creates so the opt-in rides both). Authoritative price
     // check runs at submit via applyNativeFeePreflight.
     const nativeFee = useNativeFee(coinTicker, { messaging, chainId });
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const feeTiers = useMemo(() => estimateNativeSendFeeTiers({ chainId, chainRegistry }), [chainId]);
     const feeCustomEstimate = useMemo(
         () => (feePick.mode === 'custom'
@@ -4202,9 +4204,7 @@ function ListShareBody({ cfg, walletId, listRef, actionField = null, shared, onS
     // Speed and Fees is the standard slider (G20, G113): the share is an
     // ordinary transaction whose network fee sets how fast it confirms, and
     // the pick rides the lane as feePerKb, as Edit's does.
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const [feeStopped, setFeeStopped] = useState(false);
     const feeTiers = useMemo(() => estimateNativeSendFeeTiers({ chainId, chainRegistry }), [chainId]);
     const feeCustomEstimate = useMemo(
@@ -4787,11 +4787,11 @@ function ListTransferBody({ cfg, walletId, listRef, actionField = null, shared, 
     const variant = screenVariantFor(shell);
     const descriptor = chainRegistry.get(chainId);
     const signerReady = useSignerReady(walletId);
-    // The standard's Network fee row, display only: the transfer
-    // lane takes no fee pick, so the row shows the normal-rate estimate the
-    // other list forms show, and the exact fee is set at review.
+    // The standard's Network fee row, display only: the transfer lane takes no
+    // fee pick, so it pays the fee saved in Settings and the row shows that
+    // one's estimate; the exact fee is set at review.
     const coinTicker = TICKER_BY_COIN[descriptor?.coin] || '';
-    const feeEstimate = useMemo(() => estimateNativeSendFee({ chainId, chainRegistry }), [chainId]);
+    const { feePick, feeEstimate, feePerKbOpts, feeRefusal } = useSavedNetworkFee(chainId);
 
     const [addressesByChain, setAddressesByChain] = useState(
         /** @type {Record<string, any[]> | null} */ (null),
@@ -4942,6 +4942,7 @@ function ListTransferBody({ cfg, walletId, listRef, actionField = null, shared, 
             ) : null,
             'form:sdk': sdkSupported !== true
                 ? (sdkSupported === 'error' ? cfg.sdkCheckFailedReason : cfg.sdkReason) : null,
+            'form:fee': feeRefusal,
             'list-transfer-from': !selectedOwner ? (owner
                 ? t(
                     'screen.listCreateForm.listOwnerOutsideWalletTransfer',
@@ -4991,6 +4992,7 @@ function ListTransferBody({ cfg, walletId, listRef, actionField = null, shared, 
             }
             const next = await lane.run({
                 actionData: { action: 'LIST', params },
+                encoderOpts: feePerKbOpts,
                 submitExtra: { params },
             });
             setResult(next || {});
@@ -5237,7 +5239,9 @@ function ListTransferBody({ cfg, walletId, listRef, actionField = null, shared, 
                     {...formSections.bind('fee')}
                     chainId={chainId}
                     coinTicker={coinTicker}
-                    fixedFee={feeEstimate.coinAmount}
+                    fixedFee={feeRefusal ? null : feeEstimate.coinAmount}
+                    fixedFeeRefusal={feeRefusal}
+                    value={feePick}
                 >
                     <p className={styles.hint}>{t('screen.listCreateForm.anEstimateTheExactFeeIsSetWhenThe2', undefined, "An estimate. The exact fee is set when the transfer is built for review.")}</p>
                 </FeeSection>

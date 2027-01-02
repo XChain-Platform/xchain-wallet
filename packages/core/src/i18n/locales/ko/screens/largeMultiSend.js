@@ -51,7 +51,6 @@ const messages = {
     'screen.LargeMultiSend.invalidLine': '{line}행: {reason}',
     'screen.LargeMultiSend.lookupLabel': '사람 찾기',
     'screen.LargeMultiSend.lookupPlaceholder': '주소 입력',
-    'screen.LargeMultiSend.lowestFee': '이 전송의 최저 수수료는 {fee}입니다.',
     'screen.LargeMultiSend.mergeDuplicates': '중복 항목 병합',
     'screen.LargeMultiSend.mistakesTitle': '{count, plural, one {파일의 1개 행을 지급할 수 없습니다} other {파일의 #개 행을 지급할 수 없습니다}}',
     'screen.LargeMultiSend.moreMistakes': '{count, plural, one {외 1개} other {외 #개}}',

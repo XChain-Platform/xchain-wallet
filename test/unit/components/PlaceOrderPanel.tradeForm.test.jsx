@@ -170,14 +170,14 @@ describe('Trade form: Speed and Fees section', () => {
         expect(messaging.composeForConfirm.mock.calls[0][0].encoderOpts.feePerKb).toBe(fastPerKb);
     });
 
-    it('leaves the standalone panel on its fixed estimate with no feePerKb', async () => {
+    it('leaves the standalone panel without a speed slider, at the saved fee', async () => {
         const { messaging } = mount({ layout: 'panel' });
         fireEvent.change(await screen.findByLabelText('Price (BTC)'), { target: { value: '2' } });
         fireEvent.change(screen.getByLabelText('Size (XCHAIN)'), { target: { value: '2' } });
         expect(screen.queryByRole('button', { name: /^Network fee/ })).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Place Buy Order' }));
         await waitFor(() => expect(messaging.composeForConfirm).toHaveBeenCalled());
-        expect(messaging.composeForConfirm.mock.calls[0][0].encoderOpts?.feePerKb).toBeUndefined();
+        expect(messaging.composeForConfirm.mock.calls[0][0].encoderOpts?.feePerKb).toBe(6_000);
     });
 });
 

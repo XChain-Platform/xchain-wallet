@@ -98,6 +98,33 @@ describe('real multipart quote previews', () => {
 });
 
 describe('preview call dependencies', () => {
+    it('quotes again for another name or title, and keeps the last quote up meanwhile', async () => {
+        const first = deferred();
+        const second = deferred();
+        const third = deferred();
+        const preview = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise).mockReturnValueOnce(third.promise);
+        const base = props({ meta: { name: 'a.bin', title: '' }, preview });
+        const hook = mount(base);
+        await act(async () => { first.resolve(resultWith(100)); });
+        expect(hook.result.current.options.taproot.fee).toBe(100);
+
+        hook.rerender({ ...base, meta: { name: 'longer.bin', title: '' } });
+        expect(preview).toHaveBeenCalledTimes(2);
+        expect(hook.result.current).toMatchObject({ loading: false, options: { taproot: { fee: 100 } } });
+        // Renamed once more before that answer came: still nothing disappears.
+        hook.rerender({ ...base, meta: { name: 'longest.bin', title: '' } });
+        expect(hook.result.current.options.taproot.fee).toBe(100);
+        await act(async () => { second.resolve(resultWith(110)); third.resolve(resultWith(120)); });
+        expect(hook.result.current.options.taproot.fee).toBe(120);
+
+        preview.mockResolvedValue(resultWith(130));
+        hook.rerender({ ...base, meta: { name: 'longest.bin', title: 'A title' } });
+        expect(preview).toHaveBeenCalledTimes(3);
+        await waitFor(() => expect(hook.result.current.options.taproot.fee).toBe(130));
+        expect(preview).toHaveBeenCalledTimes(4);
+        expect(preview.mock.calls[3][0].meta.title).toBe('A title');
+    });
+
     it('calls once for each triggering input change and ignores fresh estimator objects', async () => {
         const preview = vi.fn().mockResolvedValue(resultWith());
         const firstBytes = new Uint8Array([1]);

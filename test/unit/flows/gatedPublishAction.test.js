@@ -103,9 +103,15 @@ beforeEach(() => {
 describe('gatedPublishAction validation', () => {
     it('rejects missing gateTicker / name / type / plainData', async () => {
         await expect(gatedPublishAction(makeOpts({ gateTicker: '' }))).rejects.toThrow(/gateTicker is required/);
-        await expect(gatedPublishAction(makeOpts({ name: '' }))).rejects.toThrow(/name is required/);
+        await expect(gatedPublishAction(makeOpts({ name: undefined }))).rejects.toThrow(/name must be text/);
         await expect(gatedPublishAction(makeOpts({ type: '' }))).rejects.toThrow(/type \(MIME\)/);
         await expect(gatedPublishAction(makeOpts({ plainData: '' }))).rejects.toThrow(/plainData/);
+    });
+
+    it('publishes a file with an empty name, as the chain allows', async () => {
+        await gatedPublishAction(makeOpts({ name: '  ' }));
+        const sent = vi.mocked(submitAction).mock.calls[0][0];
+        expect(sent.actionData.params.COMMANDS ?? JSON.stringify(sent.actionData)).toContain('FILE|0||');
     });
 
     it('rejects delimiter injection in every serialized text field', async () => {

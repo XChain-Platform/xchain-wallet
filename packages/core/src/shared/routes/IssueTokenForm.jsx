@@ -108,6 +108,7 @@ import { useProtocolFeeQuote } from '../hooks/useProtocolFeeQuote.js';
 import { useFeeSchedule } from '../hooks/useFeeSchedule.js';
 import { issueFeeFromSchedule } from '../../flows/issueFeeSchedule.js';
 import { normalizeProtocolFee } from '../../flows/protocolFeeRow.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { useFeeFiat } from '../hooks/useFeeFiat.js';
 import { useFormLeaveGuard } from '../hooks/useFormLeaveGuard.js';
 import {
@@ -812,15 +813,7 @@ export function IssueTokenForm({ walletId, onBack, initialChainId, initialParent
 
     // Network fee: Low / Normal / Fast / Custom via FeeSelector; feePerKb
     // prices the broadcast (mirrors DispenserForm / SwapForm).
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
-    // Custom rates use the selected chain's native unit. A network change
-    // returns to that network's normal tier instead of reinterpreting the old
-    // numeric rate under a different unit and showing it as a fresh preview.
-    useEffect(() => {
-        setFeePick({ mode: 'normal' });
-    }, [chainId]);
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId, chainRegistry }),
         [chainId],

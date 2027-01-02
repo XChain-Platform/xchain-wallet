@@ -11,7 +11,9 @@
 import { sha256 } from '@noble/hashes/sha2';
 import { bytesToHex, concatBytes, hexToBytes, utf8ToBytes } from '@noble/hashes/utils';
 import pako from 'pako';
+import { compiledPayloadByteLen } from './envelopeSelection.js';
 import {
+    ECIES_HANDOFF_HEX_CHARS,
     GATED_MULTIPART_MAX_BYTES,
     MULTIPART_FILE_MAX_BYTES,
     MULTIPART_FILE_MAX_PARTS,
@@ -23,9 +25,12 @@ import {
     freshGatedIv,
 } from './gatedStoredBytes.js';
 import { multipartTransactionCount, multipartWaveRanges } from './multipartWaves.js';
+import { storesCompressed } from './payloadCompression.js';
 
 const { deflateRaw } = pako;
-const COMPRESSION_MAX_RATIO = 150;
+// The encoder puts "XCHN" before a Standard payload and cuts it every 476 bytes.
+const STANDARD_MAGIC_BYTES = 4;
+const STANDARD_CHUNK_BYTES = 476;
 
 function asBytes(value, label = 'bytes') {
     if (value instanceof Uint8Array) return new Uint8Array(value);
@@ -49,10 +54,7 @@ function rangeError(code, message, details = {}) {
 
 function storedPlaintext(original) {
     const compressed = deflateRaw(original);
-    const smaller = compressed.length < original.length;
-    const withinRatio = compressed.length > 0
-        && original.length / compressed.length <= COMPRESSION_MAX_RATIO;
-    if (smaller && withinRatio) {
+    if (storesCompressed(original.length, compressed.length)) {
         return { bytes: compressed, compressed: true, compressionField: '1' };
     }
     return { bytes: original, compressed: false, compressionField: '' };
@@ -244,7 +246,8 @@ export async function planMultipartFile(bytes, meta = {}, options = {}) {
  * The part lengths of a file held by reference, from its size alone, so a
  * quote never reads a file the form keeps as a File. They are the split of
  * the file stored uncompressed; a file that compresses splits into fewer
- * parts, so the quote is the most the upload can cost.
+ * parts, so the quote is the most the upload can cost. A caller that knows how
+ * the file is stored says so with `options.compression`.
  */
 export function planMultipartFileBySize(size, meta = {}, options = {}) {
     if (!Number.isSafeInteger(size) || size <= 0) {
@@ -260,12 +263,35 @@ export function planMultipartFileBySize(size, meta = {}, options = {}) {
         lengths[lengths.length - 2] -= 1;
         lengths[lengths.length - 1] += 1;
     }
+    const parts = lengths.map((byteLength, partIndex) => ({ partIndex, byteLength }));
+    // No digest is known yet, and every digest is as long as this one.
+    const fileHash = '0'.repeat(64);
+    const gated = options.gate?.key !== undefined && options.gate.key !== null;
+    const prepared = {
+        encryptionMethod: gated ? field(options.gate, 'encryptionMethod', 'ENCRYPTION_METHOD', 1) : '',
+        keyHash: gated ? fileHash : '',
+        compressionField: options.compression ?? '1',
+    };
     return {
-        parts: lengths.map((byteLength, partIndex) => ({ partIndex, byteLength })),
+        parts,
         totalParts,
         partCapacity: capacity,
+        manifestParams: manifestParams(meta, options.gate || null, { length: size }, prepared, { fileHash, parts }),
         sizeOnly: true,
     };
+}
+
+/**
+ * The size a file held by reference is priced at. `stored` is what compression
+ * leaves of it, null while unknown: then the whole file is priced, the most the
+ * upload can cost. So is one that would shrink into a single part.
+ *
+ * @param {{ size: number, stored?: number | null, carrier: string }} args
+ * @returns {{ bytes: number, compression: string }}
+ */
+export function pricedFileSize({ size, stored = null, carrier }) {
+    if (stored === null || capacityForStoredLength(carrier, stored).totalParts < 2) return { bytes: size, compression: '1' };
+    return { bytes: stored, compression: stored < size ? '1' : '' };
 }
 
 function quoteLane(lane, sizes) {
@@ -276,18 +302,39 @@ function quoteLane(lane, sizes) {
     if (!Number.isSafeInteger(outputFloor) || outputFloor <= 0) {
         throw new TypeError('quoteMultipartFile: lane.outputFloor must be a positive integer');
     }
-    return { type, outputFloor, revealPad: lane?.revealPad === true };
+    return { type, outputFloor, commitFloors: lane?.commitFloors ?? 2, revealPad: lane?.revealPad === true };
 }
 
-function pieceLengths(plan) {
+// The longest address a gated manifest names as the sender of its key message.
+const MAX_ADDRESS_CHARS = 64;
+
+/** The size a manifest is published at: its action text, and the key message of a gated one. */
+function manifestPayloadBytes(params) {
+    if (!params) return 0;
+    const file = ['FILE', '1', params.fileHash, params.totalParts, params.totalBytes, params.name, params.type,
+        params.title, params.memo, params.gateTicker, params.encryptionMethod, params.keyHash, params.gateMinAmount,
+        params.compression].map((value) => String(value ?? '')).join('|');
+    return compiledPayloadByteLen(params.keyHash
+        ? `BATCH|0|${file};MESSAGE|2|DOGE|${'0'.repeat(MAX_ADDRESS_CHARS + 1 + ECIES_HANDOFF_HEX_CHARS)}`
+        : file, null);
+}
+
+/**
+ * The size each piece is published at, manifest first. A part is its bytes and
+ * the action text that names it. A part without an index is a payload that is
+ * already whole, as Large Send quotes them.
+ */
+export function piecePayloadBytes(plan) {
     if (!plan || !Array.isArray(plan.parts) || plan.parts.length === 0) {
         throw new TypeError('quoteMultipartFile: plan.parts must be a non-empty array');
     }
-    return [0, ...plan.parts.map((part) => (
-        Number.isSafeInteger(part?.byteLength) && part.byteLength > 0
+    return [manifestPayloadBytes(plan.manifestParams), ...plan.parts.map((part) => {
+        const byteLength = Number.isSafeInteger(part?.byteLength) && part.byteLength > 0
             ? part.byteLength
-            : bytesOfPart(part).length
-    ))];
+            : bytesOfPart(part).length;
+        if (!Number.isSafeInteger(part?.partIndex)) return byteLength;
+        return compiledPayloadByteLen(`FILE|2|${'0'.repeat(64)}|${part.partIndex}`, { byteLength });
+    })];
 }
 
 export function quoteMultipartFile(plan, rate, lane, sizes = {}) {
@@ -303,21 +350,23 @@ export function quoteMultipartFile(plan, rate, lane, sizes = {}) {
         throw new TypeError(`quoteMultipartFile: ${selected.type} pair-size estimator is required`);
     }
     let fee = 0;
-    const outputs = pieceLengths(plan).map((partBytes) => {
-        const pairBytes = Number(sizeFn(partBytes));
+    const outputs = piecePayloadBytes(plan).map((payloadBytes) => {
+        const pairBytes = Number(sizeFn(payloadBytes));
         if (!Number.isFinite(pairBytes) || pairBytes < 0) {
             throw new TypeError('quoteMultipartFile: pair-size estimator returned an invalid size');
         }
         // The encoder floors an envelope commit fee and its reveal fee at the dust
         // floor each, and Litecoin adds a stripped-size pad output to the reveal.
+        // A Standard commit has to leave its change at the floor beside its own fee.
         const pairFee = Math.ceil(1.25 * feeRate * pairBytes);
-        // A Standard commit fee is floored at dust beside its P2SH legs.
-        const pieceFee = selected.type === 'standard'
-            ? Math.max(pairFee, selected.outputFloor) : Math.max(pairFee, 2 * selected.outputFloor);
+        const pieceFee = Math.max(pairFee, selected.commitFloors * selected.outputFloor);
+        // A Standard commit holds one output per 476 bytes, none under the floor,
+        // and the reveal returns one more.
         const floorCount = selected.type === 'standard'
-            ? Math.ceil(partBytes / 476) + 1
+            ? Math.ceil((payloadBytes + STANDARD_MAGIC_BYTES) / STANDARD_CHUNK_BYTES) + 1
             : 2 + (selected.revealPad ? 1 : 0);
-        fee += pieceFee;
+        // What a Standard piece holds above its fee comes back as change.
+        fee += selected.type === 'standard' ? pairFee : pieceFee;
         return pieceFee + floorCount * selected.outputFloor;
     });
     const fundingTotal = outputs.reduce((sum, value) => sum + value, 0);

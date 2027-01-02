@@ -18,6 +18,7 @@ const messages = {
     'uploadMethod.standardDescription': "기존 방식: 파일을 작은 스크립트 출력으로 나눕니다.",
     'uploadMethod.cheapest': "최저 비용",
     'uploadMethod.fee': "네트워크 수수료 약 {amount} {ticker}",
+    'uploadMethod.feeAfterFile': '파일을 선택하면 표시됩니다',
     'uploadMethod.multipartPending': "분할 조각과 수수료를 계산하는 중입니다.",
     'uploadMethod.reason.hardware': "하드웨어 지갑은 아직 공개 거래에 서명할 수 없습니다.",
     'uploadMethod.reason.watcher': "다른 휴대폰에서 서명하는 경우에는 사용할 수 없습니다. 공개 거래에 서명할 수 없기 때문입니다.",

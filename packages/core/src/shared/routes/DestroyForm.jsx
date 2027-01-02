@@ -58,6 +58,7 @@ import { TokenPicker } from './TokenPicker.jsx';
 import { ResultScreen } from '../components/ResultScreen.jsx';
 import { useActionForm } from '../hooks/useActionForm.js';
 import { useSignerInfo } from '../hooks/useSignerInfo.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import {
     estimateNativeSendFee,
     estimateNativeSendFeeTiers,
@@ -187,9 +188,7 @@ export function DestroyForm({ walletId, onBack, initialChainId, initialTick, ini
 
     // Network fee: Low / Normal / Fast / Custom via FeeSelector; feePerKb
     // prices the broadcast (mirrors DispenserForm / SwapForm).
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId, chainRegistry }),
         [chainId],

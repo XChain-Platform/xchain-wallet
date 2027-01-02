@@ -21,7 +21,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup, act } from '@testing-library/react';
 import React from 'react';
 import { useFakeTimeouts } from '../../helpers/fakeTimeouts.js';
-import { feeForRate, networkFeeEditor } from '../../helpers/customNetworkFee.js';
+import { networkFeeEditor } from '../../helpers/customNetworkFee.js';
 import { slowTimeout } from '../../helpers/testEnvSpeed.js';
 
 // The pickers are whole screens of their own. Stubbed to the one fact each case
@@ -702,10 +702,10 @@ describe('BridgeMoveForm: invalid action fields', () => {
         // The fee selector sits in the closed Fees section.
         fireEvent.click(screen.getByRole('button', { name: /^Speed and Fees\b/ }));
         fireEvent.change(screen.getByRole('slider', { name: 'Network fee' }), { target: { value: '3' } });
-        // Custom opened the Network fee line's one editor (G113).
+        // Custom opened the one custom fee editor, the fee rate line (G113).
         fireEvent.change(networkFeeEditor(), { target: { value: '' } });
         fireEvent.click(moveButton());
-        expect(await screen.findAllByText('Enter a custom network fee.')).toHaveLength(1);
+        expect(await screen.findAllByText('Enter a custom fee rate.')).toHaveLength(1);
         fireEvent.click(screen.getByRole('button', { name: 'Back to previous screen' }));
         await screen.findByRole('form', { name: 'Move across networks' }, WAIT);
         const feeToggle = screen.getByRole('button', { name: /^Speed and Fees\b/ });
@@ -715,7 +715,7 @@ describe('BridgeMoveForm: invalid action fields', () => {
         ).toHaveAttribute('aria-expanded', 'true'), WAIT);
         fireEvent.change(screen.getByRole('slider', { name: 'Network fee' }), { target: { value: '2' } });
         fireEvent.change(screen.getByRole('slider', { name: 'Network fee' }), { target: { value: '3' } });
-        fireEvent.change(networkFeeEditor(), { target: { value: feeForRate(50000, BTC) } });
+        fireEvent.change(networkFeeEditor(), { target: { value: '50000' } });
         fireEvent.click(moveButton());
         expect(await screen.findAllByText('Enter a rate no higher than 1,000 sat/vB.')).toHaveLength(1);
         expect(messaging.composeForConfirm).toHaveBeenLastCalledWith(expect.objectContaining({

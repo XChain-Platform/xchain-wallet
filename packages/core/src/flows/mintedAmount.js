@@ -51,11 +51,11 @@ export function sumMintedAmount(rows, { address, tick }) {
  * Read and sum every valid mint authored by an address for one token.
  *
  * @param {{ sdkRegistry: { get(chainId: string): any }, chainId: string,
- *   address: string, tick: string, limit?: number }} params
+ *   address: string, tick: string, limit?: number, fresh?: boolean }} params
  * @returns {Promise<{ amount: string, count: number }>}
  */
 export async function mintedAmountForAddress({
-    sdkRegistry, chainId, address, tick, limit = 1000,
+    sdkRegistry, chainId, address, tick, limit = 1000, fresh = false,
 } = {}) {
     if (!sdkRegistry) throw new Error('mintedAmountForAddress: sdkRegistry is required');
     if (!chainId) throw new Error('mintedAmountForAddress: chainId is required');
@@ -76,6 +76,7 @@ export async function mintedAmountForAddress({
             page,
             limit: pageSize,
             sortorder: 'asc',
+            ...(fresh ? { fresh: true } : {}),
         });
         const rows = rowsOf(response);
         const summed = sumMintedAmount(rows, { address, tick });

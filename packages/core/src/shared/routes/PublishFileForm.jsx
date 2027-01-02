@@ -26,6 +26,8 @@ import {
 } from '../components/formStandard/index.js';
 import { registry as registryLib, flows as flowsLib } from '@xchain-wallet/core';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
+import { useUploadNetworkFee } from '../hooks/useUploadNetworkFee.js';
 import { useDemoGuard } from '../hooks/useDemoGuard.jsx';
 import { SignCredentials, isHwSource } from '../components/SignCredentials.jsx';
 import { useSignerReady } from '../hooks/useSignerReady.js';
@@ -71,6 +73,10 @@ import {
     uploadMethodCeilingOpts,
 } from '../../flows/uploadMethod.js';
 import { useMultipartUploadMethod } from '../hooks/useMultipartUploadMethod.js';
+import { FileNameField, UploadFundsNote } from '../components/UploadFileDetails.jsx';
+import { useUploadFunds } from '../hooks/useUploadFunds.js';
+import { fileNameShown, onChainNameError } from '../utils/onChainFileName.js';
+import { uploadShortageMessage } from '../utils/uploadShortage.js';
 import { useFormMultipartUpload } from '../hooks/useFormMultipartUpload.js';
 import { MultipartUploadSection } from '../components/MultipartUploadSection.jsx';
 import { multipartQuoteLanes } from '../../flows/multipartQuoteLanes.js';
@@ -123,7 +129,7 @@ function safeMultipartLanes(descriptor) {
 function usePublicMultipartMethod({
     descriptor, fromAddress, isWatcherMode, file, title, memo, feeEstimate,
 }) {
-    const meta = { name: file?.name || FALLBACK_FILE_NAME, type: file?.type || 'application/octet-stream', title, memo };
+    const meta = { name: file?.name ?? FALLBACK_FILE_NAME, type: file?.type || 'application/octet-stream', title, memo };
     const taprootCap = flowsLib.maxPublicFileBytes(meta, uploadMethodCeilingOpts(UPLOAD_METHOD_TAPROOT));
     const standardCap = flowsLib.maxPublicFileBytes(meta, {});
     const singleReasons = {
@@ -147,6 +153,7 @@ function usePublicMultipartMethod({
         bytes: file?.bytes || null,
         // A file over one transaction is held by reference, so bytes is null.
         size: file?.size ?? null,
+        file: file?.file ?? null,
         meta,
         rate: Number.isFinite(rate) && rate > 0 ? rate : null,
         descriptor,
@@ -281,9 +288,7 @@ export function PublishFileForm({ walletId, onBack }) {
         setRefusalCount((n) => n + 1);
         setFormError(message);
     };
-    const fileNameReservedError = /[|;]/.test(fileMeta?.name || '')
-        ? t('publishFile.fileNameBadCharacters')
-        : undefined;
+    const fileNameReservedError = fileMeta ? onChainNameError(fileMeta.name) : undefined;
     const titleReservedError = /[|;]/.test(title)
         ? t('publishFile.titleBadCharacters')
         : undefined;
@@ -348,9 +353,7 @@ export function PublishFileForm({ walletId, onBack }) {
 
     const hw = isHwSource(fromAddress);
 
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick, feePicked] = useFeeChoice(chainId);
     const feeTiers = useMemo(
         () => (chainId ? estimateNativeSendFeeTiers({ chainId, chainRegistry }) : null),
         [chainId],
@@ -372,8 +375,8 @@ export function PublishFileForm({ walletId, onBack }) {
         fromAddress,
         isWatcherMode,
         file: mode === 'public' ? fileMeta : null,
-        title,
-        memo,
+        title: title.trim(),
+        memo: memo.trim(),
         feeEstimate,
     });
 
@@ -391,12 +394,15 @@ export function PublishFileForm({ walletId, onBack }) {
         feeEstimate,
         coinTicker,
         file: mode === 'public' ? fileMeta : null,
-        metadata: { title, memo },
+        metadata: { title: title.trim(), memo: memo.trim() },
         compiledBytesFor: publicUploadBytes,
         standardCap: fileMeta ? legacyCapFor(fileMeta.name, fileMeta.type) : null,
         multipart: multipartAvailable ? multipartMethod : null,
         picked: uploadPick,
         onPick: setUploadPick,
+    });
+    const uploadFee = useUploadNetworkFee({
+        tiers: feeTiers, customEstimate: feeCustomEstimate, feePick, file: mode === 'public' ? fileMeta : null, upload,
     });
     const envelopePicked = upload.method === 'taproot';
     const multipartSupport = multipartAvailable
@@ -404,7 +410,7 @@ export function PublishFileForm({ walletId, onBack }) {
         : { supported: false, reason: 'signer' };
     const selectedSingleCap = flowsLib.maxPublicFileBytes(
         {
-            name: fileMeta?.name || FALLBACK_FILE_NAME,
+            name: fileMeta?.name ?? FALLBACK_FILE_NAME,
             type: fileMeta?.type || 'application/octet-stream',
             title,
             memo,
@@ -422,6 +428,8 @@ export function PublishFileForm({ walletId, onBack }) {
             ? displayRateToPerByte(feeEstimate.unit, Number(feeEstimate.rateValue))
             : undefined,
     });
+
+    const funds = useUploadFunds({ messaging, chainId, upload, fee: uploadFee, paused: multipartUpload.running });
 
     // Size the ceiling from the encoding the compose actually requests (PC-28):
     // the envelope ceiling when the picked method asks for AUTO below, the
@@ -472,6 +480,7 @@ export function PublishFileForm({ walletId, onBack }) {
         const picked = {
             name: file.name || t('parallelComposer.fileFallbackName', undefined, 'file'), type, size: file.size, file, bytes: null,
         };
+        picked.pickedName = picked.name;
         if (file.size > selectedSingleCap) {
             setFileMeta(picked);
             return;
@@ -558,7 +567,7 @@ export function PublishFileForm({ walletId, onBack }) {
             setPassword('');
             setStage('done'); // i18n-ignore: internal workflow state token
         } catch (err) {
-            if (isUserRejection(err)) return;
+            if (isUserRejection(err) || funds.refuse(err)) return;
             setFormError(submitFailureMessage(err, {
                 chainId,
                 coinTicker,
@@ -584,8 +593,7 @@ export function PublishFileForm({ walletId, onBack }) {
             formSections.setOpen(section, true);
             return;
         }
-        const unsafeMetadata = actionTextSafetyError(fileMeta.name, t('screen.publishFileForm.fileName', undefined, 'File name'))
-            || actionTextSafetyError(title, t('gatedPublish.titleField', undefined, 'Title'));
+        const unsafeMetadata = actionTextSafetyError(title, t('gatedPublish.titleField', undefined, 'Title'));
         if (unsafeMetadata) { refuse('file', unsafeMetadata); return; }
         const memoError = memoLengthError(memo);
         if (memoError) { refuse('memo', memoError); return; }
@@ -631,7 +639,7 @@ export function PublishFileForm({ walletId, onBack }) {
         try {
             const started = await multipartUpload.startFile({
                 file: fileMeta.file,
-                meta: { name: fileMeta.name, type: fileMeta.type, title, memo },
+                meta: { name: fileMeta.name, type: fileMeta.type, title: title.trim(), memo: memo.trim() },
             });
             if (started.path === 'multipart') {
                 setResult(multipartPublishResult(started.reply, {
@@ -644,7 +652,7 @@ export function PublishFileForm({ walletId, onBack }) {
                 refuse('file', t('screen.publishFileForm.multipartUnavailable', undefined, "This account can't publish a multi-part file with this upload method."));
             }
         } catch (error) {
-            refuse('file', submitFailureMessage(error, { fallback: t('publishFile.failed') }));
+            if (!funds.refuse(error)) refuse('file', submitFailureMessage(error, { fallback: t('publishFile.failed') }));
         }
     }
 
@@ -712,7 +720,7 @@ export function PublishFileForm({ walletId, onBack }) {
             setStage('done'); // i18n-ignore: internal workflow state token
         } catch (err) {
             const bad = err?.name === 'InvalidPasswordError';
-            setSubmitError(bad ? t('composeMessage.incorrectPassword') : submitFailureMessage(err, {
+            setSubmitError(bad ? t('composeMessage.incorrectPassword') : uploadShortageMessage(err, funds) || submitFailureMessage(err, {
                 chainId,
                 coinTicker, mandatory: nativeFee.mandatory, fallback: err?.message || t('publishFile.failed'),
             }));
@@ -780,7 +788,7 @@ export function PublishFileForm({ walletId, onBack }) {
                     setTitle,
                     memo,
                     setMemo,
-                    feePick,
+                    feePick: feePicked ? feePick : null,
                     setFeePick,
                     uploadPick,
                     setUploadPick,
@@ -974,7 +982,7 @@ export function PublishFileForm({ walletId, onBack }) {
                     <dt className={styles.detailsLabel}>{t('gatedPublish.sectionFile')}</dt>
                     <dd className={styles.detailsValue}>
                         {t('gatedPublish.fileMetadata', {
-                            name: fileMeta?.name.trim(),
+                            name: fileNameShown(fileMeta?.name),
                             bytes: formatBytes(fileMeta?.size),
                             type: fileMeta?.type,
                         })}
@@ -1033,7 +1041,7 @@ export function PublishFileForm({ walletId, onBack }) {
     // stage === 'compose'
     // Before a file is picked, size the hint with a stand-in name of the same length as a typical one;
     // it has no dot, so the key checker does not read it as a translation key.
-    const capHint = publicCapFor(fileMeta?.name || 'file_bin', fileMeta?.type || 'application/octet-stream');
+    const capHint = publicCapFor(fileMeta?.name ?? 'file_bin', fileMeta?.type || 'application/octet-stream');
     const previewUrl = imagePreviewDataUrl(fileMeta?.bytes);
 
     if (fromPickerOpen) {
@@ -1106,10 +1114,11 @@ export function PublishFileForm({ walletId, onBack }) {
                     {...formSections.bind('fee')}
                     chainId={chainId}
                     coinTicker={coinTicker}
-                    tiers={feeTiers}
+                    tiers={uploadFee.tiers}
                     value={feePick}
                     onChange={setFeePick}
-                    customEstimate={feeCustomEstimate}
+                    customEstimate={uploadFee.customEstimate}
+                    pendingFee={uploadFee.pendingFee}
                     revealKey={sectionErrorKey('fee')}
                     advanced={{ encoding: false }}
                 />
@@ -1120,7 +1129,7 @@ export function PublishFileForm({ walletId, onBack }) {
                 title={t('gatedPublish.sectionFile')}
                 icon={UploadIcon}
                 {...formSections.bind('file')}
-                revealKey={sectionErrorKey('file')}
+                revealKey={sectionErrorKey('file') || (funds.refused ? `funds:${funds.refusals}` : 0)}
                 summary={fileSummary}
             >
             {modeControl}
@@ -1133,6 +1142,7 @@ export function PublishFileForm({ walletId, onBack }) {
                     {multipartAvailable ? (
                         <MultipartUploadSection
                             {...multipartUpload.sectionProps}
+                            {...(funds.refused ? { error: null } : {})}
                             fallbackMessage={t('publishFile.multipartFallback')}
                         />
                     ) : null}
@@ -1153,9 +1163,7 @@ export function PublishFileForm({ walletId, onBack }) {
                     <FileField
                         label={t('publishFile.fileField.label', { cap: formatBytes(capHint, { limit: true }) })}
                         inputLabel={t('gatedPublish.fileToPublish')}
-                        fileName={fileMeta?.name || ''}
-                        error={fileNameReservedError}
-                        errorKey={fileMeta?.name}
+                        fileName={fileMeta?.pickedName || ''}
                         onFile={handlePickFile}
                         onClear={handleClearFile}
                         help={`${t('publishFile.fileField.help', { cap: formatBytes(capHint, { limit: true }) })} ${
@@ -1163,12 +1171,14 @@ export function PublishFileForm({ walletId, onBack }) {
                                 ? t('publishFile.fileField.helpEnvelope')
                                 : t('publishFile.fileField.helpLegacy')}`}
                     />
+                    <UploadFundsNote funds={funds} />
+                    <FileNameField fileMeta={fileMeta} onChange={setFileMeta} disabled={multipartUpload.running} />
                     {fileMeta ? (
                         <>
                             {previewUrl ? (
                                 <img
                                     src={previewUrl}
-                                    alt={t('publishFile.previewAlt', { name: fileMeta.name })}
+                                    alt={t('publishFile.previewAlt', { name: fileNameShown(fileMeta.name) })}
                                     width={160}
                                     height={160}
                                     loading="lazy"
@@ -1178,7 +1188,7 @@ export function PublishFileForm({ walletId, onBack }) {
                             ) : null}
                             <dl className={styles.detailsList}>
                                 <dt className={styles.detailsLabel}>{t('gatedPublish.sectionFile')}</dt>
-                                <dd className={styles.detailsValue}>{fileMeta.name}</dd>
+                                <dd className={styles.detailsValue}>{fileNameShown(fileMeta.name)}</dd>
                                 <dt className={styles.detailsLabel}>{t('publishFile.details.type')}</dt>
                                 <dd className={styles.detailsValue}>{fileMeta.type}</dd>
                                 <dt className={styles.detailsLabel}>{t('publishFile.details.size')}</dt>

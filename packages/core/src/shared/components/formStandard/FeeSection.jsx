@@ -16,6 +16,7 @@
 
 import { useContext } from 'react';
 import { formatCoinBaseUnits, formatFeesTotal, selectedNetworkFee } from '../../../flows/feesCard.js';
+import { customFeeRefusal } from '../../../flows/feeEstimate.js';
 import { normalizeProtocolFee } from '../../../flows/protocolFeeRow.js';
 import { formatWithThousands } from '../../utils/amountFormat.js';
 import { t } from '../../../i18n/index.js';
@@ -140,7 +141,7 @@ export function feeSummaryParts({
     tiers, value, customEstimate = null, fixedFee, coinTicker = '', protocol = null, fiat = null,
 }) {
     const fixed = fixedFee !== undefined;
-    const mode = fixed ? 'normal' : (value?.mode || 'normal');
+    const mode = value?.mode || 'normal';
     const speed = speedLabel(mode);
     const networkFee = fixed
         ? selectedNetworkFee({ tiers: { normal: { coinAmount: fixedFee } }, value: { mode: 'normal' } })
@@ -205,8 +206,8 @@ export function feeSummaryParts({
  *
  * Fixed-fee mode (`fixedFee`): for a lane that takes no speed pick, the slider
  * is left out and the Network fee line
- * shows that figure; the summary reads "Normal · ~$0.39". `tiers`, `value`
- * and `onChange` are not needed in this mode.
+ * shows that figure; the summary reads "Normal · ~$0.39", or the speed of
+ * `value`. `tiers` and `onChange` are not needed in this mode.
  *
  * @param {object} props
  * @param {string} [props.id]                     default 'fee'
@@ -215,9 +216,9 @@ export function feeSummaryParts({
  * @param {{ mode: string, customRate?: number }} [props.value]
  * @param {(next: object) => void} [props.onChange]
  * @param {string | number | null} [props.fixedFee] the network fee in coin units, shown without a speed picker
+ * @param {string | null} [props.fixedFeeRefusal] why a saved custom rate cannot be used, shown in the fee's place
  * @param {object | null} [props.customEstimate]
- * @param {number | null} [props.customFeeVsize]
- * @param {string | null} [props.minimumFeeMessage]
+ * @param {string | null} [props.pendingFee]      words for the fee's place while its size is unknown
  * @param {string} [props.coinTicker]             BTC / LTC / DOGE
  * @param {object | null} [props.fiat]            fee prices the form already resolved (useFeeFiat's formatters)
  * @param {string | null} [props.error]
@@ -298,14 +299,14 @@ function FeeSectionContent({
     value,
     onChange,
     customEstimate = null,
-    customFeeVsize,
-    minimumFeeMessage,
+    pendingFee = null,
     coinTicker,
     error: errorProp = null,
     disabled = false,
     allowCustom,
     fees,
     fixedFee,
+    fixedFeeRefusal = null,
     fiat: ownFiat,
     children,
     open,
@@ -327,7 +328,10 @@ function FeeSectionContent({
     const error = errorProp || feeEntry.error || null;
     const revealKey = !errorProp && feeEntry.error ? `fee-entry:${feeEntry.errorKey}` : revealKeyProp;
     const ticker = String(coinTicker || protocol?.ticker || '').trim();
-    const summary = feeSummaryParts({
+    // A rate the chain does not take, such as one saved in Settings, opens the
+    // section and stands in its summary, never a fee it would not pay.
+    const refusal = fixed ? fixedFeeRefusal : (tiers ? customFeeRefusal({ feePick: value, tiers }) : null);
+    const summary = refusal ? { text: refusal, unit: undefined, loading: false } : feeSummaryParts({
         tiers: fixed ? null : tiers, value, customEstimate, fixedFee, coinTicker: ticker, protocol, fiat,
     });
     const summaryNode = summary.loading ? (
@@ -360,8 +364,7 @@ function FeeSectionContent({
             value={value}
             onChange={onChange}
             customEstimate={value?.mode === 'custom' ? customEstimate : null}
-            customFeeVsize={customFeeVsize}
-            minimumFeeMessage={minimumFeeMessage}
+            pendingFee={pendingFee}
             error={error}
             disabled={disabled}
             fiat={fiat}
@@ -382,7 +385,7 @@ function FeeSectionContent({
             amount={networkFee ? shownDecimal(networkFee) : null}
             unit={ticker}
             fiat={networkFee ? fiat?.formatNativeFee?.(networkFee) : null}
-            placeholder={t('flows.feesCard.calculating')}
+            placeholder={refusal || t('flows.feesCard.calculating')}
         />
     );
 
@@ -396,7 +399,7 @@ function FeeSectionContent({
             open={open}
             onOpenChange={onOpenChange}
             defaultOpen={defaultOpen}
-            revealKey={error ? (revealKey || `fee-error:${error}`) : revealKey}
+            revealKey={error ? (revealKey || `fee-error:${error}`) : (revealKey || (refusal ? 'fee-refused' : revealKey))}
         >
             {selector}
             {networkLine}

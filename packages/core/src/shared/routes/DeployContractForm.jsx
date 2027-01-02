@@ -80,6 +80,7 @@ import { formatBytes } from '../utils/formatBytes.js';
 import { SCREEN_REQUEST_TIMEOUT_MS } from '../utils/requestTimeout.js';
 import { randomUUID } from '../../util/uuid.js';
 import { useProtocolFeeQuote } from '../hooks/useProtocolFeeQuote.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { normalizeProtocolFee } from '../../flows/protocolFeeRow.js';
 import { formatCoinBaseUnits } from '../../flows/feesCard.js';
 import { deployRefusalKind, startupFeeXchain } from '../../flows/deployFeeQuote.js';
@@ -615,9 +616,7 @@ export function DeployContractForm({ walletId, onBack }) {
 
     // Network fee: Low / Normal / Fast / Custom via FeeSelector; feePerKb
     // prices the broadcast (mirrors DispenserForm / SwapForm).
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId, chainRegistry }),
         [chainId],

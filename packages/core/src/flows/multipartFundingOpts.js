@@ -46,6 +46,6 @@ export function multipartFundingEncoderOpts({ source, pieceValues, rate } = {}) 
         sourceAddress: source.address,
         change: source.address,
         customOutputs: pieceValues.map((value) => ({ address: source.address, value })),
-        feePerKb: rate * 1000,
+        feePerKb: Math.round(rate * 1000),
     };
 }

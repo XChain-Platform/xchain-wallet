@@ -67,6 +67,7 @@ import { useHideReachabilityNotice } from '../components/hideReachabilityNotice.
 import { activeSourceId, externalIndexOf } from '../addressSelection.js';
 import { isUnlinkedDeviceAddress } from '../../schemas/constants.js';
 import { useActionConfirmFlow, useConfirmSubmit, isUserRejection } from '../hooks/useActionConfirmFlow.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { ActionConfirmScreen } from '../components/ActionConfirmScreen.jsx';
 import { ConfirmActionModal } from '../components/ConfirmActionModal.jsx';
 import {
@@ -413,9 +414,7 @@ export function CrossChainSwapForm({ walletId, onBack }) {
     // Low / Normal / Fast / Custom, editable via FeeSelector on the form
     // stage. `feeEstimate` backs both the slider readout and the review row;
     // `feePerKb` prices the broadcast. Mirrors ComposeMessage.
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(giveChainId);
     // PC-51: a cross-chain SWAP is composed and paid on the GIVE
     // chain, so that is the chain whose native-fee rule applies. Off Bitcoin
     // the native-coin output IS the protocol fee; without it the SWAP

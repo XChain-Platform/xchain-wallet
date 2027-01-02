@@ -44,6 +44,7 @@ import {
 import { submitFailureMessage } from '../utils/submitFailureMessage.js';
 import { useSignerReady } from '../hooks/useSignerReady.js';
 import { useWalletMode } from '../hooks/useWalletMode.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { preferredSourceId } from '../addressSelection.js';
 import { TokenField } from '../components/TokenField.jsx';
 import { TokenPicker } from './TokenPicker.jsx';
@@ -246,9 +247,7 @@ export function CreateBetFeedForm({
     const [allowPick, setAllowPick] = useState(/** @type {{ index: string, name: unknown } | null} */ (null));
     const [blockPick, setBlockPick] = useState(/** @type {{ index: string, name: unknown } | null} */ (null));
     const [memo, setMemo] = useState('');
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
 
     const [password, setPassword] = useState('');
     const [sourcePickerOpen, setSourcePickerOpen] = useState(false);

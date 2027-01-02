@@ -68,6 +68,7 @@ import { addressValidationError } from '../utils/addressValidation.js';
 import { tickerReferenceError } from '../utils/tickerGrammar.js';
 import { orderGiveParts } from '../utils/confirmSummaryParts.js';
 import { useTokenInfo } from '../hooks/useTokenInfo.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { submitFailureMessage } from '../utils/submitFailureMessage.js';
 import { MAX_MEMO_LENGTH, memoCharacterError, memoLengthError } from '../utils/memoLimit.js';
 import {
@@ -231,9 +232,7 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
 
     // The protocol fee is paid on the give chain, the chain that is signed.
     const nativeFee = useNativeFee(giveCoinTicker, { messaging, chainId: giveChainId });
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(giveChainId);
     const feeTiers = useMemo(() => estimateNativeSendFeeTiers({ chainId: giveChainId, chainRegistry }), [giveChainId]);
     const feeCustomEstimate = useMemo(
         () => (feePick.mode === 'custom' ? customFeeEstimate({ chainId: giveChainId, chainRegistry, rate: Number(feePick.customRate) || 0 }) : null),

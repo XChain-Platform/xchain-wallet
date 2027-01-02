@@ -17,6 +17,7 @@ const messages = {
     'uploadMethod.standardDescription': 'المسار الأصلي: يُقسم الملف إلى مُخرجات برمجية صغيرة.',
     'uploadMethod.cheapest': 'أرخص',
     'uploadMethod.fee': 'رسوم الشبكة حوالي {amount} {ticker}',
+    'uploadMethod.feeAfterFile': 'تظهر بعد اختيار ملف',
     'uploadMethod.multipartPending': 'العمل على الأجزاء والرسوم.',
     'uploadMethod.reason.hardware': 'لا تستطيع محافظ الأجهزة التوقيع على معاملة الكشف حتى الآن.',
     'uploadMethod.reason.watcher': 'غير متاح عند قيام هاتف آخر بالتوقيع: لا يمكنه التوقيع على الكشف.',

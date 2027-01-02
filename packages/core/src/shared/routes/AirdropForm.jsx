@@ -76,6 +76,7 @@ import { isHwSource } from '../components/SignCredentials.jsx';
 import { useSignerReady } from '../hooks/useSignerReady.js';
 import { useWalletMode } from '../hooks/useWalletMode.js';
 import { useDropZone } from '../hooks/useDropZone.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { OwnAddressPickerScreen } from '../components/OwnAddressPickerScreen.jsx';
 import { DiagnosticDetails } from '../components/DiagnosticDetails.jsx';
 import { contactsPickerStyles as pickerStyles } from '../components/ContactsPickerScreen.jsx';
@@ -875,9 +876,7 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
 
     // Network fee: Low / Normal / Fast / Custom via FeeSelector; feePerKb
     // prices both broadcasts (the LIST and the AIRDROP).
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId, chainRegistry }),
         [chainId],

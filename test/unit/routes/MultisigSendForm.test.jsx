@@ -10,8 +10,10 @@ import { coinReadRefusal, LAGGING } from '../../helpers/trackerRefusals.js';
 
 const startMultisigSend = vi.fn();
 const cancelMultisigSigningSession = vi.fn(async () => ({}));
+const getSettings = vi.fn(async () => ({}));
+const messaging = { startMultisigSend, cancelMultisigSigningSession, getSettings };
 vi.mock('../../../packages/core/src/shared/useMessaging.js', () => ({
-    useMessaging: () => ({ messaging: { startMultisigSend, cancelMultisigSigningSession } }),
+    useMessaging: () => ({ messaging }),
 }));
 
 const { MultisigSendForm } = await import(
@@ -187,3 +189,26 @@ it('shows the Taproot limitation and disables starting', () => {
     expect(screen.getByRole('button', { name: /^Start signing$/i })).toBeDisabled();
 });
 
+
+it('starts at the custom rate saved for the chain in Settings', async () => {
+    getSettings.mockResolvedValue({
+        fees: { 'litecoin-mainnet': { strategy: 'custom', customSatsPerKb: 2500, rbfByDefault: null } },
+    });
+    startMultisigSend.mockResolvedValue({ id: 'session-9' });
+    render(
+        <MultisigSendForm
+            walletId="wallet-1"
+            chainId="litecoin-mainnet"
+            multisigConfigId="config-1"
+            multisig={{
+                multisigConfigId: 'config-1', address: 'ltc1qmultisig', scheme: 'p2wsh-multisig', threshold: 2, cosignerCount: 3,
+            }}
+            onSessionStarted={() => {}}
+        />,
+    );
+    await act(async () => {});
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: 'ltc1qdestination' } });
+    fireEvent.change(screen.getByLabelText('Amount (LTC)'), { target: { value: '0.001' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Start signing$/i }));
+    await waitFor(() => expect(startMultisigSend).toHaveBeenCalledWith(expect.objectContaining({ feeRate: 2.5 })));
+});

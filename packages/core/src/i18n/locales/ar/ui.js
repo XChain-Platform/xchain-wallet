@@ -44,10 +44,8 @@ const messages = {
     'ui.feeSelector.normal': 'عادي',
     'ui.feeSelector.fast': 'سريع',
     'ui.feeSelector.custom': 'مخصص',
-    'ui.feeSelector.networkFeeAmount': 'مبلغ رسوم الشبكة',
-    'ui.feeSelector.editExactFeeAmount': 'تحرير مبلغ الرسوم الدقيق',
-    'ui.feeSelector.selectToEditTheExact': 'حدد لتعديل الرسوم الدقيقة',
     'ui.feeSelector.customFeeRate': 'معدل الرسوم المخصص ({unit})',
+    'ui.feeSelector.feeRate': 'معدل الرسوم',
     'ui.feeSelector.editFeeRate': 'تحرير معدل الرسوم ({unit})',
     'ui.feeSelector.selectToEditTheFee': 'حدد لتحرير معدل الرسوم',
     'ui.animatedQrFrames.animatedQr': 'رمز QR متحرك',
@@ -77,7 +75,6 @@ const messages = {
     'ui.feeSelector.customValueText': 'مخصص: {rate} {unit}',
     'ui.feeSelector.speedValueText': '{speed}: {amount}',
     'ui.feeSelector.speedValueTextEta': '{speed}: {amount} · ~{eta} دقيقة',
-    'ui.feeSelector.networkFeeAmountTicker': 'مبلغ رسوم الشبكة ({ticker})',
     'ui.targetField.pickLabel': 'اختر هدفًا آخر',
 };
 

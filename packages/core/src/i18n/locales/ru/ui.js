@@ -44,10 +44,8 @@ const messages = {
     'ui.feeSelector.normal': 'Обычно',
     'ui.feeSelector.fast': 'Быстро',
     'ui.feeSelector.custom': 'Своя',
-    'ui.feeSelector.networkFeeAmount': 'Размер сетевой комиссии',
-    'ui.feeSelector.editExactFeeAmount': 'Изменить точный размер комиссии',
-    'ui.feeSelector.selectToEditTheExact': 'Выберите, чтобы изменить точный размер комиссии',
     'ui.feeSelector.customFeeRate': 'Своя ставка комиссии ({unit})',
+    'ui.feeSelector.feeRate': 'Ставка комиссии',
     'ui.feeSelector.editFeeRate': 'Изменить ставку комиссии ({unit})',
     'ui.feeSelector.selectToEditTheFee': 'Выберите, чтобы изменить ставку комиссии',
     'ui.animatedQrFrames.animatedQr': 'Анимированный QR-код',
@@ -77,7 +75,6 @@ const messages = {
     'ui.feeSelector.customValueText': 'Своя: {rate} {unit}',
     'ui.feeSelector.speedValueText': '{speed}: {amount}',
     'ui.feeSelector.speedValueTextEta': '{speed}: {amount} · ~{eta} мин',
-    'ui.feeSelector.networkFeeAmountTicker': 'Размер сетевой комиссии ({ticker})',
     'ui.targetField.pickLabel': 'Выбрать другую цель',
 };
 

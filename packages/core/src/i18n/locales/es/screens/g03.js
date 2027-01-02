@@ -25,7 +25,6 @@ const messages = {
     'screen.AttachContentForm.fileDoesNotFit': 'Este archivo no cabe con el método de carga seleccionado. Elige otro método o un archivo más pequeño.',
     'screen.AttachContentForm.fileExceedsCeiling': 'Ese archivo ocupa {size}; con este título y memo, el límite en la cadena es {limit}.{advice}',
     'screen.AttachContentForm.fileHelp': 'Guarda la ilustración en la propia cadena y la enlaza con {tick}. Se requieren dos firmas: una para cargar el archivo y otra para hacerlo oficial. Lo mejor es una imagen compacta (SVG, PNG/JPEG/WebP pequeño).{advice} Hasta unos {limit} con el título y el memo actuales.',
-    'screen.AttachContentForm.fileNameEmpty': 'El nombre del archivo no puede estar vacío. Cambia el nombre del archivo y vuelve a elegirlo.',
     'screen.AttachContentForm.fileOnItsWay': 'El archivo está en camino',
     'screen.AttachContentForm.fileRecordCheckFailed': 'La cartera no pudo comprobar el registro del archivo. Seguirá intentándolo.',
     'screen.AttachContentForm.fileTransaction': 'Transacción del archivo',

@@ -46,7 +46,9 @@ describe('Send descriptor fee-unit updates', () => {
         });
 
         await waitFor(() => expect(messaging.estimateFee.mock.calls.length).toBeGreaterThan(estimatesBefore));
+        // The rate reads the same in the chain's new unit.
         const editor = networkFeeEditor();
+        await waitFor(() => expect(Number(editor.value)).toBe(0.00001));
         fireEvent.change(editor, { target: { value: `${editor.value}0` } });
         fireEvent.click(sendButton());
 

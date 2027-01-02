@@ -44,6 +44,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 // Each transaction's Network and From is one row that opens the own-address picker.
 import { AddressText, Button, ChainBadge, FieldNote, FormPage, Icon, ListPage, ListRow, PageHeader, Screen, Select, StatusMessage, Textarea, useFormErrors } from '@xchain-wallet/core/ui';
 import { useSettings } from '../hooks/useSettings.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { useFeeFiat } from '../hooks/useFeeFiat.js';
 import { useNativeFee } from '../hooks/useNativeFee.js';
 import { useFeeSchedule } from '../hooks/useFeeSchedule.js';
@@ -68,7 +69,8 @@ import {
     customFeeEstimate,
     displayRateToSettingsCustom,
 } from '../../flows/feeEstimate.js';
-import { customFeeReviewStop } from '../../flows/feeEstimate.js';
+import { customFeeRefusal, customFeeReviewStop } from '../../flows/feeEstimate.js';
+import { savedFeeChoice } from '../../flows/savedFeeChoice.js';
 import styles from './IssueTokenForm.module.css';
 import { preferredSourceId } from '../addressSelection.js';
 import { useActionConfirmFlow, useConfirmSubmit, isUserRejection } from '../hooks/useActionConfirmFlow.js';
@@ -420,9 +422,7 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
     const hwSource = isHwSource(fromAddress);
 
     // Network fee: Low / Normal / Fast / Custom (mirrors BroadcastForm).
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low'|'normal'|'fast'|'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick, feePicked] = useFeeChoice(chainId);
     const feeTiers = useMemo(() => estimateNativeSendFeeTiers({ chainId, chainRegistry }), [chainId]);
     const feeCustomEstimate = useMemo(
         () => (feePick.mode === 'custom'
@@ -665,6 +665,14 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
             }
         }
         if (constraintFault) problems[`batch-from-${constraintFault.txId}`] = constraintFault.message;
+        // A rate one of the networks does not take, its saved one included, stops here.
+        txList.forEach((tx, index) => {
+            const refusal = customFeeRefusal({
+                feePick: feeChoiceFor(tx.chainId),
+                tiers: estimateNativeSendFeeTiers({ chainId: tx.chainId, chainRegistry }),
+            });
+            if (refusal) problems[tx.chainId === chainId ? 'form:fee' : `form:fee-${tx.id}`] = inTx(index, refusal);
+        });
         return problems;
     };
 
@@ -830,23 +838,25 @@ export function BatchComposerForm({ walletId, onBack, hasDexSurface = true }) {
         hardware: 'advancedActionHw',
     });
 
-    // The fee rate for one transaction. The page's network takes the picked
-    // speed or custom rate; another network takes the same speed, and Normal
-    // when the pick is a custom rate, since that rate is in this network's unit.
-    function feePerKbFor(txChainId) {
-        if (txChainId === chainId) return feePerKb;
-        const mode = feePick.mode === 'custom' ? 'normal' : feePick.mode;
-        const tiers = estimateNativeSendFeeTiers({ chainId: txChainId, chainRegistry });
-        const estimate = tiers ? tiers[mode] : estimateNativeSendFee({ chainId: txChainId, chainRegistry, speed: mode });
-        return estimate && estimate.unit && Number.isFinite(estimate.rateValue) && estimate.rateValue > 0
-            ? displayRateToSettingsCustom(estimate.unit, estimate.rateValue)
-            : null;
+    // The fee for one transaction. The page's network takes the choice on the
+    // page. Another network takes the same speed when the user picked one, and
+    // its own saved choice otherwise, since a custom rate is in this network's unit.
+    function feeChoiceFor(txChainId) {
+        if (txChainId === chainId || (feePicked && feePick.mode !== 'custom')) return feePick;
+        return savedFeeChoice({ settings, chainId: txChainId, chainRegistry });
     }
     function feeEstimateFor(txChainId) {
         if (txChainId === chainId) return feeEstimate;
-        const mode = feePick.mode === 'custom' ? 'normal' : feePick.mode;
-        const tiers = estimateNativeSendFeeTiers({ chainId: txChainId, chainRegistry });
-        return tiers ? tiers[mode] : estimateNativeSendFee({ chainId: txChainId, chainRegistry, speed: mode });
+        const choice = feeChoiceFor(txChainId);
+        if (choice.mode === 'custom') return customFeeEstimate({ chainId: txChainId, chainRegistry, rate: choice.customRate });
+        return estimateNativeSendFee({ chainId: txChainId, chainRegistry, speed: choice.mode });
+    }
+    function feePerKbFor(txChainId) {
+        if (txChainId === chainId) return feePerKb;
+        const estimate = feeEstimateFor(txChainId);
+        return estimate && estimate.unit && Number.isFinite(estimate.rateValue) && estimate.rateValue > 0
+            ? displayRateToSettingsCustom(estimate.unit, estimate.rateValue)
+            : null;
     }
     const tickerFor = (txChainId) => {
         const d = txChainId ? chainRegistry.get(txChainId) : null;
