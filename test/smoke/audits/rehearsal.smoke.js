@@ -793,14 +793,14 @@ const check = (over) => assertRecord({
 // The waiver replaces the watched updates of one listed tag, and only beside a complete set of
 // automated checks. Each case below breaks one part of a record that passes.
 {
-    const tag = 'v1.0.3';
+    const tag = 'v1.0.4';
     assert.deepEqual(WATCHING_WAIVER_TAGS, [tag], 'the list holds one tag; a new one is a reviewed decision');
     assert.ok(Object.isFrozen(WATCHING_WAIVER_TAGS));
 
     const ruling = 'publish with automated checks instead';
     const waiver = makeWatchingWaiver({ tag, ruling, ruledOn: '2026-12-30' });
     const auto = (lane, over = {}) => ({
-        ...makeSwapCheck({ lane, from: '1.0.1', to: '1.0.3', result: 'pass', runner: 'test script' }),
+        ...makeSwapCheck({ lane, from: '1.0.1', to: '1.0.4', result: 'pass', runner: 'test script' }),
         'prod-manifest-sha256': MANIFEST_SHA, ...over,
     });
     const [win, mac, linux] = ['win-arm64', 'mac-arm64', 'linux-arm64-appimage'];
@@ -833,7 +833,7 @@ const check = (over) => assertRecord({
             /check on darwin, and none is filed/],
         ['a check without the manifest hash', withMac({ 'prod-manifest-sha256': undefined }), /carries no prod-manifest-sha256/],
         ['a check of another manifest', withMac({ 'prod-manifest-sha256': 'b'.repeat(64) }), /made for the production manifest bbbb/],
-        ['a check to another version', withMac({ to: '1.0.2' }), /updated to 1\.0\.2, not 1\.0\.3/],
+        ['a check to another version', withMac({ to: '1.0.2' }), /updated to 1\.0\.2, not 1\.0\.4/],
         ['a check from another version', withMac({ from: '1.0.2' }), /updated from 1\.0\.2, not 1\.0\.1/],
         ['a throwaway build', withMac({ 'built-from-tag': 'v1.0.1' }), /throwaway build/],
         ['no previous release', { 'previous-tag': null }, /names no previous release/],
@@ -842,7 +842,7 @@ const check = (over) => assertRecord({
         ['a failed check after the passes', { 'automated-checks': [...passing['automated-checks'], auto(mac, { result: 'fail' })] },
             /mac-arm64 reported fail/],
         ['a check that names a person', withMac({ 'attested-by': 'someone' }), /carries "attested-by"/],
-        ['an entry for another tag', withWaiver({ tag: 'v1.0.2' }), /names v1\.0\.2, not v1\.0\.3/],
+        ['an entry for another tag', withWaiver({ tag: 'v1.0.2' }), /names v1\.0\.2, not v1\.0\.4/],
         ['an entry without a ruling', withWaiver({ ruling: ' ' }), /quotes no ruling/],
         ['an entry without a date', withWaiver({ 'ruled-on': undefined }), /ruled-on is/],
         ['an entry with an impossible date', withWaiver({ 'ruled-on': '2026-02-30' }), /ruled-on is/],
@@ -862,21 +862,21 @@ const check = (over) => assertRecord({
     assert.ok(!judge({}, { prodManifestSha256: 'b'.repeat(64) }).ok, 'a re-cut release needs a new record');
 
     // Another tag is refused with everything else in place, by the list and not by a mismatch.
-    const next = 'v1.0.4';
+    const next = 'v1.0.5';
     const other = assertRecord({
         record: {
             ...passing, tag: next, 'watching-waiver': { ...waiver, tag: next },
-            'automated-checks': [win, mac, linux].map((l) => auto(l, { to: '1.0.4' })),
+            'automated-checks': [win, mac, linux].map((l) => auto(l, { to: '1.0.5' })),
         },
         tag: next, prodManifestSha256: MANIFEST_SHA,
     });
     assert.ok(!other.ok);
-    assert.match(other.problems.join(' '), /v1\.0\.4 is not a tag this can be waived for/);
+    assert.match(other.problems.join(' '), /v1\.0\.5 is not a tag this can be waived for/);
     assert.match(other.problems.join(' '), /win32 has none/);
 
     // A hosted check of throwaway builds neither counts nor blocks.
     assert.ok(judge({ 'automated-checks': [...passing['automated-checks'],
-        auto('win-x64', { from: '1.0.3', to: '1.0.4', 'built-from-tag': tag })] }).ok);
+        auto('win-x64', { from: '1.0.4', to: '1.0.5', 'built-from-tag': tag })] }).ok);
     // A watched OS is not called unwatched, and a fully watched release does not use the entry.
     const macSwap = { lane: mac, device: 'bench', from: '1.0.1' };
     assert.deepEqual(judge({ swaps: [macSwap] }).unwatched, ['win32', 'linux']);
@@ -885,7 +885,7 @@ const check = (over) => assertRecord({
     assert.match(watched.notes.join(' '), /these artifacts did not need/);
     // The Android step asserts the same record over the APKs alone.
     const apkOnly = judge({ 'direct-lanes': [{ id: 'android-direct', ok: true }] },
-        { releaseArtifacts: ['xchain-wallet-v1.0.3.apk'] });
+        { releaseArtifacts: ['xchain-wallet-v1.0.4.apk'] });
     assert.ok(apkOnly.ok && !('unwatched' in apkOnly), apkOnly.problems.join(' '));
 
     const dir = mkdtempSync(join(tmpdir(), 'rehearsal-waiver-'));
@@ -893,8 +893,8 @@ const check = (over) => assertRecord({
         const input = join(dir, 'release');
         mkdirSync(input);
         writeFileSync(join(input, 'RELEASE_HASHES.txt'), 'signed list\n');
-        for (const n of ['xchain-wallet-setup-1.0.3-arm64.exe', 'xchain-wallet-1.0.3-arm64-mac.zip',
-            'xchain-wallet-1.0.3-arm64.AppImage']) writeFileSync(join(input, n), '');
+        for (const n of ['xchain-wallet-setup-1.0.4-arm64.exe', 'xchain-wallet-1.0.4-arm64-mac.zip',
+            'xchain-wallet-1.0.4-arm64.AppImage']) writeFileSync(join(input, n), '');
         const sha = createHash('sha256').update('signed list\n').digest('hex');
         const recordFile = join(dir, 'REHEARSAL-test.json');
         const read = () => JSON.parse(readFileSync(recordFile, 'utf8'));
@@ -908,7 +908,7 @@ const check = (over) => assertRecord({
             '--record': recordFile, '--tag': tag, '--ruling': ruling, '--ruled-on': '2026-12-30', ...over,
         }).filter(([, v]) => v !== null).flat());
         for (const [over, reason] of [
-            [{ '--tag': 'v1.0.4' }, /not a tag this can be waived for/], [{ '--tag': null }, /needs --tag/],
+            [{ '--tag': 'v1.0.5' }, /not a tag this can be waived for/], [{ '--tag': null }, /needs --tag/],
             [{ '--ruling': null }, /needs --ruling/], [{ '--ruling': '' }, /needs --ruling/],
             [{ '--ruling': 'one\ntwo' }, /not one line/], [{ '--ruled-on': null }, /ruled-on is/],
             [{ '--by': 'someone' }, /nobody watched/],
