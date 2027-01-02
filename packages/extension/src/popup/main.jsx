@@ -18,6 +18,7 @@
 import { createRoot } from 'react-dom/client';
 import { flows, registry } from '@xchain-wallet/core';
 import { logConsole } from '@xchain-wallet/core/shared/utils/logConsole.js';
+import { startTokenIcons } from '@xchain-wallet/core/shared/tokenIcons.js';
 import '@xchain-wallet/core/ui/tokens.css';
 import { App } from './App.jsx';
 import { initPanicModePersistence } from '../background/panicModeStorage.js';
@@ -74,4 +75,5 @@ if (!container) {
     throw new Error('popup: #xchain-popup-root missing; check popup.html');
 }
 
+startTokenIcons(sendMessage);
 createRoot(container).render(<App />);

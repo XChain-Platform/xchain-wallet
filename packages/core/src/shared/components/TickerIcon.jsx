@@ -13,6 +13,7 @@ import { branding as brandingLib, registry as registryLib } from '@xchain-wallet
 import { tickerColor } from './BalanceList.jsx';
 import { IdentityAvatar } from './WalletIdentity.jsx';
 import { tickerForDescriptor } from '../../registry/coinTicker.js';
+import { isInlineImage, useTokenIcon } from '../tokenIcons.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/screens/g02a.js';
 
@@ -26,8 +27,9 @@ const PIP_PIXELS = Object.freeze({ header: 14, list: 20, hero: 32 });
 
 /**
  * Chain-aware ticker icon. For a native ticker (BTC/LTC/DOGE) renders
- * the chain's coin icon; for a token renders a colored fallback letter
- * plus the small chain icon as a pip in the bottom-right corner.
+ * the chain's coin icon; for a token renders its own icon, or a colored
+ * fallback letter when it has none, plus the small chain icon as a pip in
+ * the bottom-right corner.
  *
  * Mirrors the Receive asset card's icon-with-chain-pip pattern at any
  * context: header, list, and hero surfaces consume the shared avatar scale.
@@ -88,6 +90,10 @@ export function TickerIcon({ chainId, tick, size, context, pip = true, imageUrl 
     const chainPipUrl = descriptor ? brandingLib.chainIconSmallUrl(descriptor.id) : null;
     const showNativeIcon = isNative && nativeIconUrl && failedImageUrl !== nativeIconUrl;
     const platformIconUrl = !isNative ? brandingLib.platformTokenIconUrl(tickUpper) : null;
+    const ownIconUrl = useTokenIcon(chainId, tick, {
+        large: avatarContext === 'hero',
+        skip: isNative || Boolean(platformIconUrl) || isInlineImage(imageUrl),
+    });
     return (
         <span role="img" aria-label={accessibleName} style={wrapStyle}>
             <IdentityAvatar
@@ -96,7 +102,7 @@ export function TickerIcon({ chainId, tick, size, context, pip = true, imageUrl 
                 context={avatarContext}
                 tone={tickerColor(tickUpper)}
                 variant="asset"
-                src={showNativeIcon ? nativeIconUrl : (imageUrl || platformIconUrl)}
+                src={showNativeIcon ? nativeIconUrl : (ownIconUrl || imageUrl || platformIconUrl)}
                 srcSet={showNativeIcon ? nativeIconSrcSet : undefined}
                 imagePixels={AVATAR_PIXELS[avatarContext]}
             />

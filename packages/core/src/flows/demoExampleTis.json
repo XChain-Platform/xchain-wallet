@@ -39,8 +39,9 @@
         { "type": "instagram", "data": "https://instagram.com/xchain" }
     ],
     "images": [
+        { "type": "icon", "size": "256x256", "data": "https://placehold.co/256x256/1E90C7/FFFFFF/png?text=EX", "name": "Example icon" },
+        { "type": "icon", "size": "128x128", "data": "https://placehold.co/128x128/1E90C7/FFFFFF/png?text=EX", "name": "Example icon (medium)" },
         { "type": "icon", "size": "48x48", "data": "https://placehold.co/48x48/1E90C7/FFFFFF/png?text=EX", "name": "Example icon (small)", "hash": "8031025a667824a188dd5479ca5cb20c5306be06ed01875f7bcc11ecb48251be" },
-        { "type": "icon", "size": "128x128", "data": "https://placehold.co/128x128/1E90C7/FFFFFF/png?text=EX", "name": "Example icon" },
         { "type": "standard", "data": "https://placehold.co/512x512/1E90C7/FFFFFF/png?text=EXAMPLE", "name": "Example standard image" },
         { "type": "large", "data": "https://placehold.co/1024x1024/7B2C8F/FFFFFF/png?text=EXAMPLE", "name": "Example (large)" },
         { "type": "hires", "data": "https://placehold.co/2048x2048/7B2C8F/FFFFFF/png?text=EXAMPLE", "name": "Example (hi-res)" }

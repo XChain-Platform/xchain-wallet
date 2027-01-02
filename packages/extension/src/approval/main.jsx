@@ -16,6 +16,7 @@
 import { createRoot } from 'react-dom/client';
 import { flows, i18n, registry } from '@xchain-wallet/core';
 import { logConsole } from '@xchain-wallet/core/shared/utils/logConsole.js';
+import { startTokenIcons } from '@xchain-wallet/core/shared/tokenIcons.js';
 import '@xchain-wallet/core/ui/tokens.css';
 import { Router } from './Router.jsx';
 import { getSettings } from './messaging.js';
@@ -58,6 +59,7 @@ const container = document.getElementById('xchain-approval-root');
 if (!container) {
     throw new Error('approval: #xchain-approval-root missing; check approval.html');
 }
+startTokenIcons(sendMessage);
 const root = createRoot(container);
 const renderRouter = () => root.render(<Router />);
 

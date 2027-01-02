@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Each token shows its own icon wherever the wallet shows a token, read from the explorer the wallet already uses.
 - On Litecoin and Dogecoin you can pay the protocol fee from your XCHAIN balance once the network's servers accept it.
 - The approval screen shows the XCHAIN protocol fee of a website transaction that carries no fee payment.
 - Sign PSBT shows the protocol fee of a pasted transaction that pays it in XCHAIN.

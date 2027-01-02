@@ -87,6 +87,7 @@ import '../../i18n/locales/en/screens/pinned02.js';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { useSignerReady } from '../hooks/useSignerReady.js';
 import { useSettings } from '../hooks/useSettings.js';
+import { isInlineImage, useTokenIcon } from '../tokenIcons.js';
 import { useWalletMode } from '../hooks/useWalletMode.js';
 import { useRegistryVersion } from '../hooks/useSupportedChains.js';
 import { getActiveNetwork } from '../../flows/effectiveNetwork.js';
@@ -5178,7 +5179,6 @@ export function AssetIconPicker({ chainId, tick, label, onOpen, error, help }) {
 // the tick to something else, fall back to the letter-badge style.
 export function SelectedTokenHero({ chainId, tick, descriptor, prefill, onChangeAsset, allowRemoteImages }) {
     const tickTrim = (tick || '').trim();
-    if (!chainId || !tickTrim) return null;
     const isNative = isNativeTick(tickTrim, descriptor);
     const chainIconUrl = branding.chainIconSmallUrl(chainId);
     const chainIconLarge = branding.chainIconLargeUrl(chainId);
@@ -5188,9 +5188,12 @@ export function SelectedTokenHero({ chainId, tick, descriptor, prefill, onChange
     const candidateImageUrl = prefillMatches && typeof prefill?.imageUrl === 'string' && prefill.imageUrl
         ? prefill.imageUrl
         : null;
-    const imageUrl = isAssetImageSourceAllowed(candidateImageUrl, allowRemoteImages)
+    const givenImageUrl = isAssetImageSourceAllowed(candidateImageUrl, allowRemoteImages)
         ? candidateImageUrl
         : null;
+    const ownIconUrl = useTokenIcon(chainId, tickTrim, { large: true, skip: isNative || isInlineImage(givenImageUrl) });
+    if (!chainId || !tickTrim) return null;
+    const imageUrl = ownIconUrl || givenImageUrl;
     const heroName = prefillMatches && typeof prefill?.displayName === 'string' && prefill.displayName
         ? prefill.displayName
         : (isNative ? (descriptor?.displayName || tickTrim) : tickTrim);
@@ -5206,13 +5209,13 @@ export function SelectedTokenHero({ chainId, tick, descriptor, prefill, onChange
         : { className: `${styles.heroIconWrap} ${styles.heroAsset}`, 'aria-hidden': 'true' };
     return (
         <IconTag {...iconProps}>
-            <span
+            {ownIconUrl ? null : <span
                 className={styles.heroIconLetter}
                 style={{ background: tickerColor(tickTrim), color: '#FFFFFF' }}
                 aria-hidden="true"
             >
                 {tickTrim.slice(0, 1).toUpperCase()}
-            </span>
+            </span>}
             {isNative && chainIconLarge ? (
                 <img
                     src={chainIconLarge}
