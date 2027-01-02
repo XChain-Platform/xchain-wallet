@@ -619,8 +619,8 @@ The authoritative checklist is §6 of
    `fail` DOES stop a publish. The DD4 human attestation stays required for
    both Windows lanes.
 
-   **One release is an exception: v1.0.3.** No person watched its updates.
-   The operator ruled on 2026-12-30 that automated checks stand in for them.
+   **One release is an exception: v1.0.4.** No person watched its updates.
+   The operator ruled on 2027-01-02 that automated checks stand in for them.
    `rehearse.mjs waive-watching` writes that ruling into the record as its
    own entry, apart from checks and attestations. `assert` then accepts the
    record only with a passing automated check on every operating system that

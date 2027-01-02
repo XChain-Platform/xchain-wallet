@@ -229,7 +229,7 @@ export function makeSwapCheck({
 // automated checks stand in for the updates a person would have watched.
 // The entry has its own key in the record, never `swaps`, and `assert`
 // says on every use that nobody watched. A new tag needs a source change.
-export const WATCHING_WAIVER_TAGS = Object.freeze(['v1.0.3']);
+export const WATCHING_WAIVER_TAGS = Object.freeze(['v1.0.4']);
 
 const WAIVER_STATEMENT = 'No person watched the updates this entry stands in for.';
 
