@@ -29,6 +29,7 @@ export function useProtocolFeeQuote({
     actionData,
     resumeId,
     payFeeInNativeCoin,
+    feeMode,
     retryKey = 0,
     enabled = true,
 } = {}) {
@@ -83,6 +84,7 @@ export function useProtocolFeeQuote({
                     ...(actionDataRef.current.action === 'DEPLOY' ? { previewId } : {}),
                     ...(resumeId ? { resumeId } : {}),
                     ...(askedPayerRef.current === undefined ? {} : { payFeeInNativeCoin: askedPayerRef.current }),
+                    ...(feeMode ? { feeMode } : {}),
                 })
                 : messaging.requoteNativeFee({ chainId, source, actionString: actionKey });
             Promise.resolve(request)
@@ -98,7 +100,7 @@ export function useProtocolFeeQuote({
             active = false;
             clearTimeout(timer);
         };
-    }, [actionKey, byActionData, canQuote, chainId, forOtherPayer, messaging, previewId, resumeId, retryKey, source, waitingForInputs]);
+    }, [actionKey, byActionData, canQuote, chainId, feeMode, forOtherPayer, messaging, previewId, resumeId, retryKey, source, waitingForInputs]);
 
     return forOtherPayer ? { quote: null, pending: true, waiting: false } : state;
 }

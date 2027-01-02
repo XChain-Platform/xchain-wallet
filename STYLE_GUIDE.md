@@ -341,7 +341,7 @@ useEffect(() => {
 | `coinTicker` | native coin symbol (BTC / LTC / DOGE) shown after the fee amount so it's clear which coin the fee is paid in. |
 | `allowCustom` | default `true`. Set `false` on receive-style flows where the receiver only expresses a tier preference (custom sat/vB ages out by the time the QR is scanned). |
 | `label` | renders inside the FeeSelector wrap so the label-to-slider gap matches the slider's internal rhythm. Skip your own outer label/title. |
-| `customEstimate` | optional `FeeEstimate` for Custom mode so the readout stays live while the user edits. There is one custom editor, the fee amount (G113): typing a fee converts it to a rate (fee / size) and emits `{ mode: 'custom', customRate }`. With `allowCustom={false}` neither the Custom stop nor the click-to-edit readout appears. |
+| `customEstimate` | optional `FeeEstimate` for Custom mode so the readout stays live while the user edits. There is one custom editor (G113), the fee rate in the unit Settings uses for the chain: it stands on a line of its own right above the cost and emits `{ mode: 'custom', customRate }`. Selecting a preset's amount opens it at that preset's rate. With `allowCustom={false}` neither the Custom stop nor the click-to-edit amount appears. |
 
 **Rules:**
 - Always pull tiers via the helpers above; never compute fee rates inline. The async path upgrades the sync seed when live SDK data arrives.

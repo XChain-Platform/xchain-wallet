@@ -24,6 +24,7 @@
 
 import {
     acknowledgeImportNotice,
+    answerPhraseWalletQuestion,
     createWallet,
     expect,
     dismissIntroCarousel,
@@ -113,11 +114,13 @@ test.describe('onboarding', () => {
         await page.getByLabel('Password', { exact: true }).fill('importpassword1');
         await page.getByLabel('Confirm password', { exact: true }).fill('importpassword1');
         await page.getByRole('button', { name: 'Import' }).click();
+        const notice = page.getByRole('heading', { name: 'Automatic Donations', exact: true });
+        await answerPhraseWalletQuestion(page, notice);
 
         // Asserted rather than tolerated: this is the golden path, and a
         // helper that quietly no-opped would let the notice disappear.
         await expect(
-            page.getByRole('heading', { name: 'Automatic Donations', exact: true }),
+            notice,
             'an import did not end on the Automatic Donations notice',
         ).toBeVisible({ timeout: 90_000 });
         await acknowledgeImportNotice(page);

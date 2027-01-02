@@ -334,7 +334,7 @@ const EXEMPT = new Map([
 {
     const owner = routes('TradeOwnerActionForm.jsx');
     assert.match(owner, /import \{ useNativeFee \}/, 'TradeOwnerActionForm uses the useNativeFee hook');
-    assert.match(owner, /payFeeInNativeCoin: true/, 'TradeOwnerActionForm threads the native-fee flag into its payloads');
+    assert.match(owner, /payFeeInNativeCoin: nativeFee\.flag\b/, 'TradeOwnerActionForm threads the native-fee flag into its payloads');
     assert.match(owner, /nativeFeeProps: \{ \.\.\.nativeFee\.toggleProps\b/, 'TradeOwnerActionForm passes the whole toggleProps');
 }
 

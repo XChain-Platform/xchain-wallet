@@ -20,7 +20,7 @@ const messages = {
     'actionWarnings.controllerUnbind.title': 'A política continuará valendo por enquanto',
     'actionWarnings.controllerUnbind.cooldown': 'A política do controlador continuará em vigor até o fim do período de espera.',
     'actionWarnings.dispenserClose.title': 'O fechamento leva uma hora',
-    'actionWarnings.dispenserClose.escrowReturns': 'O saldo restante em custódia retorna ao proprietário após o período de fechamento de 1 hora.',
+    'actionWarnings.dispenserClose.escrowReturns': 'O que ainda estiver à venda retorna ao proprietário após o período de fechamento de 1 hora.',
     'actionWarnings.delegationClear.title': 'Seu delegado deixará de votar',
     'actionWarnings.delegationClear.stops': 'Após a confirmação, seu delegado não votará mais com o peso dos seus tokens.',
     'actionWarnings.callback.recallsAll': 'Esta ação recolhe todas as unidades de todos os detentores conforme os termos de recolhimento.',

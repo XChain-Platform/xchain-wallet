@@ -91,7 +91,7 @@ export function filePieceEncoderOpts(args) {
         change: source.address,
         utxos: [fundingOutput],
         compress: false,
-        feePerKb: rate * 1000,
+        feePerKb: Math.round(rate * 1000),
         data,
         ...(pieceKind === 'part' ? { rawData: binaryStringOf(args.rawData) } : {}),
         encoding: lane === 'envelope' ? 'TAPROOT' : 'P2SH',

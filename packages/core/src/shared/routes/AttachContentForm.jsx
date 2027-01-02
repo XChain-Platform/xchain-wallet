@@ -36,6 +36,7 @@ import { useWalletMode } from '../hooks/useWalletMode.js';
 import { FileField } from '../components/FileField.jsx';
 import { UploadMethodField, UploadMethodReviewRows, useUploadMethod } from '../components/UploadMethodField.jsx';
 import { publicFileCompiledBytes } from '../../flows/uploadMethod.js';
+import { artworkLinkVbytes } from '../../flows/uploadNetworkFee.js';
 import { tokenIssuerEligibility } from '../utils/tokenIssuerEligibility.js';
 import { invalidateTokenInfo } from '../utils/tokenInfoCache.js';
 import { useTokenInfo } from '../hooks/useTokenInfo.js';
@@ -65,12 +66,18 @@ import { isValidAddressForChain } from '../utils/addressValidation.js';
 import {
     standardUnavailableReason,
     taprootUnavailableReason,
-    uploadMethodSizes,
+    multipartPairSizes,
 } from '../../flows/uploadMethod.js';
 import { MultipartUploadSection } from '../components/MultipartUploadSection.jsx';
 import { useMultipartArtworkLink } from '../hooks/useMultipartArtworkLink.js';
 import { useMultipartUploadMethod } from '../hooks/useMultipartUploadMethod.js';
 import { useMultipartUploadPanel } from '../hooks/useMultipartUploadPanel.js';
+import { FileNameField, UploadFundsNote } from '../components/UploadFileDetails.jsx';
+import { useUploadFunds } from '../hooks/useUploadFunds.js';
+import { fileNameShown, onChainNameError } from '../utils/onChainFileName.js';
+import { uploadShortageMessage } from '../utils/uploadShortage.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
+import { useUploadNetworkFee } from '../hooks/useUploadNetworkFee.js';
 import { fileUploadStart } from '../../flows/fileUploadStart.js';
 import { fileRefFor } from '../../flows/fileMultipartRequest.js';
 import { randomUUID } from '../../util/uuid.js';
@@ -138,13 +145,6 @@ function quoteLanes(descriptor) {
     } catch {
         return null;
     }
-}
-
-function quoteSizes(descriptor) {
-    return {
-        envelopePairVbytes: (bytes) => uploadMethodSizes({ compiledBytes: bytes, descriptor }).taproot,
-        standardPairBytes: (bytes) => uploadMethodSizes({ compiledBytes: bytes, descriptor }).standard,
-    };
 }
 
 function normalizedActionIndex(value) {
@@ -288,9 +288,7 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
         setRefusalCount((n) => n + 1);
         setFormError(message);
     };
-    const fileNameReservedError = /[|;]/.test(fileMeta?.name || '')
-        ? t('publishFile.fileNameBadCharacters')
-        : undefined;
+    const fileNameReservedError = fileMeta ? onChainNameError(fileMeta.name) : undefined;
     const titleReservedError = /[|;]/.test(title)
         ? t('publishFile.titleBadCharacters')
         : undefined;
@@ -412,9 +410,7 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
 
     // Network fee: Low / Normal / Fast / Custom via FeeSelector; feePerKb
     // prices every broadcast in this multi-step flow (file / link / TIS / edit).
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId, chainRegistry }),
         [chainId],
@@ -442,10 +438,10 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
     const onHwStatusChange = useCallback(({ status }) => setHwStatus(status), []);
     const { isWatcherMode } = useWalletMode();
     const uploadMeta = useMemo(() => ({
-        name: fileMeta?.name || FALLBACK_FILE_NAME,
+        name: fileMeta?.name ?? FALLBACK_FILE_NAME,
         type: fileMeta?.type || 'application/octet-stream',
-        title,
-        memo,
+        title: title.trim(),
+        memo: memo.trim(),
     }), [fileMeta, title, memo]);
     const singleCaps = useMemo(() => ({
         taproot: flowsLib.maxPublicFileBytes(uploadMeta, { encoding: 'TAPROOT' }),
@@ -469,6 +465,7 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
         bytes: fileMeta?.bytes ?? null,
         // Artwork over one transaction is held by reference, so bytes is null.
         size: fileMeta?.size ?? null,
+        file: fileMeta?.file ?? null,
         meta: uploadMeta,
         rate: multipartRate,
         descriptor,
@@ -478,7 +475,7 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
         singleReasons,
         singleFits,
         lanes: useMemo(() => quoteLanes(descriptor), [descriptor]),
-        sizes: useMemo(() => quoteSizes(descriptor), [descriptor]),
+        sizes: useMemo(() => multipartPairSizes(descriptor), [descriptor]),
     });
 
     // The Upload method Publish file offers (flows/uploadMethod.js): Taproot
@@ -494,10 +491,15 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
         feeEstimate,
         coinTicker,
         file: fileMeta,
-        metadata: { title, memo },
+        metadata: { title: title.trim(), memo: memo.trim() },
         compiledBytesFor: artworkUploadBytes,
         standardCap: fileMeta ? singleCaps.standard : null,
         multipart: multipartMethod,
+    });
+    // The artwork takes a second transaction that links it to the token.
+    const uploadFee = useUploadNetworkFee({
+        tiers: feeTiers, customEstimate: feeCustomEstimate, feePick, file: fileMeta, upload,
+        extraVbytes: artworkLinkVbytes({ descriptor, coinTicker, source: fromAddress }),
     });
     const envelopePicked = upload.method === 'taproot';
     const multipartPicked = upload.multipart?.options?.[upload.method]?.multipart === true;
@@ -521,6 +523,9 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
         sourceAddress: fromAddress?.address || '',
         gated: false,
         buildResumeRequest,
+    });
+    const funds = useUploadFunds({
+        messaging, chainId, upload, fee: uploadFee, paused: multipartPanel.running, stopped: multipartPanel.error,
     });
     const multipartExplorer = useMemo(() => ({
         getTransaction: (txid) => messaging.getActionByTxid({ chainId, txid }),
@@ -617,7 +622,7 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
             onBroadcast(res);
         } catch (err) {
             if (isUserRejection(err)) return;
-            setSubmitError(submitFailureMessage(err, {
+            setSubmitError((actionData.action === 'FILE' && uploadShortageMessage(err, funds)) || submitFailureMessage(err, {
                 chainId, coinTicker, mandatory: nativeFee.mandatory, fallback: err?.message || fallback,
             }));
         }
@@ -645,7 +650,7 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
 
     const previewUrl = useMemo(
         () => imagePreviewDataUrl(fileMeta?.bytes),
-        [fileMeta],
+        [fileMeta?.bytes],
     );
     const fileParams = useMemo(
         () => (fileMeta ? flowsLib.fileActionParams({
@@ -700,6 +705,7 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
         setFormError(null);
         setFileMeta({
             name: file.name || 'file',
+            pickedName: file.name || 'file',
             type,
             size: byteLength,
             file,
@@ -800,16 +806,11 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
             refuse('artwork', t(quoteFailed ? 'publishFile.quote.failed' : 'publishFile.quote.wait'));
             return;
         }
-        if (!fileParams?.NAME) {
-            refuse('artwork', t('screen.AttachContentForm.fileNameEmpty', {}, "The file name can't be empty. Rename the file and choose it again."));
-            return;
-        }
-        if (!fileParams.TYPE) {
+        if (!fileParams?.TYPE) {
             refuse('artwork', t('screen.AttachContentForm.fileTypeEmpty', {}, "The file content type can't be empty. Choose the file again."));
             return;
         }
-        const unsafeMetadata = actionTextSafetyError(fileMeta.name, t('screen.publishFileForm.fileName', {}, 'File name'))
-            || actionTextSafetyError(title, t('gatedPublish.titleField', {}, 'Title'));
+        const unsafeMetadata = actionTextSafetyError(title, t('gatedPublish.titleField', {}, 'Title'));
         if (unsafeMetadata) {
             refuse('artwork', unsafeMetadata);
             return;
@@ -1156,7 +1157,8 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
                         resumeReason={multipartPanel.resumeReason}
                         error={multipartPanel.error}
                         listError={multipartPanel.listError}
-                        fallbackMessage={t('publishFile.multipartStopped')}
+                        fallbackMessage={uploadShortageMessage(multipartPanel.error, funds, { parts: true })
+                            || t('publishFile.multipartStopped')}
                     />
                     {multipartLink.checking ? (
                         <p className={styles.hint}>{t('screen.AttachContentForm.verifyingFileParts', {}, 'Verifying that every file part is complete before the link review.')}</p>
@@ -1238,12 +1240,12 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
                 )}
             >
                 <p className={styles.summary}>
-                    {t('screen.AttachContentForm.uploadThenLink', { file: fileParams.NAME, tick }, 'Upload {file} to the chain, then link it to {tick}.')}
+                    {t('screen.AttachContentForm.uploadThenLink', { file: fileNameShown(fileParams.NAME), tick }, 'Upload {file} to the chain, then link it to {tick}.')}
                 </p>
                 {previewUrl ? (
                     <img
                         src={previewUrl}
-                        alt={t('gatedPublish.previewAlt', { file: fileMeta.name }, 'Preview of {file}')}
+                        alt={t('gatedPublish.previewAlt', { file: fileNameShown(fileMeta.name) }, 'Preview of {file}')}
                         width={160}
                         height={160}
                         loading="lazy"
@@ -1257,7 +1259,7 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
                         <AddressText address={fromAddress.address} />
                     </dd>
                     <dt className={styles.detailsLabel}>{t('gatedPublish.sectionFile', {}, 'File')}</dt>
-                    <dd className={styles.detailsValue}>{fileParams.NAME}</dd>
+                    <dd className={styles.detailsValue}>{fileNameShown(fileParams.NAME)}</dd>
                     <dt className={styles.detailsLabel}>{t('publishFile.details.type', {}, 'Type')}</dt>
                     <dd className={styles.detailsValue}>{fileParams.TYPE}</dd>
                     <dt className={styles.detailsLabel}>{t('publishFile.details.size', {}, 'Size')}</dt>
@@ -1397,7 +1399,7 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
     // on-chain record, so every character typed there lowers it.
     const fileLimitBytes = multipartPicked
         ? attachmentLimitFor(fileMeta?.name || t('parallelComposer.fileFallbackName', {}, 'file'), fileMeta?.type || 'application/octet-stream')
-        : attachmentCapFor(fileMeta?.name || t('parallelComposer.fileFallbackName', {}, 'file'), fileMeta?.type || 'application/octet-stream');
+        : attachmentCapFor(fileMeta?.name ?? t('parallelComposer.fileFallbackName', {}, 'file'), fileMeta?.type || 'application/octet-stream');
 
     // stage === 'compose' (also the fallback if review stages lose
     // their prerequisites, e.g. addresses reloaded)
@@ -1449,10 +1451,11 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
                     {...formSections.bind('fee')}
                     chainId={chainId}
                     coinTicker={coinTicker}
-                    tiers={feeTiers}
+                    tiers={uploadFee.tiers}
                     value={feePick}
                     onChange={setFeePick}
-                    customEstimate={feeCustomEstimate}
+                    customEstimate={uploadFee.customEstimate}
+                    pendingFee={uploadFee.pendingFee}
                     revealKey={sectionErrorKey('fee')}
                     advanced={{ encoding: false }}
                 />
@@ -1481,7 +1484,8 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
                 panelProps={multipartPanel.panelProps}
                 fileInput={multipartPanel.fileInput}
                 resumeReason={multipartPanel.resumeReason}
-                error={multipartPanel.error}
+                // The box under the file says a shortage.
+                error={funds.refused ? null : multipartPanel.error}
                 // The page status already names a failed issuer check or form error;
                 // a resume-list failure under it would stack a second page message.
                 listError={formError || issuerEligibility.error ? null : multipartPanel.listError}
@@ -1507,16 +1511,16 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
                 help={t('screen.AttachContentForm.fileHelp', { tick, advice: largerArtworkAdvice, limit: formatBytes(fileLimitBytes, { limit: true }) }, 'Stores the artwork on the chain itself and links it to {tick}. Two signatures: one to upload the file, one to make it official. A compact image (SVG, small PNG/JPEG/WebP) works best.{advice} Up to about {limit} with the current title and memo.')}
                 inputLabel={t('screen.AttachContentForm.chooseFile', {}, 'Choose file to attach')}
                 accept={ARTWORK_ACCEPT}
-                fileName={fileMeta?.name || ''}
-                error={fileNameReservedError}
-                errorKey={fileMeta?.name}
+                fileName={fileMeta?.pickedName || ''}
                 onFile={handleFile}
                 onClear={clearFile}
             />
+            <UploadFundsNote funds={funds} />
+            <FileNameField fileMeta={fileMeta} onChange={setFileMeta} disabled={multipartPanel.running} />
             {fileMeta ? (
                 <dl className={styles.detailsList}>
                     <dt className={styles.detailsLabel}>{t('gatedPublish.sectionFile', {}, 'File')}</dt>
-                    <dd className={styles.detailsValue}>{fileMeta.name}</dd>
+                    <dd className={styles.detailsValue}>{fileNameShown(fileMeta.name)}</dd>
                     <dt className={styles.detailsLabel}>{t('publishFile.details.type', {}, 'Type')}</dt>
                     <dd className={styles.detailsValue}>{fileMeta.type}</dd>
                     <dt className={styles.detailsLabel}>{t('publishFile.details.size', {}, 'Size')}</dt>
@@ -1526,7 +1530,7 @@ export function AttachContentForm({ walletId, chainId, tick, issuerAddress = nul
             {previewUrl ? (
                 <img
                     src={previewUrl}
-                    alt={t('gatedPublish.previewAlt', { file: fileMeta?.name || t('parallelComposer.fileFallbackName', {}, 'file') }, 'Preview of {file}')}
+                    alt={t('gatedPublish.previewAlt', { file: fileNameShown(fileMeta?.name) }, 'Preview of {file}')}
                     width={160}
                     height={160}
                     loading="lazy"

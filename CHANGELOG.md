@@ -7,6 +7,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.4] - 2027-01-02
+
+### Added
+- Each token shows its own icon wherever the wallet shows a token, read from the explorer the wallet already uses.
+- On Dogecoin, and on Litecoin once XCHAIN exists there, you can pay the protocol fee from your XCHAIN balance.
+- FreeWallet and Dogewallet phrases made of standard words can be imported and open the same normal and SegWit addresses as there.
+- Import Wallet asks which wallet a phrase is from when its used addresses do not show it.
+- The approval screen shows the network fee and the protocol fee of a website request.
+- The approval screen says why a website's payment cannot be built, for example when the address holds too few coins.
+- The approval screen and Sign PSBT warn when a network fee is far above the wallet's own rate.
+- Sign PSBT shows the protocol fee of a transaction that pays it in XCHAIN.
+- A red box under a file says when the address holds too little for the upload, and what helps.
+- The name saved on the chain with a file can be changed before the file is published or attached.
+- The token list says when another address in the wallet holds a token.
+- Create Multisig and Receive show a notice about shared addresses.
+- Large Send shows a notice about payment lists.
+
+### Changed
+- Every form starts at the network fee you saved in Settings for its network.
+- Custom network fee takes a fee rate in the unit Settings uses for the chain and shows what the transaction costs.
+- Combining lists, transferring a list and the order panel use the network fee saved in Settings.
+- The network fee of a file upload counts all its transactions before you press Publish.
+- A new transaction right after the last one waits for its change.
+- Home, My Tokens and token details show the balance of the active address.
+- The token list in every form shows what the From address holds.
+- Upgrade Wallet asks once for your existing password and checks it before it shows a new recovery phrase.
+- Import Wallet names BIP39 and Dogewallet in its wallet types.
+- Address details list "Set active" first for an address that is not active.
+- Dispensers describe their tokens as for sale, in every language.
+
+### Fixed
+- Mint and Mint Settings accept an amount that still fits after someone else has minted.
+- A file in several parts sent with the Standard method is published up to its last piece.
+- A custom fee rate saved in Settings that a network does not take is named on the form.
+- Show More History always shows the older actions.
+- History keeps showing new actions when the wallet stays open past midnight.
+- Issue Token says what to enter when a subtoken's name holds a dot.
+- A notification you read stays read.
+- Phone Signer no longer adds a wallet after its screen was closed.
+
 ## [1.0.3] - 2026-12-30
 
 ### Added

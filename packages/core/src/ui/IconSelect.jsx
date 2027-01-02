@@ -42,6 +42,7 @@ import '../i18n/locales/en/ui.js';
  * @param {'sm' | 'md' | 'lg'} [props.size]
  * @param {boolean} [props.fullList]
  * @param {boolean} [props.wrapSelectedSub]
+ * @param {boolean} [props.wrapSelectedLabel]  a chosen label wider than the field takes a second line instead of an ellipsis
  * @param {string} [props.tag]  small state tag after the label (such as Detected); needs label and help
  * @param {string} [props['aria-label']]  names a select that has no visible label
  * @param {string} [props.id]  the trigger's id; with a form on the form error standard (useFormErrors), the field reads its entry by this id, outlines red with its line under it, and clears on a pick
@@ -57,6 +58,7 @@ export function IconSelect({
     size = 'md',
     fullList = false,
     wrapSelectedSub = false,
+    wrapSelectedLabel = false,
     tag,
     id,
     'aria-label': ariaLabel,
@@ -102,6 +104,7 @@ export function IconSelect({
                 disabled={disabled}
                 fullList={fullList}
                 wrapSelectedSub={wrapSelectedSub}
+                wrapSelectedLabel={wrapSelectedLabel}
                 listboxLabel={fieldName || t('ui.iconSelect.options')}
                 triggerProps={{
                     'aria-label': accessibleName,
@@ -156,6 +159,7 @@ export function IconSelectControl({
     disabled,
     fullList = false,
     wrapSelectedSub = false,
+    wrapSelectedLabel = false,
     listboxLabel,
     iconSlot = 'always',
     triggerRef: externalTriggerRef,
@@ -306,6 +310,7 @@ export function IconSelectControl({
                     styles.trigger,
                     showIcons ? styles.leadIcon : '',
                     wrapSelectedSub ? styles.triggerWrap : '',
+                    wrapSelectedLabel ? styles.triggerWrapLabel : '',
                     triggerProps.className,
                 ].filter(Boolean).join(' ')}
                 onClick={() => {

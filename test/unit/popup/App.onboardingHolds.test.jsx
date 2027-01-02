@@ -99,6 +99,14 @@ function boot({ announce = 'before-reply' } = {}) {
                             setTimeout(() => deliver('session', { state: 'unlocked' }), 30);
                         }
                     }, 0);
+                } else if (message.type === 'wallet.addresses.usage') {
+                    // A standard wallet used the example phrase, so the import asks nothing.
+                    callback({
+                        ok: true,
+                        result: message.request.items.map((item) => ({
+                            ...item, used: item.address === 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu',
+                        })),
+                    });
                 } else if (message.type === 'wallet.list') {
                     callback({ ok: true, result: [{ id: 'w-1', name: 'Main Wallet' }] });
                 } else if (message.type === 'account.list') {

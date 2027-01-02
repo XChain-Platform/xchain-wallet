@@ -61,7 +61,6 @@ import { useTickBalance } from '../hooks/useTickBalance.js';
 import { AmountField } from '../components/AmountField.jsx';
 import { TokenField } from '../components/TokenField.jsx';
 import { TokenPicker } from './TokenPicker.jsx';
-import { MessagingContext } from '../MessagingContext.js';
 import { OwnAddressPickerScreen } from '../components/OwnAddressPickerScreen.jsx';
 // divideDecimalStrings feeds the rate line Swap also shows.
 import { compareDecimalStrings, divideDecimalStrings, formatWithThousands, tokenAmountPrecisionError } from '../utils/amountFormat.js';
@@ -69,6 +68,7 @@ import { addressValidationError } from '../utils/addressValidation.js';
 import { tickerReferenceError } from '../utils/tickerGrammar.js';
 import { orderGiveParts } from '../utils/confirmSummaryParts.js';
 import { useTokenInfo } from '../hooks/useTokenInfo.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { submitFailureMessage } from '../utils/submitFailureMessage.js';
 import { MAX_MEMO_LENGTH, memoCharacterError, memoLengthError } from '../utils/memoLimit.js';
 import {
@@ -133,7 +133,7 @@ const isPlainPositive = (v) => /^\d+(\.\d+)?$/.test(String(v).trim())
  * @param {() => void} [props.onManageOrders]   optional deep-link to My Orders
  */
 export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialFromAddress, onManageOrders }) {
-    const { messaging, shell, locale } = useMessaging();
+    const { messaging, shell } = useMessaging();
     const demoGuard = useDemoGuard(walletId, { onBack });
     const variant = screenVariantFor(shell);
 
@@ -230,41 +230,9 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
         skip: getOwnership || !getTick.trim(),
     });
 
-    const givePickerMessaging = useMemo(() => {
-        const sourceAddress = fromAddress?.address;
-        if (!giveChainId || !sourceAddress) return messaging;
-        // The give picker lists every network (the picked asset sets
-        // the give network); on the current give network it still lists only
-        // what the From address holds, since that address escrows the give side.
-        return new Proxy(messaging, {
-            get(target, property, receiver) {
-                if (property === 'getAddressesByChain') {
-                    return async (...args) => {
-                        const all = await target.getAddressesByChain(...args);
-                        return { ...(all || {}), [giveChainId]: [fromAddress] };
-                    };
-                }
-                if (property === 'getWalletBalances') {
-                    return async (...args) => {
-                        const balances = await target.getWalletBalances(...args);
-                        return {
-                            ...(balances || {}),
-                            [giveChainId]: (balances?.[giveChainId] || [])
-                                .filter((entry) => entry?.address === sourceAddress),
-                        };
-                    };
-                }
-                const value = Reflect.get(target, property, receiver);
-                return typeof value === 'function' ? value.bind(target) : value;
-            },
-        });
-    }, [messaging, giveChainId, fromAddress]);
-
     // The protocol fee is paid on the give chain, the chain that is signed.
-    const nativeFee = useNativeFee(giveCoinTicker);
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const nativeFee = useNativeFee(giveCoinTicker, { messaging, chainId: giveChainId });
+    const [feePick, setFeePick] = useFeeChoice(giveChainId);
     const feeTiers = useMemo(() => estimateNativeSendFeeTiers({ chainId: giveChainId, chainRegistry }), [giveChainId]);
     const feeCustomEstimate = useMemo(
         () => (feePick.mode === 'custom' ? customFeeEstimate({ chainId: giveChainId, chainRegistry, rate: Number(feePick.customRate) || 0 }) : null),
@@ -710,22 +678,21 @@ export function CrossChainOrderForm({ walletId, onBack, initialChainId, initialF
 
     if (givePickerOpen) {
         return (
-            <MessagingContext.Provider value={{ messaging: givePickerMessaging, shell, locale }}>
-                <TokenPicker
-                    purpose="send"
-                    walletId={walletId}
-                    title={t('screen.CrossChainOrderForm.selectGiveToken', {}, "Select Give Token")}
-                    kindFilter="tokens"
-                    kindLocked
-                    onSelect={(selection) => {
-                        // The picked token's chain becomes the give network.
-                        if (selection.chainId && selection.chainId !== giveChainId) handleGiveChainChange(selection.chainId);
-                        setGiveTick(String(selection.tick || '').toUpperCase());
-                        setGivePickerOpen(false);
-                    }}
-                    onBack={() => setGivePickerOpen(false)}
-                />
-            </MessagingContext.Provider>
+            <TokenPicker
+                purpose="send"
+                walletId={walletId}
+                from={{ chainId: giveChainId, address: fromAddress?.address }}
+                title={t('screen.CrossChainOrderForm.selectGiveToken', {}, "Select Give Token")}
+                kindFilter="tokens"
+                kindLocked
+                onSelect={(selection) => {
+                    // The picked token's chain becomes the give network.
+                    if (selection.chainId && selection.chainId !== giveChainId) handleGiveChainChange(selection.chainId);
+                    setGiveTick(String(selection.tick || '').toUpperCase());
+                    setGivePickerOpen(false);
+                }}
+                onBack={() => setGivePickerOpen(false)}
+            />
         );
     }
 

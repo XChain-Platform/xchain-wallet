@@ -72,6 +72,7 @@ import { useWalletMode } from '../hooks/useWalletMode.js';
 import { useContractManifest } from '../hooks/useContractManifest.js';
 import { useTokenInfo } from '../hooks/useTokenInfo.js';
 import { contractFieldName } from '../hooks/useContractTarget.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { ActionConfirmScreen } from '../components/ActionConfirmScreen.jsx';
 import { AmountField } from '../components/AmountField.jsx';
 import { SignCredentials } from '../components/SignCredentials.jsx';
@@ -611,9 +612,7 @@ export function StakingForm({
     const tickSeededRef = useRef(Boolean(seededTick));
     // VERSION '1' = new stake, '2' = top up a key this address already staked.
     const [stakeMode, setStakeMode] = useState(/** @type {'1' | '2'} */ ('1'));
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const [password, setPassword] = useState('');
     const keyProof = useStakingKeyProof();
 
@@ -2127,6 +2126,7 @@ export function StakingForm({
             <TokenPicker
                 purpose="send"
                 walletId={walletId}
+                from={{ chainId, address: fromAddress?.address }}
                 // A contract stake locks a token; the network coin cannot be staked.
                 kindFilter="tokens"
                 kindLocked

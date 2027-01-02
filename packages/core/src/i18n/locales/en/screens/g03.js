@@ -27,7 +27,6 @@ const messages = {
     'screen.AttachContentForm.fileDoesNotFit': 'This file doesn\'t fit the selected upload method. Choose another method or a smaller file.',
     'screen.AttachContentForm.fileExceedsCeiling': 'That file is {size}; with this title and memo the on-chain ceiling is {limit}.{advice}',
     'screen.AttachContentForm.fileHelp': 'Stores the artwork on the chain itself and links it to {tick}. Two signatures: one to upload the file, one to make it official. A compact image (SVG, small PNG/JPEG/WebP) works best.{advice} Up to about {limit} with the current title and memo.',
-    'screen.AttachContentForm.fileNameEmpty': 'The file name can\'t be empty. Rename the file and choose it again.',
     'screen.AttachContentForm.fileOnItsWay': 'File is on its way',
     'screen.AttachContentForm.fileRecordCheckFailed': 'The wallet couldn\'t check the file record. It will keep trying.',
     'screen.AttachContentForm.fileTransaction': 'File transaction',

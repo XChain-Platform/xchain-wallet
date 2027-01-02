@@ -96,8 +96,8 @@ export function AlertsRoute({ onBack, walletId, accountId = null, alerts: wallet
 
     const allAlerts = useMemo(() => {
         const byId = new Map();
-        // A stored payment-due or airdrop-pending row lists only while its notice is pending.
-        for (const alert of [...withoutDeadNoticeAlerts(inboxAlerts, noticeAlerts), ...(Array.isArray(alerts) ? alerts : [])]) {
+        // A stored copy of a live item (payment due, older phrase format) lists only while that item applies.
+        for (const alert of [...withoutDeadNoticeAlerts(inboxAlerts, alerts), ...(Array.isArray(alerts) ? alerts : [])]) {
             if (!alert?.id) continue;
             const previous = byId.get(alert.id);
             byId.set(alert.id, {
@@ -109,7 +109,7 @@ export function AlertsRoute({ onBack, walletId, accountId = null, alerts: wallet
             });
         }
         return [...byId.values()].sort((a, b) => b.at - a.at);
-    }, [alerts, noticeAlerts, inboxAlerts, localRead]);
+    }, [alerts, inboxAlerts, localRead]);
 
     const counts = useMemo(() => Object.fromEntries(TYPE_ORDER.map((key) => [key, key === 'all' ? allAlerts.length : allAlerts.filter((alert) => alert.type === key).length])), [allAlerts]);
     const normalizedQuery = query.trim().toLocaleLowerCase();

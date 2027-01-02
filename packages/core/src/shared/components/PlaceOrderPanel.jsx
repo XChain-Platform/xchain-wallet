@@ -71,6 +71,7 @@ import { submitFailureMessage, SIGNED_NOT_BROADCAST_TITLE } from '../utils/submi
 import { preferredSourceId } from '../addressSelection.js';
 import {
     customFeeEstimate,
+    customFeeRefusal,
     customFeeReviewStop,
     displayRateToSettingsCustom,
     estimateNativeSendFee,
@@ -84,6 +85,7 @@ import { useNativeFee } from '../hooks/useNativeFee.js';
 import { useProtocolFeeQuote } from '../hooks/useProtocolFeeQuote.js';
 import { normalizeProtocolFee } from '../../flows/protocolFeeRow.js';
 import { useTokenInfo } from '../hooks/useTokenInfo.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import styles from './MarketTrading.module.css';
 import ownStyles from './PlaceOrderPanel.module.css';
 import { t } from '../../i18n/index.js';
@@ -224,36 +226,34 @@ export function PlaceOrderPanel({
         };
     }, [stage]);
 
-    const { payFeeInNativeCoin, setPayFeeInNativeCoin, mandatory: nativeFeeMandatory } =
-        useNativeFee(chainId);
+    const { payFeeInNativeCoin, setPayFeeInNativeCoin, mandatory: nativeFeeMandatory, flag: nativeFeeFlag } =
+        useNativeFee(chainId, { messaging, chainId });
 
     // The Trade page's Network fee section: Slow / Normal / Fast / Custom, as
     // on Swap and Create order. The pick prices the broadcast (feePerKb) and
-    // the fee the confirm screen shows. The standalone panel has no picker and
-    // keeps its fixed normal estimate with no feePerKb, as before.
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    // the fee the confirm screen shows. The standalone panel has no picker, so
+    // it pays the fee saved in Settings, which is where the pick starts.
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const feeTiers = useMemo(
-        () => (trade ? estimateNativeSendFeeTiers({ chainId, chainRegistry }) : null),
-        [trade, chainId],
+        () => estimateNativeSendFeeTiers({ chainId, chainRegistry }),
+        [chainId],
     );
     const feeCustomEstimate = useMemo(
-        () => (trade && feePick.mode === 'custom'
+        () => (feePick.mode === 'custom'
             ? customFeeEstimate({ chainId, chainRegistry, rate: Number(feePick.customRate) || 0 })
             : null),
-        [trade, chainId, feePick],
+        [chainId, feePick],
     );
-    const pickedFeeEstimate = !trade
-        ? null
-        : (feePick.mode === 'custom'
-            ? feeCustomEstimate
-            : (feeTiers ? feeTiers[feePick.mode] : estimateNativeSendFee({ chainId, chainRegistry, speed: feePick.mode })));
-    const feePerKb = (pickedFeeEstimate && pickedFeeEstimate.unit
-        && Number.isFinite(pickedFeeEstimate.rateValue) && pickedFeeEstimate.rateValue > 0)
-        ? displayRateToSettingsCustom(pickedFeeEstimate.unit, pickedFeeEstimate.rateValue)
+    // The fee the review and confirm screens show.
+    const feeEstimate = feePick.mode === 'custom'
+        ? feeCustomEstimate
+        : (feeTiers ? feeTiers[feePick.mode] : estimateNativeSendFee({ chainId, chainRegistry, speed: feePick.mode }));
+    const feePerKb = (feeEstimate && feeEstimate.unit
+        && Number.isFinite(feeEstimate.rateValue) && feeEstimate.rateValue > 0)
+        ? displayRateToSettingsCustom(feeEstimate.unit, feeEstimate.rateValue)
         : null;
     const feePerKbOpts = feePerKb != null ? { feePerKb } : {};
+    const feeRefusal = customFeeRefusal({ feePick, tiers: feeTiers });
     // The Trade page's Form Standard sections (From, Trade Details, Fees),
     // held here, above every early return, so the confirm screen does not
     // close a section the user opened. Trade Details starts open.
@@ -572,13 +572,13 @@ export function PlaceOrderPanel({
                 chainId,
                 from,
                 actionData: { action: 'ORDER', params },
-                encoderOpts: { payFeeInNativeCoin: payFeeInNativeCoin || undefined, ...feePerKbOpts },
+                encoderOpts: { payFeeInNativeCoin: nativeFeeFlag, ...feePerKbOpts },
                 onApprove: (prebuiltPsbt) => submitConfirmed({
                     walletId,
                     chainId,
                     from,
                     params,
-                    payFeeInNativeCoin: payFeeInNativeCoin || undefined,
+                    payFeeInNativeCoin: nativeFeeFlag,
                     ...feePerKbOpts,
                     autopay: autopayArm ? { enabled: true } : undefined,
                     prebuiltPsbt,
@@ -614,13 +614,12 @@ export function PlaceOrderPanel({
         event?.preventDefault?.();
         // A custom fee rate the selector refuses stops here, as on Swap; the
         // selector shows its own field error, so only an unpriced rate adds one.
-        if (trade) {
-            const feeStop = customFeeReviewStop({ feePick, tiers: feeTiers, estimate: feeCustomEstimate });
-            if (feeStop) {
-                setFormError(feeStop.formError);
-                tradeSections.setOpen('fee', true);
-                return;
-            }
+        // The standalone panel has no selector, so its form error names both.
+        const feeStop = customFeeReviewStop({ feePick, tiers: feeTiers, estimate: feeCustomEstimate });
+        if (feeStop) {
+            setFormError(feeStop.formError ?? (trade ? null : feeRefusal));
+            if (trade) tradeSections.setOpen('fee', true);
+            return;
         }
         // An order is signed from an address on THIS chain; without one there is
         // nothing to spend from and nothing to receive into.
@@ -731,7 +730,7 @@ export function PlaceOrderPanel({
                     signerId: fromAddress.signerId,
                 },
                 params: buildParams(),
-                payFeeInNativeCoin: payFeeInNativeCoin || undefined,
+                payFeeInNativeCoin: nativeFeeFlag,
                 ...feePerKbOpts,
                 autopay: autopayArm ? { enabled: true } : undefined,
             };
@@ -741,7 +740,7 @@ export function PlaceOrderPanel({
                     chainId,
                     from: base.from,
                     actionData: { action: 'ORDER', params: base.params },
-                    encoderOpts: { payFeeInNativeCoin: payFeeInNativeCoin || undefined, ...feePerKbOpts },
+                    encoderOpts: { payFeeInNativeCoin: nativeFeeFlag, ...feePerKbOpts },
                 });
             } else if (hw) {
                 res = await messaging.orderActionHw({ ...base, signerId: fromAddress.signerId });
@@ -780,14 +779,6 @@ export function PlaceOrderPanel({
             }
         }
     }
-
-    const fixedFeeEstimate = useMemo(
-        () => estimateNativeSendFee({ chainId, chainRegistry }),
-        [chainId],
-    );
-    // The fee the review and confirm screens show: the Trade page's pick, or
-    // the panel's fixed normal estimate.
-    const feeEstimate = trade ? pickedFeeEstimate : fixedFeeEstimate;
 
     // The size field's decimal places, as the guard reads them.
     const sizeDivisibility = assetFor(tick1)?.divisibility
@@ -1067,7 +1058,9 @@ export function PlaceOrderPanel({
             <FeeSection
                 chainId={chainId}
                 coinTicker={coinTicker}
-                fixedFee={feeEstimate?.coinAmount ?? null}
+                fixedFee={feeRefusal ? null : feeEstimate?.coinAmount ?? null}
+                fixedFeeRefusal={feeRefusal}
+                value={feePick}
                 fees={orderFees}
             >
                 {nativeFeeNote}

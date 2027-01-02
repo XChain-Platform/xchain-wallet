@@ -98,8 +98,6 @@ describe('browser autocomplete policy', () => {
             ['CreateWallet.jsx', 'confirm'],
             ['ImportWallet.jsx', 'password'],
             ['ImportWallet.jsx', 'confirm'],
-            ['MigrateToBip39.jsx', 'password'],
-            ['MigrateToBip39.jsx', 'confirm'],
         ];
         for (const [file, value] of expected) {
             const actual = control(file, value)?.attributes.autoComplete;
@@ -107,6 +105,11 @@ describe('browser autocomplete policy', () => {
             expect(actual, `${file}: ${value}`)
                 .toBe(addAware ? ADD_AWARE_AUTOCOMPLETE : 'new-password');
         }
+    });
+
+    it('asks the recovery phrase upgrade for the existing password, never a new one', () => {
+        expect(control('MigrateToBip39.jsx', 'password')?.attributes.autoComplete).toBe('current-password');
+        expect(control('MigrateToBip39.jsx', 'confirm')).toBeFalsy();
     });
 
     it('asks the two-phone pairing page for the open wallet password, never a new one', () => {

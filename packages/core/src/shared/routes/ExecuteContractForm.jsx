@@ -75,6 +75,7 @@ import { tickerReferenceError } from '../utils/tickerGrammar.js';
 import { useTokenInfo } from '../hooks/useTokenInfo.js';
 import { actionTextSafetyError } from '../utils/actionTextSafety.js';
 import { useProtocolFeeQuote } from '../hooks/useProtocolFeeQuote.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { normalizeProtocolFee } from '../../flows/protocolFeeRow.js';
 // Call contract is laid out on the Wallet Form Standard frame.
 import {
@@ -445,18 +446,16 @@ export function ExecuteContractForm({
 
     // EXECUTE is fee-bearing, and this form had no fee lane at all
     // because BTC could always settle the protocol fee from an XCHAIN balance.
-    // On every other protocol coin there is no XCHAIN lane, so the hook forces
-    // the native output on rather than offering a choice that does not exist.
+    // On every other protocol coin the hook forces the native output on, unless
+    // the chain's servers say they take the fee from an XCHAIN balance too.
     // The quote behind it is that schedule price, which carries no verdict
     // (`valid:null`), hence `unverified` on the row: the amount is exact, the
     // acceptance is not pre-judged, and the fee is spent either way.
-    const nativeFee = useNativeFee(chainId);
+    const nativeFee = useNativeFee(chainId, { messaging, chainId });
 
     // Network fee: Low / Normal / Fast / Custom via FeeSelector; feePerKb
     // prices the broadcast (mirrors DispenserForm / SwapForm).
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId, chainRegistry }),
         [chainId],
@@ -762,6 +761,7 @@ export function ExecuteContractForm({
         chainId,
         source: fromAddress?.address,
         actionData: executeQuoteActionData,
+        feeMode: nativeFee.flag === false ? 'xchain' : undefined,
     });
     const quotedProtocolFee = normalizeProtocolFee(protocolFeeQuote);
     const legacyDecoded = useMemo(() => ({
@@ -1168,6 +1168,7 @@ export function ExecuteContractForm({
             <TokenPicker
                 purpose="send"
                 walletId={walletId}
+                from={{ chainId, address: fromAddress?.address }}
                 // The deposit rides a DEPOSIT action, which moves tokens only.
                 kindFilter="tokens"
                 kindLocked

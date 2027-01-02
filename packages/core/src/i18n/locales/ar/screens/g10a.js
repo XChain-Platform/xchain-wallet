@@ -73,7 +73,7 @@ const messages = {
     "screen.MyTokens.createToken": "إنشاء رمز مميز",
     "screen.MyTokens.loading": "جارٍ تحميل الرموز المميزة المملوكة",
     "screen.MyTokens.emptyTitle": "لا توجد رموز مميزة مملوكة بعد",
-    "screen.MyTokens.emptyBody": "تظهر هنا الرموز المميزة التي تملكها هذه المحفظة.",
+    "screen.MyTokens.emptyBody": "تظهر هنا الرموز المميزة التي يملكها العنوان النشط.",
     "screen.MyTokens.noResultsBody": "أعد ضبط عوامل التصفية لعرض كل الرموز المميزة.",
     "screen.MyTokens.supplyLocked": "المعروض مقفل",
     "screen.MyTokens.supplyUnlocked": "المعروض غير مقفل",

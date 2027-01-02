@@ -31,10 +31,8 @@ import { hardwareWalletRecord, refuseHardwareWallet } from './hardwareWallet.js'
 import { HardwareAddressMismatchError } from './verifyReceiveAddress.js';
 import {
     defaultAddressTypeForAccount,
-    indexSpaceSharedForAccountFormat,
     serializeExternalAllocation,
 } from './_addressIndexSpace.js';
-import { sdkSupportedAddressTypes } from './sdkAddressTypes.js';
 import { assertSignerOwnsAccount } from './addressCustody/accountCustody.js';
 
 export class NoMatchingAccountError extends Error {
@@ -78,20 +76,12 @@ async function addressEverFunded(sdk, address) {
 }
 
 async function probeIndexFunding({
-    signer, sdk, chainId, accountIndex, index, addressTypes, requestedType,
+    signer, sdk, chainId, accountIndex, index, addressType,
 }) {
-    let candidate;
-    let unknown = false;
-    for (const addressType of addressTypes) {
-        const [derived] = await signer.getAddresses({
-            chainId, accountIndex, change: 0, startIndex: index, count: 1, addressType,
-        });
-        if (addressType === requestedType) candidate = derived;
-        const funded = await addressEverFunded(sdk, derived.address);
-        if (funded === true) return { candidate, funded: true };
-        if (funded === null) unknown = true;
-    }
-    return { candidate, funded: unknown ? null : false };
+    const [candidate] = await signer.getAddresses({
+        chainId, accountIndex, change: 0, startIndex: index, count: 1, addressType,
+    });
+    return { candidate, funded: await addressEverFunded(sdk, candidate.address) };
 }
 
 /**
@@ -198,11 +188,8 @@ async function deriveReceiveAddress({
     // Collect the external (change=0) indices held for this
     // (account, chain, network, addressType) combination. A missing index
     // is reusable only when its derived address has no on-chain history.
-    //
-    // A counterwallet-legacy wallet derives m/0'/C/I for EVERY address
-    // type, so its types share one index space and the addressType filter
-    // below must not apply: partitioning by type there would re-issue the
-    // key already held at that index under another encoding.
+    // Every wallet counts each type on its own from 0. For a
+    // counterwallet-legacy wallet this is the order FreeWallet shows.
     const allAddresses = await vault.addresses.list();
     const type = addressType ?? defaultAddressTypeForAccount(descriptor, walletFormat, {
         account, addresses: allAddresses, signerKind: providedSigner?.kind,
@@ -212,16 +199,13 @@ async function deriveReceiveAddress({
             `receiveAddress: addressType "${type}" not supported on ${chainId}`,
         );
     }
-    const sharedIndexSpace = indexSpaceSharedForAccountFormat(walletFormat, {
-        account, addresses: allAddresses, signerKind: providedSigner?.kind,
-    });
     const held = new Set();
     let highest = -1;
     for (const a of allAddresses) {
         if (a.accountId !== account.id) continue;
         if (a.chain !== descriptor.coin) continue;
         if (a.network !== descriptor.networkKind) continue;
-        if (!sharedIndexSpace && a.addressType !== type) continue;
+        if (a.addressType !== type) continue;
         // Count every HD-derived address regardless of signer kind:
         // software ('hd') and hardware ('trezor'/'ledger') share one
         // external index space per account, so a Trezor account keeps
@@ -266,11 +250,6 @@ async function deriveReceiveAddress({
         let derived;
         if (targetIndex === undefined) {
             const sdk = sdkRegistry.get(chainId);
-            const supportedTypes = sdkSupportedAddressTypes(sdk, descriptor.addressTypes)
-                ?? descriptor.addressTypes;
-            const fundingTypes = sharedIndexSpace
-                ? [type, ...supportedTypes.filter((candidateType) => candidateType !== type)]
-                : [type];
             for (let index = 0; index <= MAX_DERIVATION_INDEX; index += 1) {
                 if (held.has(index)) continue;
                 let candidate;
@@ -278,16 +257,13 @@ async function deriveReceiveAddress({
                 if (probeFunding) {
                     ({ candidate, funded } = await probeIndexFunding({
                         signer, sdk, chainId, accountIndex: resolvedAccountIndex,
-                        index, addressTypes: fundingTypes, requestedType: type,
+                        index, addressType: type,
                     }));
                 } else {
                     [candidate] = await signer.getAddresses({
                         chainId, accountIndex: resolvedAccountIndex, change: 0,
                         startIndex: index, count: 1, addressType: type,
                     });
-                }
-                if (sharedIndexSpace && funded === null) {
-                    throw new Error('Receive address history is unavailable for this legacy wallet.');
                 }
                 // An unreadable explorer cannot prove a deleted interior
                 // gap safe. The first index beyond every held record is

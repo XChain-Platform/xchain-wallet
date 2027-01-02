@@ -67,6 +67,7 @@ import { TokenPicker } from './TokenPicker.jsx';
 import { TickItemsEditor } from '../components/TickItemsEditor.jsx';
 import { FileField } from '../components/FileField.jsx';
 import { useDropZone } from '../hooks/useDropZone.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/projectRoster.js';
 import '../../i18n/locales/en/components.js';
@@ -515,9 +516,7 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
 
     // Network fee: Low / Normal / Fast / Custom via FeeSelector; feePerKb
     // prices both broadcasts (the LIST and the LINK).
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId, chainRegistry }),
         [chainId],
@@ -1337,6 +1336,7 @@ export function ProjectRosterForm({ walletId, chainId: initialChainId, tick, iss
             <TokenPicker
                 purpose="receive"
                 walletId={walletId}
+                from={{ chainId, address: fromAddress?.address }}
                 title={t('projectRoster.pickerTitle')}
                 networkFilter={coinFromChainId(chainId)}
                 chainIdFilter={chainId}

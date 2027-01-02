@@ -12,8 +12,12 @@ import { base58check, bech32, bech32m } from '@scure/base';
 import { sha256 } from '@noble/hashes/sha2';
 import { formatNativeBaseUnits } from '../registry/coinTicker.js';
 import { nativeFeeTickerFor } from '../registry/nativeFee.js';
+import { t } from '../i18n/index.js';
+import '../i18n/locales/en/multisig.js';
+import { CHANGE_NOT_READY_CODE, COINS_HELD_NAME, changeNotReadyMessage } from './inputLiveness.js';
 import { receiveMultisigAddress } from './multisigAddress.js';
-import { startMultisigSigningSession } from './multisigSigning.js';
+import { coinKey, coinsInMultisigSessions } from './multisigCoins.js';
+import { startMultisigSigningSession, withSessionLock } from './multisigSigning.js';
 import { utxoListOf } from './txInclusionProbe.js';
 import {
     buildUnsignedMultisigSpend,
@@ -115,7 +119,19 @@ function normalizedUtxos(result) {
     }));
 }
 
-/** Start a single-input native-coin multisig signing session. */
+// The refusal when only coins in use would cover the payment: a sent payment's
+// change is on its way, while an open session has to be finished or cancelled.
+function coinsInUseError(inUse) {
+    return inUse.some((coin) => coin.sessionId && !coin.sent)
+        ? Object.assign(new Error(t('multisig.send.coinsInUse')), { name: COINS_HELD_NAME })
+        : Object.assign(new Error(changeNotReadyMessage()), { name: COINS_HELD_NAME, code: CHANGE_NOT_READY_CODE });
+}
+
+/**
+ * Start a single-input native-coin multisig signing session. `heldCoins` are
+ * coins that other sends of this wallet hold; they are left alone like the coins
+ * of every other signing session.
+ */
 export async function startMultisigSend({
     vault,
     sdkRegistry,
@@ -125,6 +141,7 @@ export async function startMultisigSend({
     destination,
     amountSats,
     feeRate,
+    heldCoins = [],
 }) {
     if (!vault) throw new Error('startMultisigSend: vault is required');
     if (!sdkRegistry) throw new Error('startMultisigSend: sdkRegistry is required');
@@ -158,8 +175,7 @@ export async function startMultisigSend({
         .filter((utxo) => utxo.scriptPubKeyHex === changeScript)
         .sort((left, right) => left.value < right.value ? -1 : left.value > right.value ? 1 : 0);
 
-    let selected = null;
-    for (const utxo of candidates) {
+    const covers = (utxo) => {
         const twoOutputVsize = estimateMultisigSpendVsize({
             scheme: derived.scheme,
             script,
@@ -168,10 +184,7 @@ export async function startMultisigSend({
         });
         const twoOutputFee = feeFor(feeRate, twoOutputVsize);
         const change = utxo.value - amount - twoOutputFee;
-        if (change > dust) {
-            selected = { utxo, fee: twoOutputFee, change };
-            break;
-        }
+        if (change > dust) return { utxo, fee: twoOutputFee, change };
         const oneOutputVsize = estimateMultisigSpendVsize({
             scheme: derived.scheme,
             script,
@@ -179,38 +192,53 @@ export async function startMultisigSend({
             outputScripts: [destinationScript],
         });
         const oneOutputFee = feeFor(feeRate, oneOutputVsize);
-        if (utxo.value >= amount + oneOutputFee) {
-            selected = { utxo, fee: utxo.value - amount, change: 0n };
-            break;
-        }
-    }
-    if (!selected) throw new Error(NO_SINGLE_COIN_MESSAGE);
+        return utxo.value >= amount + oneOutputFee
+            ? { utxo, fee: utxo.value - amount, change: 0n }
+            : null;
+    };
+    const firstCovering = (coins) => coins.reduce((found, utxo) => found ?? covers(utxo), null);
 
-    const outputs = [{ scriptPubKeyHex: destinationScript, value: amount }];
-    if (selected.change > 0n) outputs.push({ scriptPubKeyHex: changeScript, value: selected.change });
-    const built = buildUnsignedMultisigSpend({
-        scheme: derived.scheme,
-        script,
-        utxo: selected.utxo,
-        outputs,
-    });
-    const msgHash = multisigSighash({
-        scheme: derived.scheme,
-        script,
-        unsignedTxHex: built.unsignedTxHex,
-        amount: selected.utxo.value,
-    });
-    const coin = String(chainId).split('-')[0];
-    const ticker = nativeFeeTickerFor(chainId) || coin.toUpperCase();
-    const displayAmount = formatNativeBaseUnits(amount, coin) || amount.toString();
-    return startMultisigSigningSession({
-        vault,
-        walletId,
-        chainId,
-        multisigConfigId,
-        msgHash,
-        psbtHex: built.psbtHex,
-        actionSummary: `Send ${displayAmount} ${ticker} to ${String(destination).trim()}`,
+    // Choosing the coin and storing the session that uses it is one step, so two
+    // payments started at once never choose the same coin.
+    return withSessionLock(`start:${chainId}:${derived.address}`, async () => {
+        const inUse = [
+            ...heldCoins,
+            ...await coinsInMultisigSessions({ vault, sdk, chainId, coins: candidates }),
+        ];
+        const inUseKeys = new Set(inUse.map(coinKey));
+        const selected = firstCovering(candidates.filter((utxo) => !inUseKeys.has(coinKey(utxo))));
+        if (!selected && firstCovering(candidates)) {
+            const listed = new Set(candidates.filter((utxo) => covers(utxo)).map(coinKey));
+            throw coinsInUseError(inUse.filter((coin) => listed.has(coinKey(coin))));
+        }
+        if (!selected) throw new Error(NO_SINGLE_COIN_MESSAGE);
+
+        const outputs = [{ scriptPubKeyHex: destinationScript, value: amount }];
+        if (selected.change > 0n) outputs.push({ scriptPubKeyHex: changeScript, value: selected.change });
+        const built = buildUnsignedMultisigSpend({
+            scheme: derived.scheme,
+            script,
+            utxo: selected.utxo,
+            outputs,
+        });
+        const msgHash = multisigSighash({
+            scheme: derived.scheme,
+            script,
+            unsignedTxHex: built.unsignedTxHex,
+            amount: selected.utxo.value,
+        });
+        const coin = String(chainId).split('-')[0];
+        const ticker = nativeFeeTickerFor(chainId) || coin.toUpperCase();
+        const displayAmount = formatNativeBaseUnits(amount, coin) || amount.toString();
+        return startMultisigSigningSession({
+            vault,
+            walletId,
+            chainId,
+            multisigConfigId,
+            msgHash,
+            psbtHex: built.psbtHex,
+            actionSummary: `Send ${displayAmount} ${ticker} to ${String(destination).trim()}`,
+        });
     });
 }
 

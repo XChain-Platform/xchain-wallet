@@ -33,7 +33,6 @@ import { registry as registryLib, crypto as cryptoLib, flows as flowsLib } from 
 import { WarningCard, WarningLine } from '../components/WarningCard.jsx';
 import migrateStyles from './MigrateToBip39.module.css';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
-import { DURESS_PASSWORD_COLLISION_MESSAGE, walletPasswordCollidesWithDuress } from '../../flows/duressPassphrase.js';
 import { MnemonicGrid } from '../components/MnemonicGrid.jsx';
 import styles from './IssueTokenForm.module.css';
 import { externalIndexOf } from '../addressSelection.js';
@@ -42,15 +41,14 @@ import { nextPaint } from '../utils/nextPaint.js';
 import { NAME_MAX_LENGTH } from '../../util/display_name.js';
 import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/screens/g09.js';
-import '../../i18n/locales/en/settings.js';
 import '../../i18n/locales/en/addressList.js';
 import '../../i18n/locales/en/balances.js';
 import '../../i18n/locales/en/common.js';
 import '../../i18n/locales/en/createWallet.js';
 import '../../i18n/locales/en/desktopUpdate.js';
-import '../../i18n/locales/en/importWallet.js';
 import '../../i18n/locales/en/onboarding.js';
 import '../../i18n/locales/en/migration.js';
+import '../../i18n/locales/en/screens/pinned20.js';
 import '../../i18n/locales/en/screens/pinned21.js';
 import {
     dismissMigrationSweeps,
@@ -62,7 +60,8 @@ import {
 } from '../../flows/migrationSweeps.js';
 
 const chainRegistry = registryLib.defaultRegistry();
-const MIN_PASSWORD_LENGTH = 8;
+const NAME_FIELD_ID = 'migrate-bip39-name';
+const PASSWORD_FIELD_ID = 'migrate-bip39-password';
 
 /**
  * Migrate-to-BIP39 wizard (§40.13).
@@ -75,6 +74,10 @@ const MIN_PASSWORD_LENGTH = 8;
  * in the vault before the sweep; on-chain handoffs are encrypted to
  * the OLD addresses, so post-migration recovery from the new seed
  * alone is impossible).
+ *
+ * One password opens every wallet on the device, so the first step asks for
+ * that one and checks it before any phrase is made: the save refuses any
+ * other, and by then the user would hold a phrase that belongs to no wallet.
  *
  * Stage machine: create → backup → verify → submitting → done (with
  * per-chain sweep links). Upgrade opens on its first real step: the why of
@@ -113,7 +116,8 @@ export function MigrateToBip39({ legacyWalletId, onBack, onMigrated, onSweepChai
     );
     const [name, setName] = useState(() => t('migration.defaultWalletName'));
     const [password, setPassword] = useState('');
-    const [confirm, setConfirm] = useState('');
+    const [checkingPassword, setCheckingPassword] = useState(false);
+    const createErrors = useFormErrors();
     const [error, setError] = useState(/** @type {string | null} */ (null));
     const [legacyAddrs, setLegacyAddrs] = useState(
         /** @type {Record<string, any[]> | null} */ (null),
@@ -140,6 +144,13 @@ export function MigrateToBip39({ legacyWalletId, onBack, onMigrated, onSweepChai
     // Two submits in one event turn both read stage 'verify'; each would save a
     // separate wallet from the same phrase. The ref closes that gap.
     const savingRef = useRef(false);
+    const checkingRef = useRef(false);
+    // False once the screen is gone, so a slow password check makes no phrase for it.
+    const mountedRef = useRef(true);
+    useEffect(() => {
+        mountedRef.current = true;
+        return () => { mountedRef.current = false; };
+    }, []);
 
     // Read the legacy wallet only after the new phrase is verified and its
     // encrypted wallet is saved. Before then every exit path is side-effect free.
@@ -244,25 +255,41 @@ export function MigrateToBip39({ legacyWalletId, onBack, onMigrated, onSweepChai
         total + row.legacy.filter((address) => !sweptTxids.has(`${row.chainId}\n${address}`)).length
     ), 0);
 
-    function handleCreate(event) {
+    async function handleCreate(event) {
         event.preventDefault();
-        if (stage === 'submitting') return;
-        if (!password || !confirm) {
-            setError(t('screen.MigrateToBip39.enterAndConfirmAPassword', {}, 'Enter and confirm a password.'));
+        if (stage !== 'create' || checkingRef.current) return;
+        if (!createErrors.validate({
+            [PASSWORD_FIELD_ID]: password ? null : t('createWallet.vaultPasswordRequired'),
+        })) return;
+        checkingRef.current = true;
+        setCheckingPassword(true);
+        try {
+            await nextPaint();
+            if (typeof messaging.verifyVaultPassword !== 'function') {
+                throw new Error(t(
+                    'screen.pinned21.migrate.secondWalletUnsupported',
+                    undefined,
+                    "Adding a second wallet isn't supported in this version of the app.",
+                ));
+            }
+            await messaging.verifyVaultPassword({ password });
+        } catch (err) {
+            if (err?.name === 'InvalidPasswordError') {
+                createErrors.validate({
+                    [PASSWORD_FIELD_ID]: t('screen.pinned20.incorrectPassword', undefined, 'Incorrect password.'),
+                });
+            } else {
+                createErrors.fail(userFacingMessage(err,
+                    t('screen.MigrateToBip39.couldNotCheckPassword', {}, "Couldn't check your password. Try again.")));
+            }
             return;
+        } finally {
+            checkingRef.current = false;
+            setCheckingPassword(false);
         }
-        if (password.length < MIN_PASSWORD_LENGTH) {
-            setError(t('screen.MigrateToBip39.passwordMustBeAtLeastCharacters', { min: MIN_PASSWORD_LENGTH }, 'Password must be at least {min} characters.'));
-            return;
-        }
-        if (password !== confirm) {
-            setError(t('settings.thisWallet.passwordsDoNotMatch', {}, "Passwords don't match."));
-            return;
-        }
-        if (walletPasswordCollidesWithDuress(password)) {
-            setError(DURESS_PASSWORD_COLLISION_MESSAGE);
-            return;
-        }
+        if (!mountedRef.current) return;
+        // The save uses the password that was checked, whatever was typed meanwhile.
+        setPassword(password);
         setError(null);
         setMnemonic(cryptoLib.generateBip39Mnemonic(128));
         setWroteItDown(false);
@@ -336,7 +363,6 @@ export function MigrateToBip39({ legacyWalletId, onBack, onMigrated, onSweepChai
             setNewWalletId(id);
             try { flowsLib.markBackupVerified(id); } catch { /* best-effort reminder metadata */ }
             setPassword('');
-            setConfirm('');
             setMnemonic(null);
             setStage('done');
         } catch (err) {
@@ -620,28 +646,30 @@ export function MigrateToBip39({ legacyWalletId, onBack, onMigrated, onSweepChai
             key="migrate-create"
             label={t('migration.setupWallet')}
             onSubmit={handleCreate}
+            errors={createErrors}
             // Why upgrade is this step's one notice (the old intro page and
-            // its Continue button are gone); the error shows in the one status
-            // slot (G23).
+            // its Continue button are gone); problems show in the form error
+            // notice and on the field (G120).
             status={[
-                // What the upgrade does, what the user does, and what stays
-                // behind. Coins are not moved by the token transfer.
+                // That it is optional, what it does, what the user does, and
+                // what stays behind. Coins are not moved by the token transfer.
                 <Notice key="why-upgrade" tone="info" role="note">
                     {t('migration.whyUpgrade')}
                 </Notice>,
-                error ? <StatusMessage key="create-error" variant="error">{error}</StatusMessage> : null,
             ]}
             actions={(
                 <Button
                     type="submit"
                     variant="success"
                     icon={<Icon.KeyIcon />}
+                    loading={checkingPassword}
                 >
                     {t('migration.generatePhrase')}
                 </Button>
             )}
         >
             <Input
+                id={NAME_FIELD_ID}
                 label={t('migration.walletNameLabel')}
                 help={t('migration.walletNameHelp')}
                 value={name}
@@ -650,26 +678,13 @@ export function MigrateToBip39({ legacyWalletId, onBack, onMigrated, onSweepChai
                 autoComplete="off"
             />
             <Input
+                id={PASSWORD_FIELD_ID}
                 type="password"
-                label={t('common.password')}
-                help={t('migration.passwordHelp', { min: MIN_PASSWORD_LENGTH })}
+                label={t('createWallet.vaultPassword')}
+                help={t('migration.passwordHelp')}
                 value={password}
-                onChange={(e) => {
-                    setPassword(e.target.value);
-                    if (error) setError(null);
-                }}
-                autoComplete="new-password"
-            />
-            <Input
-                type="password"
-                label={t('importWallet.confirmPassword')}
-                help={t('migration.confirmPasswordHelp')}
-                value={confirm}
-                onChange={(e) => {
-                    setConfirm(e.target.value);
-                    if (error) setError(null);
-                }}
-                autoComplete="new-password"
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="current-password"
             />
         </FormPage>,
     );

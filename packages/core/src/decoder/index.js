@@ -13,3 +13,4 @@ export { simulateAction } from './txSimulator.js';
 export { balancesFromSdk } from './balanceAdapter.js';
 export { listEditValue, withListRemovalDescriptions } from './list_removal_description.js';
 export { withContractCallDescriptions } from './contract_call_description.js';
+export { withDispenserSaleDescriptions } from './dispenser_sale_description.js';

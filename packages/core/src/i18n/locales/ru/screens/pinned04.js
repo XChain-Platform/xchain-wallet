@@ -8,7 +8,7 @@ const messages = {
     'screen.DispenserDetail.dispenserActions': 'Действия с раздатчиком',
     'screen.DispenserDetail.dispenserIsNotOpen': 'Раздатчик не открыт',
     'screen.DispenserDetail.eachDispenseGivesLabel': 'За одну выдачу',
-    'screen.DispenserDetail.inEscrow': 'В эскроу',
+    'screen.DispenserDetail.inEscrow': 'В продаже',
     'screen.DispenserDetail.notOpenDoesNotSell': 'Этот раздатчик не открыт и сейчас ничего не продает.',
     'screen.DispenserDetail.payToBuy': 'Оплатить покупку',
     'screen.DispenserDetail.pricePerDispense': 'Цена за выдачу',

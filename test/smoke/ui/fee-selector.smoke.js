@@ -83,41 +83,24 @@ assert.match(
     'custom rate change writes back',
 );
 
-// --- click-to-edit readout (exact fee + rate) --------------------------
-// Clicking the fee amount opens an exact-fee input; the typed fee is
-// converted to the equivalent rate so onChange keeps the
-// { mode: 'custom', customRate } contract. Clicking the tier rate jumps
-// to Custom seeded with that tier's rate. Both gated on allowCustom.
+// --- custom rate -------------------------------------------------------
+// Selecting a preset's amount moves to Custom at that preset's rate. The rate
+// is the only input; what the transaction costs stays plain text.
 
-assert.match(cmp, /const feeToDisplayRate = /, 'exact fee converts to a display rate');
-assert.match(
-    cmp,
-    /const customRate = Number\.isFinite\(n\) && n >= 0 \? feeToDisplayRate\(n\) : 0/,
-    'fee edit derives the custom rate',
-);
-assert.match(
-    cmp,
-    /onChange\(\{\s*mode: 'custom',\s*customRate,/,
-    'fee edit emits custom mode with the derived rate',
-);
 assert.match(
     cmp,
     /customRate: activeEstimate\?\.rateValue \?\? seedCustomRate\(\)/,
-    'rate click enters Custom seeded with the active tier rate',
+    'selecting the amount enters Custom at the active tier rate',
 );
-assert.match(cmp, /aria-label=\{t\('ui\.feeSelector\.editExactFeeAmount'\)\}/, 'fee figure uses the edit label');
-assert.match(uiMessages, /'ui\.feeSelector\.editExactFeeAmount': 'Edit exact fee amount'/, 'fee figure is an accessible edit button');
-assert.match(cmp, /aria-label=\{t\('ui\.feeSelector\.editFeeRate'/, 'rate figure is an accessible edit button');
+assert.match(cmp, /aria-label=\{t\('ui\.feeSelector\.editFeeRate'/, 'the amount is an accessible edit button');
 assert.match(
     cmp,
     /if \(disabled \|\| !allowCustom\) return;/,
-    'edit affordances are gated on allowCustom',
+    'the edit affordance is gated on allowCustom',
 );
-assert.match(
-    cmp,
-    /aria-label=\{\(coinTicker \? t\('ui\.feeSelector\.networkFeeAmountTicker'/,
-    'exact-fee input is labelled',
-);
+assert.match(cmp, /data-fees-row="rate"/, 'the rate has a line of its own');
+assert.match(cmp, /htmlFor=\{customInputId\}>\{t\('ui\.feeSelector\.feeRate'\)\}/, 'the rate line is labelled');
+assert.equal(cmp.match(/<input\b[^>]*?type="text"/g).length, 1, 'one fee input');
 
 // --- empty state -------------------------------------------------------
 
@@ -142,7 +125,7 @@ assert.match(
 
 // --- CSS hooks ---------------------------------------------------------
 
-for (const cls of ['wrap', 'label', 'sliderBlock', 'slider', 'sliderTicks', 'sliderTick', 'sliderTickActive', 'sliderReadout', 'customRow', 'customInput', 'customUnit', 'placeholder', 'readoutEdit', 'feeInput']) {
+for (const cls of ['wrap', 'label', 'sliderBlock', 'slider', 'sliderTicks', 'sliderTick', 'sliderTickActive', 'sliderReadout', 'customRow', 'customInput', 'customUnit', 'placeholder', 'readoutEdit']) {
     assert.match(css, new RegExp(`\\.${cls}\\b`), `CSS hook .${cls}`);
 }
 

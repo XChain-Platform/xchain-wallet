@@ -5,6 +5,10 @@
 
 const messages = {
     'confirmStandard.feeNotKnown': 'まだ不明',
+    'confirmStandard.feeUnavailable': '計算できませんでした',
+    'confirmStandard.warning.feeFarAboveRate': 'このネットワーク手数料は、このウォレットの高速取引の料率の{times}倍を超えています。承認する前に確認してください。',
+    'confirmStandard.reviewChanged': 'トランザクションの詳細が変わりました。更新された詳細を確認して、もう一度承認してください。',
+    'confirmStandard.paidBefore': '同じ支払いはすでに送信されたか、まもなく送信されます。もう一度支払う場合は、2回承認してください。',
     'confirmStandard.facts': 'アクションの詳細',
     'confirmStandard.fact.actionCode': 'アクションコード',
     'confirmStandard.fact.locks': 'ロック',

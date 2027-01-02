@@ -8,6 +8,8 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
+import { readFeeSchedule } from '../utils/feeScheduleCache.js';
+
 export const ADAPTER_METHODS = [
     'listWallets',
     'fetchApproval',
@@ -56,6 +58,23 @@ export function getDispenserDestinationMessaging() {
     } catch {
         return null;
     }
+}
+
+// The chain's fee schedule is optional for the same reason. Without it the
+// approval keeps the fee rule it had. Never rejects.
+export function getFeeSchedule(chainId) {
+    if (typeof approvalAdapter?.getFeeSchedule !== 'function') return Promise.resolve(null);
+    return readFeeSchedule((req) => approvalAdapter.getFeeSchedule(req), chainId);
+}
+
+// Optional too: without it a site action short of change is refused as before.
+export function getChangePendingRead() {
+    return typeof approvalAdapter?.changePending === 'function' ? approvalAdapter.changePending : null;
+}
+
+// Optional too: without it the window says the fee of a site action is not known yet.
+export function getNetworkFeeRead() {
+    return typeof approvalAdapter?.networkFee === 'function' ? approvalAdapter.networkFee : null;
 }
 
 export const listWallets = (...args) => invoke('listWallets', args);

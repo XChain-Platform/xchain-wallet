@@ -23,13 +23,18 @@ const NEW_ADDRESS = {
     source: 'hd',
 };
 
+const generated = vi.hoisted(() => ({ phrase: vi.fn() }));
+
 vi.mock('@xchain-wallet/core', async (importOriginal) => {
     const actual = await importOriginal();
     return {
         ...actual,
         crypto: {
             ...actual.crypto,
-            generateBip39Mnemonic: () => PHRASE,
+            generateBip39Mnemonic: () => {
+                generated.phrase();
+                return PHRASE;
+            },
         },
     };
 });
@@ -42,6 +47,7 @@ import buttonStyles from '../../../packages/core/src/ui/Button.module.css';
 afterEach(() => {
     cleanup();
     localStorage.clear();
+    generated.phrase.mockClear();
 });
 
 function makeMessaging(overrides = {}) {
@@ -51,6 +57,7 @@ function makeMessaging(overrides = {}) {
                 ? { [CHAIN]: [LEGACY_ADDRESS] }
                 : { [CHAIN]: [NEW_ADDRESS] }
         )),
+        verifyVaultPassword: vi.fn().mockResolvedValue({ ok: true }),
         addImportedWallet: vi.fn().mockResolvedValue({ walletId: 'wallet-new' }),
         ...overrides,
     };
@@ -75,7 +82,7 @@ function renderMigration(messaging = makeMessaging()) {
     // button, and what the upgrade does is that step's one notice.
     expect(screen.getByText('Step 1 of 3: Set up the new wallet')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
-    const why = screen.getByText(/This makes a new wallet/).closest('[data-tone]');
+    const why = screen.getByText(/The upgrade makes a new wallet/).closest('[data-tone]');
     expect(why).not.toBeNull();
     expect(why).toHaveAttribute('data-tone', 'info');
     expect(why).toHaveAttribute('role', 'note');
@@ -84,6 +91,11 @@ function renderMigration(messaging = makeMessaging()) {
     expect(document.querySelector('[data-warning-line]')).toBeNull();
     expect(screen.queryByText(/Sweeps move/)).toBeNull();
     expect(screen.queryByText(/This password encrypts only/)).toBeNull();
+    // The upgrade is a choice, and it asks for no second password.
+    expect(why.textContent).toMatch(/This upgrade is optional\. The wallet you imported keeps working without it\./);
+    expect(why.textContent).toMatch(/uses the wallet password you already use on this device/);
+    expect(screen.getByLabelText('Vault password')).toHaveAttribute('autocomplete', 'current-password');
+    expect(screen.queryByLabelText(/confirm/i)).toBeNull();
     // Plain words: the old wallet, the new wallet and the recovery phrase.
     expect(why.textContent).toMatch(/new wallet/);
     expect(why.textContent).toMatch(/recovery phrase/);
@@ -124,10 +136,7 @@ function expectFieldHelp(label, copy) {
 async function reachBackup(context, { name } = {}) {
     expectOnlySuccessAction('Generate Recovery Phrase');
     if (name !== undefined) fireEvent.change(screen.getByLabelText('New wallet name'), { target: { value: name } });
-    fireEvent.change(screen.getByLabelText('Password'), {
-        target: { value: 'password1' },
-    });
-    fireEvent.change(screen.getByLabelText('Confirm password'), {
+    fireEvent.change(screen.getByLabelText('Vault password'), {
         target: { value: 'password1' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Generate Recovery Phrase' }));
@@ -175,12 +184,9 @@ describe('MigrateToBip39 safety and completion', () => {
         expect(nameInput).toHaveAttribute('maxLength', '64');
         expect(screen.getByText(`${nameInput.value.length} / 64`)).toBeTruthy();
         expectFieldHelp('New wallet name', 'Names the new wallet in wallet lists on this device.');
-        expectFieldHelp('Password', 'Encrypts the new wallet on this device. Use at least 8 characters.');
-        expectFieldHelp('Confirm password', 'Type the same password again to confirm the new wallet password.');
-        expect(screen.queryByText('At least 8 characters.')).toBeNull();
+        expectFieldHelp('Vault password', 'Use your existing wallet password, the one you already use on this device.');
 
-        fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'password1' } });
-        fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: 'password1' } });
+        fireEvent.change(screen.getByLabelText('Vault password'), { target: { value: 'password1' } });
         fireEvent.click(screen.getByRole('button', { name: 'Generate Recovery Phrase' }));
         expect(await screen.findByText('Step 2 of 3: Write down the phrase')).toBeTruthy();
         // The confirm step waits until the phrase has been revealed.
@@ -208,6 +214,71 @@ describe('MigrateToBip39 safety and completion', () => {
         expectOnlySuccessAction('Generate Recovery Phrase');
         fireEvent.click(screen.getByRole('button', { name: 'Back to previous screen' }));
         expect(context.onBack).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses a wrong password on step 1, before any phrase is made', async () => {
+        const wrong = Object.assign(new Error('Invalid password'), { name: 'InvalidPasswordError' });
+        const messaging = makeMessaging({
+            verifyVaultPassword: vi.fn(async ({ password }) => {
+                if (password !== 'password1') throw wrong;
+                return { ok: true };
+            }),
+        });
+        const context = renderMigration(messaging);
+        const field = screen.getByLabelText('Vault password');
+        fireEvent.change(field, { target: { value: 'another-password' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Generate Recovery Phrase' }));
+
+        expect(await screen.findByRole('alert', { name: 'Form errors' })).toHaveTextContent('Incorrect password.');
+        expect(field).toHaveAttribute('aria-invalid', 'true');
+        expect(screen.getByText('Step 1 of 3: Set up the new wallet')).toBeTruthy();
+        expect(generated.phrase).not.toHaveBeenCalled();
+        expect(messaging.addImportedWallet).not.toHaveBeenCalled();
+
+        await reachBackup(context);
+        expect(generated.phrase).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks for the password when it is blank and checks nothing', async () => {
+        const { messaging } = renderMigration();
+        fireEvent.click(screen.getByRole('button', { name: 'Generate Recovery Phrase' }));
+        expect(await screen.findByRole('alert', { name: 'Form errors' })).toHaveTextContent('Enter your vault password.');
+        expect(messaging.verifyVaultPassword).not.toHaveBeenCalled();
+        expect(generated.phrase).not.toHaveBeenCalled();
+    });
+
+    it('keeps step 1 with a retry message when the password check itself fails', async () => {
+        renderMigration(makeMessaging({
+            verifyVaultPassword: vi.fn().mockRejectedValue(new Error('wallet.verifyVaultPassword: vault password verification is unavailable')),
+        }));
+        fireEvent.change(screen.getByLabelText('Vault password'), { target: { value: 'password1' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Generate Recovery Phrase' }));
+        expect(await screen.findByRole('alert', { name: 'Form errors' })).toHaveTextContent("Couldn't check your password. Try again.");
+        expect(document.body.textContent).not.toMatch(/verifyVaultPassword/);
+        expect(generated.phrase).not.toHaveBeenCalled();
+    });
+
+    it('checks once for a double submit and saves with the password it checked', async () => {
+        let release;
+        const messaging = makeMessaging({
+            verifyVaultPassword: vi.fn(() => new Promise((resolve) => { release = resolve; })),
+        });
+        renderMigration(messaging);
+        const field = screen.getByLabelText('Vault password');
+        fireEvent.change(field, { target: { value: 'password1' } });
+        const form = field.closest('form');
+        await act(async () => {
+            fireEvent.submit(form);
+            fireEvent.submit(form);
+        });
+        await waitFor(() => expect(messaging.verifyVaultPassword).toHaveBeenCalledTimes(1));
+        fireEvent.change(field, { target: { value: 'typed-later' } });
+        await act(async () => release({ ok: true }));
+
+        expect(await screen.findByText('Step 2 of 3: Write down the phrase')).toBeTruthy();
+        expect(generated.phrase).toHaveBeenCalledTimes(1);
+        fireEvent.click(screen.getByRole('button', { name: 'Back to previous screen' }));
+        expect(await screen.findByLabelText('Vault password')).toHaveValue('password1');
     });
 
     it('explains the unchecked backup confirmation and creates nothing', async () => {

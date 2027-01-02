@@ -93,7 +93,7 @@ describe('GatedPublishForm multipart review', () => {
             target: { files: [new File([new Uint8Array(20_000)], 'members|.bin', { type: 'application/octet-stream' })] },
         });
         expect(await screen.findByText("File name can't contain | or ;")).toBeInTheDocument();
-        expect(fileInput).toHaveAttribute('aria-invalid', 'true');
+        expect(screen.getByRole('textbox', { name: 'File name' })).toHaveAttribute('aria-invalid', 'true');
         expect(screen.queryByText("File name, title, and memo can't contain | or ; characters.")).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Publish File' }));
         expect(screen.queryByRole('button', { name: 'Sign and Publish' })).toBeNull();

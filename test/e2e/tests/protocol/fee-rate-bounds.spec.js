@@ -39,15 +39,13 @@ test('a custom fee rate above the chain maximum is refused on a 360 px compose f
     await main.getByLabel('Address', { exact: true }).fill(RECIPIENT);
     await main.getByLabel('Message', { exact: true }).fill('Fee bound check.');
     // The Fees section starts closed; its slider's last stop is Custom, which
-    // opens the Network fee line's one editor (G113) and no rate box.
+    // opens the one fee editor, the rate.
     await openFormSection(main, 'Speed and Fees');
     await main.getByRole('slider', { name: 'Network fee' }).press('End');
-    await expect(main.getByRole('textbox', { name: /^Custom fee rate/ })).toHaveCount(0);
 
-    // A BTC estimate assumes 250 vB: 1 BTC is far above the 1,000 sat/vB
-    // ceiling, and 0.000005 BTC is 2 sat/vB.
-    const fee = main.getByRole('textbox', { name: /^Network fee amount/ });
-    await fee.fill('1');
+    const fee = main.getByRole('textbox', { name: 'Custom fee rate (sat/vB)' });
+    await expect(fee).toBeFocused();
+    await fee.fill('1001');
     await expect(main.getByRole('alert').filter({ hasText: /no higher than/ })).toBeVisible();
     await expect(fee).toHaveAttribute('aria-invalid', 'true');
     expect(await fee.evaluate((input) => input.validationMessage)).toMatch(/^Enter a rate no higher than/);
@@ -55,6 +53,8 @@ test('a custom fee rate above the chain maximum is refused on a 360 px compose f
     const { scrollWidth, clientWidth } = await documentOverflow(page);
     expect(scrollWidth, 'the document scrolls sideways').toBeLessThanOrEqual(clientWidth + 1);
 
-    await fee.fill('0.000005');
+    // The estimate assumes 250 vB, so 2 sat/vB costs 500 sats.
+    await fee.fill('2');
     expect(await fee.evaluate((input) => input.validationMessage)).toBe('');
+    await expect(main.locator('[data-fees-row="network"]')).toContainText('0.000005');
 });

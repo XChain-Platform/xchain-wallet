@@ -31,7 +31,7 @@ function config(overrides = {}) {
         scheme: 'p2wsh-multisig',
         threshold: 2,
         cosigners: [
-            cosigner('Alice', KEY_A),
+            { ...cosigner('Alice', KEY_A), origin: 'local' },
             cosigner('Bob', KEY_B),
             cosigner('Carol', KEY_C),
         ],
@@ -59,6 +59,7 @@ it('returns a deterministic address and metadata from the default config', async
         multisigConfigId: 'config-1', address: 'tb1qdeterministic',
         scheme: 'p2wsh-multisig', threshold: 2, cosignerCount: 3,
         cosignerNames: ['Alice', 'Bob', 'Carol'],
+        localPublicKey: KEY_A,
         schemeLabel: '2-of-3 SegWit multi-signature (lower fees)',
         redeemScript: null, witnessScript: '52210211ae', outputPubkey: null,
     });

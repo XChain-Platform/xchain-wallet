@@ -88,6 +88,30 @@ async function harness() {
     };
 }
 
+describe('wallet.verifyVaultPassword', () => {
+    it('refuses a wrong password and leaves the wallet list as it was', async () => {
+        const env = await harness();
+        const before = await env.vault.wallets.list();
+
+        const refused = await env.host.handle({
+            type: 'wallet.verifyVaultPassword', request: { password: WRONG_PASSWORD },
+        });
+        expect(refused).toMatchObject({ ok: false, error: { name: 'InvalidPasswordError' } });
+        const blank = await env.host.handle({ type: 'wallet.verifyVaultPassword', request: { password: '' } });
+        expect(blank.ok).toBe(false);
+
+        const accepted = await env.host.handle({
+            type: 'wallet.verifyVaultPassword', request: { password: PASSWORD },
+        });
+        expect(accepted).toMatchObject({ ok: true, result: { ok: true } });
+
+        // Neither answer writes a wallet or unlocks a signer.
+        expect(await env.vault.wallets.list()).toEqual(before);
+        expect(env.signerPool.size()).toBe(0);
+        env.vault.close();
+    });
+});
+
 describe('wallet.add.import vault password', () => {
     it('rejects a wrong password before writing a wallet record', async () => {
         const env = await harness();

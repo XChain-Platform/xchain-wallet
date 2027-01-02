@@ -11,8 +11,8 @@
 // Internal: which address type does THIS wallet default to on a chain?
 //
 // `descriptor.defaultAddressType` answers that for a BIP39 wallet and
-// only for a BIP39 wallet. A `counterwallet-legacy` wallet defaults to
-// the address type Counterwallet showed first (p2pkh), because that is
+// only for a BIP39 wallet. A FreeWallet wallet of either format defaults to
+// the address type FreeWallet and Counterwallet show first (p2pkh), because that is
 // where a migrating user's balances are.
 //
 // This lives in one place because the answer is read at nearly a dozen
@@ -22,14 +22,15 @@
 // reports "no addresses on this chain".
 
 import { COUNTERWALLET_DEFAULT_ADDRESS_TYPE } from '../crypto/index.js';
+import { isFreeWalletFormat } from '../schemas/constants.js';
 
 /**
  * @param {import('../registry/validate.js').ChainDescriptor} descriptor
- * @param {'bip39' | 'counterwallet-legacy' | 'wif-only' | undefined} format
+ * @param {'bip39' | 'counterwallet-legacy' | 'freewallet-bip39' | 'wif-only' | undefined} format
  * @returns {string}
  */
 export function defaultAddressTypeForFormat(descriptor, format) {
-    if (format === 'counterwallet-legacy') return COUNTERWALLET_DEFAULT_ADDRESS_TYPE;
+    if (isFreeWalletFormat(format)) return COUNTERWALLET_DEFAULT_ADDRESS_TYPE;
     return descriptor.defaultAddressType;
 }
 

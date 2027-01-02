@@ -89,7 +89,7 @@ export async function createWallet(opts) {
  * @param {string} opts.mnemonic
  * @param {string} [opts.name]
  * @param {string} [opts.bip39Passphrase]
- * @returns {Promise<{ format: 'bip39' | 'counterwallet-legacy', walletName: string }>}
+ * @returns {Promise<{ format: 'bip39' | 'freewallet-bip39' | 'counterwallet-legacy', walletName: string }>}
  */
 export async function importMnemonic(opts) {
     const { importMnemonicLocal } = await loadHostBridge();
@@ -153,6 +153,16 @@ export function addImportedWallet(opts) {
 }
 
 /**
+ * Check the password that opens this device's wallets, writing nothing.
+ * Rejects with `InvalidPasswordError` when it is not that password.
+ *
+ * @param {{ password: string }} opts
+ */
+export function verifyVaultPassword(opts) {
+    return /** @type {any} */ (sendMessage('wallet.verifyVaultPassword', opts));
+}
+
+/**
  * Add a hardware wallet (keys stay on the device) to the open vault.
  *
  * @param {{ name: string, device: { vendor: string, model: string, deviceIdentifier: string, firmwareVersion: string | null },
@@ -187,6 +197,17 @@ export async function createHardwareWallet(opts) {
 export async function hardwareBalances(opts) {
     const { hardwareBalancesLocal } = await loadHostBridge();
     return hardwareBalancesLocal(opts);
+}
+
+/**
+ * Whether each address was ever used, asked before a phrase is imported.
+ *
+ * @param {{ items: Array<{ chainId: string, address: string }> }} opts
+ * @returns {Promise<Array<{ chainId: string, address: string, used: boolean | null }>>}
+ */
+export async function addressUsage(opts) {
+    const { addressUsageLocal } = await loadHostBridge();
+    return addressUsageLocal(opts);
 }
 
 /** @param {{ token: string }} opts */
@@ -715,7 +736,7 @@ export function unpairPartnerRequest() {
  * caller is responsible for the reveal-screen guardrails.
  *
  * @param {{ walletId: string, password: string }} opts
- * @returns {Promise<{ mnemonic: string, format: 'bip39' | 'counterwallet-legacy', passphraseEnabled: boolean }>}
+ * @returns {Promise<{ mnemonic: string, format: 'bip39' | 'freewallet-bip39' | 'counterwallet-legacy', passphraseEnabled: boolean }>}
  */
 export function revealMnemonicRequest(opts) {
     return /** @type {any} */ (sendMessage('wallet.revealMnemonic', opts));

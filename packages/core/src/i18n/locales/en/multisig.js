@@ -40,6 +40,7 @@ const messages = {
     'multisig.share.copyPayload': 'Copy Cosigner Share Details',
     'multisig.share.xpub': 'Account public key',
     'multisig.share.account': 'Account {path}',
+    'multisig.sharedAddressNotice': "Sending from a shared address isn't available in this version yet. Please don't send coins to it for now. Everyone who shares it should keep their recovery phrase.",
     'multisig.overCeilingNotice':
         "This multisig has more cosigners than its address type supports, so funds sent to it can't be spent.",
     'multisig.share.publicKey': 'Public key',
@@ -115,6 +116,7 @@ const messages = {
     'multisig.send.needsSignatures': 'Needs {threshold} of {cosignerCount} signatures',
     'multisig.send.networkHelp': 'The network this multisig address belongs to; a multisig address lives on one network only.',
     'multisig.send.fromHelp': 'The shared multisig address the coins leave from, once enough cosigners have signed.',
+    'multisig.send.coinsInUse': 'Every coin that covers this payment is used by another signing session. Finish or cancel that session, then try again.',
     'multisig.send.toHelp': 'The address that receives the coins after enough cosigners sign.',
     'multisig.send.amountHelp': 'How many coins the recipient gets from the multisig address.',
 };

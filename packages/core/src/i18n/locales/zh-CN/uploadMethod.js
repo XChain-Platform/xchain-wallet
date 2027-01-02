@@ -17,6 +17,7 @@ const messages = {
     'uploadMethod.standardDescription': '原有方式：将文件拆分到多个小型脚本输出中。',
     'uploadMethod.cheapest': '最便宜',
     'uploadMethod.fee': '网络费用约为 {amount} {ticker}',
+    'uploadMethod.feeAfterFile': '选择文件后显示',
     'uploadMethod.multipartPending': '正在计算分段和费用。',
     'uploadMethod.reason.hardware': '硬件钱包还无法签署揭示交易。',
     'uploadMethod.reason.watcher': '由另一部手机签名时不可用：该手机无法签署揭示交易。',

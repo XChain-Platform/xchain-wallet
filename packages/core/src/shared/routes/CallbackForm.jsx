@@ -60,6 +60,7 @@ import { useNativeFee } from '../hooks/useNativeFee.js';
 import { useProtocolFeeQuote } from '../hooks/useProtocolFeeQuote.js';
 // The Fees card and its pay-in-native switch render inside FeeSection.
 import { useTokenInfo } from '../hooks/useTokenInfo.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import {
     estimateNativeSendFee,
     estimateNativeSendFeeTiers,
@@ -244,7 +245,7 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
 
     // PC-51: native-coin protocol fee (CALLBACK is quotable); the
     // authoritative price check runs at submit via applyNativeFeePreflight.
-    const nativeFee = useNativeFee(coinTicker);
+    const nativeFee = useNativeFee(coinTicker, { messaging, chainId });
 
     // Token record: the callback config (CALLBACK_TICK/AMOUNT/BLOCK) and
     // owner, used for the payout preview and the block-height gate.
@@ -352,9 +353,7 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
     // are unknown, and the issuer refusal above already says to try again.
     const termsUnread = !!assetInfo?.loadError;
 
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId, chainRegistry }),
         [chainId],
@@ -1049,6 +1048,7 @@ export function CallbackForm({ walletId, onBack, initialChainId, initialTick, in
             <TokenPicker
                 purpose="send"
                 walletId={walletId}
+                from={{ chainId, address: fromAddress?.address }}
                 // CALLBACK recalls a token's supply; the network coin cannot be called back.
                 kindFilter="tokens"
                 kindLocked

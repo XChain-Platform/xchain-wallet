@@ -14,7 +14,7 @@
 // Asserts:
 //   1. Onboarding has one Import entry and no separate FreeWallet button.
 //   2. ImportWallet offers a Wallet type IconSelect. The legacy
-//      `variant="freewallet"` route preselects FreeWallet / PartyWallet there.
+//      `variant="freewallet"` route preselects FreeWallet / Dogewallet / PartyWallet there.
 //   3. MigrateToBip39.jsx exists, exports a single component, runs
 //      through setup, phrase backup, verification, persistence, and
 //      sweep review, reuses IssueTokenForm CSS, and adds the wallet.
@@ -73,8 +73,8 @@ for (const src of [importWallet, walletTypeSelect]) {
     assert.ok(!src.includes("value: 'counterwallet'"), 'ImportWallet has no duplicate Counterwallet wallet type');
 }
 assert.ok(
-    /acceptedWordCounts\s*=\s*isLegacyType\s*\?\s*\[12\]/.test(importWallet),
-    'ImportWallet tightens legacy wallet types to 12 words',
+    /findPhraseWallet\(/.test(importWallet) && /<PhraseWalletQuestion\b/.test(importWallet),
+    'ImportWallet tells a FreeWallet phrase from a standard one, or asks',
 );
 assert.ok(
     /defaultWalletName\s*=\s*['"]Imported Wallet['"]/.test(importWallet),

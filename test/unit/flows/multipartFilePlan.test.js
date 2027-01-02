@@ -169,8 +169,8 @@ describe('multipart funding quotes', () => {
             parts: 26,
             transactions: 55,
             outputs: expect.arrayContaining([expect.any(Number)]),
-            fundingTotal: 25_037_076,
-            fee: 25_007_592,
+            fundingTotal: 25_042_256,
+            fee: 25_012_772,
         });
         expect(quote.outputs).toHaveLength(27);
         expect(quote.outputs.reduce((sum, value) => sum + value, 0)).toBe(quote.fundingTotal);
@@ -187,14 +187,15 @@ describe('multipart funding quotes', () => {
         expect(litecoin.outputs[0]).toBeGreaterThanOrEqual(21_840);
     });
 
-    it('floors a small Standard piece fee at the dust floor', () => {
+    it('leaves a small Standard piece its outputs and the change of both transactions', () => {
         const plan = { parts: [{ bytes: new Uint8Array(10) }], totalParts: 1 };
         const quote = quoteMultipartFile(plan, 1, { type: 'standard', outputFloor: 1_000_000 }, {
             envelopePairVbytes: () => { throw new Error('wrong lane'); },
             standardPairBytes: () => 300,
         });
-        // fee 1,000,000 (floor) + (chunks + 1) floors: manifest 1 chunk-free piece, part 1 chunk.
-        expect(quote.outputs).toEqual([2_000_000, 3_000_000]);
+        // One data output, the reveal's change, and two floors for the commit's fee and change.
+        expect(quote.outputs).toEqual([4_000_000, 4_000_000]);
+        expect(quote.fee).toBe(750);
     });
 
     it('adds one output floor per Standard chunk plus the reveal output', () => {
@@ -203,9 +204,9 @@ describe('multipart funding quotes', () => {
             envelopePairVbytes: () => { throw new Error('wrong lane'); },
             standardPairBytes: (partBytes) => partBytes + 10,
         });
-        expect(quote.outputs).toEqual([2_000, 5_435]);
-        expect(quote.fee).toBe(3_435);
-        expect(quote.fundingTotal).toBe(7_435);
+        expect(quote.outputs).toEqual([4_000, 5_435]);
+        expect(quote.fee).toBe(2_485);
+        expect(quote.fundingTotal).toBe(9_435);
         expect(quote.transactions).toBe(5);
     });
 });

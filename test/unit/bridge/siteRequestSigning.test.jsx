@@ -159,8 +159,11 @@ async function approve(entry) {
         .filter((element) => element && !/oneLine/.test(element.className)).map((element) => element.textContent.trim());
     const password = document.querySelector('input[type=password]');
     if (password) fireEvent.change(password, { target: { value: PASSWORD } });
+    // The window asked for its fee; what counts below is what the approval asks for.
+    const forTheFee = encoded.splice(0);
     fireEvent.click([...document.querySelectorAll('button')].find((button) => /approve/i.test(button.textContent)));
     await wait(120);
+    if (encoded.length) expect(encoded).toEqual(expect.arrayContaining(forTheFee));
     const taken = !approvals.fetch(entry.id);
     if (!taken) approvals.resolve(entry.id, { approved: false });
     cleanup();
@@ -322,7 +325,7 @@ describe('the summary names the ownership an action moves', () => {
     ])('warns about the amount %s gives only when one is due', async (_name, action, warned) => {
         const { screen } = await signPsbt(action);
         expect(screen.includes('Per-fill amount is not positive.')).toBe(warned);
-        expect(screen).not.toContain('Escrow amount is not positive.');
+        expect(screen).not.toContain('Amount for sale is not positive.');
     });
 
     it('names the address a dispenser pays', async () => {
@@ -336,7 +339,7 @@ describe('the summary names the ownership an action moves', () => {
         expect(agentSale.answer.result).toMatchObject({ approved: true });
         expect(agentSale.screen).toContain(`Sell ownership of GOLD for 0.00012 BTC, paid to ${RECIPIENT}`);
         const ordinary = await signPsbt(`DISPENSER|0|BTC|GOLD|1||10|BTC||0.00012|${RECIPIENT}`);
-        expect(ordinary.screen).toContain(`give 1 GOLD per 0.00012 BTC, paid to ${RECIPIENT}`);
+        expect(ordinary.screen).toContain(`1 GOLD for 0.00012 BTC each, paid to ${RECIPIENT}`);
     });
 
     it('names no payee for a dispenser that pays the wallet itself', async () => {
@@ -361,7 +364,7 @@ describe('the summary names the ownership an action moves', () => {
     it('keeps the sentence of an ordinary dispenser and of an ownership order', async () => {
         const dispenser = await signPsbt('DISPENSER|0|BTC|GOLD|1||10|BTC||0.00012');
         expectSignedPsbt(dispenser);
-        expect(dispenser.screen).toContain('lock 10 GOLD, give 1 GOLD per 0.00012 BTC');
+        expect(dispenser.screen).toContain('put 10 GOLD up for sale, 1 GOLD for 0.00012 BTC each');
         const order = await signPsbt('ORDER|0|BTC|GOLD||1|BTC|SILVER|5|0');
         expectSignedPsbt(order);
         expect(order.screen).toContain('ownership of GOLD');

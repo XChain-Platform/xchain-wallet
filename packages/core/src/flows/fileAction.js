@@ -80,8 +80,9 @@ export function fileActionParams({ name, type, title, memo }) {
  */
 export async function fileAction(opts) {
     if (!opts) throw new Error('fileAction: opts is required');
-    if (typeof opts.name !== 'string' || opts.name.trim().length === 0) {
-        throw new Error('fileAction: name is required');
+    // The chain records a file with an empty name, so only a missing one is refused.
+    if (typeof opts.name !== 'string') {
+        throw new Error('fileAction: name must be text');
     }
     if (typeof opts.type !== 'string' || opts.type.trim().length === 0) {
         throw new Error('fileAction: type (MIME) is required');
@@ -113,7 +114,7 @@ export async function fileAction(opts) {
     const pendingTxMeta = opts.trackPendingTx === false ? undefined : {
         fromAddress: source.address,
         toAddress: null,
-        actionSummary: `Upload file ${params.NAME} (${opts.rawData.length} bytes)`,
+        actionSummary: `Upload file ${params.NAME ? `${params.NAME} ` : ''}(${opts.rawData.length} bytes)`,
     };
 
     return submitAction({

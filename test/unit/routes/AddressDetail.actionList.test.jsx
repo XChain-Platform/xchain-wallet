@@ -64,7 +64,7 @@ describe('View Address actions (G101, G102)', () => {
         expect(list.tagName).toBe('UL');
         const rows = within(list).getAllByRole('listitem');
         expect(rows.map((row) => row.querySelector('button')?.firstChild?.nextSibling?.firstChild?.textContent)).toEqual([
-            'Receive', 'Edit label', 'On-chain prefs', 'Hide', 'Set active', 'Secret key', 'Explorer', 'Delete',
+            'Set active', 'Receive', 'Edit label', 'On-chain prefs', 'Hide', 'Secret key', 'Explorer', 'Delete',
         ]);
         // Every row has its tinted icon square and a line saying what it does.
         for (const row of rows) {

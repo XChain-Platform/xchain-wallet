@@ -110,6 +110,7 @@ export async function fillPairAnotherPhone(page, { words, name, password, wallet
 async function addModeWalletByPairing(page, words, { name, password, walletMode }) {
     await fillPairAnotherPhone(page, { words, name, password, walletMode });
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    await answerPhraseWalletQuestion(page, page.getByRole('button', { name: 'Copy Pairing Code' }));
     // The wallet exists in its mode once this phone's pairing code is built.
     await expect(page.getByRole('button', { name: 'Copy Pairing Code' }),
         `the pairing page did not add "${name}" in ${walletMode} mode`)
@@ -1128,6 +1129,19 @@ export async function dismissIntroCarousel(page) {
 }
 
 /**
+ * Answers "Which wallet?" with the standard wallet, when an
+ * import asks. It asks about a phrase no explorer has seen used or could check,
+ * which is every phrase these specs make. `next` is what follows when it does not.
+ */
+export async function answerPhraseWalletQuestion(page, next) {
+    const question = page.getByRole('heading', { name: 'Which wallet?', exact: true });
+    await expect(question.or(next).first()).toBeVisible({ timeout: KDF_STEP_MS });
+    if (!await question.isVisible()) return;
+    await page.getByRole('button', { name: /^XChain Wallet, PartyWallet or another wallet/ }).click();
+    await expect(question).toBeHidden({ timeout: KDF_STEP_MS });
+}
+
+/**
  * Acknowledges the Automatic Donations notice shown at the end of
  * onboarding, then (by default) turns donations off in Settings.
  *
@@ -1159,6 +1173,7 @@ export async function dismissIntroCarousel(page) {
  */
 export async function acknowledgeDonationNotice(page, ads = 'off', { waitForBalances = true } = {}) {
     const notice = page.getByRole('heading', { name: 'Automatic Donations', exact: true });
+    await answerPhraseWalletQuestion(page, notice.or(createdWalletShell(page, waitForBalances)));
     const outcome = await Promise.race([
         notice.waitFor({ state: 'visible', timeout: KDF_STEP_MS }).then(() => 'notice'),
         createdWalletShell(page, waitForBalances)

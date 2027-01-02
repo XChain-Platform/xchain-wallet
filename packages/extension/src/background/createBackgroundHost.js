@@ -58,6 +58,8 @@ import {
     BROADCAST_QUEUE_UNAVAILABLE_NAME,
     broadcastQueueUnavailableMessage,
     checkInputLiveness,
+    CHANGE_NOT_READY_CODE,
+    changeNotReadyMessage,
     COINS_HELD_NAME,
     coinsSetAsideMessage,
     inputAddresses,
@@ -104,6 +106,7 @@ import {
     removeBlockedOrigin,
 } from '@xchain-wallet/core/flows/blocklist.js';
 import { planRbfReplacement, RbfPlanError } from '@xchain-wallet/core/flows/rbfPlan.js';
+import { isFeeFarAboveRate } from '@xchain-wallet/core/flows/psbtFeeRate.js';
 import { sigopAdjustedVsize } from '@xchain-wallet/core/flows/txVsize.js';
 import {
     CPFP_DESCRIPTOR_PARITY_ACTIVATION_HEIGHTS,
@@ -158,9 +161,11 @@ import { assertRevealSpendsCommitLegs } from '../../../core/src/sdk/p2shRevealIn
 import { broadcastWatcherBundle } from '@xchain-wallet/core/flows/broadcastWatcherBundle.js';
 import { spentInputsVerdict } from '@xchain-wallet/core/flows/deployLegWait.js';
 import { MAYBE_LANDED_MESSAGE, isOnNetwork } from '@xchain-wallet/core/flows/landedLookup.js';
+import { coinsInMultisigSessions } from '@xchain-wallet/core/flows/multisigCoins.js';
 import { configureEnvelopeRecoveryStorage } from '@xchain-wallet/core/shared/utils/envelopeRecoveryMemory.js';
-import { MessageHost } from './MessageHost.js';
+import { MessageHost, serializeError } from './MessageHost.js';
 import { registerBridgeHandlers } from '../bridge/handlers.js';
+import { createSiteBuilds, inTime } from '../bridge/siteBuild.js';
 import {
     notifyAccountsChanged,
     notifyDisconnectedSites,
@@ -184,6 +189,7 @@ import {
     rawTxOutpoints,
     soldNames,
 } from './ownSpends.js';
+import { createSentCoins } from './sentCoins.js';
 import { createLockedSendOutcomeStore, finishPatchFor } from './lockedSendOutcomes.js';
 import { createSignThrottleStorage } from './signThrottleStorage.js';
 import { createLogConsoleStorage } from './logConsoleStorage.js';
@@ -202,6 +208,7 @@ import {
 } from './labelSyncRestoreTasks.js';
 import { createAddressDiscoveryTask } from './addressDiscoveryTask.js';
 import { createReleaseFeedHandler } from './releaseFeedFetch.js';
+import { createTokenIconHandlers } from './tokenIconFetch.js';
 import { memoizeRetryablePromise } from '@xchain-wallet/core/shared/utils/memoizeRetryablePromise.js';
 import { InvalidPasswordError } from './walletUnlock.js';
 import { BETTING_SPENDING_ACTION_NAMES, registerBettingHostRoutes } from './bettingHostRoutes.js';
@@ -2021,7 +2028,8 @@ export function createBackgroundHost(deps) {
     // from this wallet is refused before signing.
     async function withSpendClaim(req, deps, run) {
         const chainId = req?.chainId;
-        const route = createRouteClaims(ownSpends, queuedOutpoints);
+        // A bundle sent again names its own first step, whose coins it may use.
+        const route = createRouteClaims(ownSpends, (id) => queuedOutpoints(id, req?.resendsTxid));
         let sdk = null;
         try { sdk = deps?.sdkRegistry?.get?.(chainId) ?? null; } catch { sdk = null; }
         const names = soldNames(req?.params);
@@ -2069,19 +2077,19 @@ export function createBackgroundHost(deps) {
     // decrypting its wallet. Admission still has to hold its inputs when that
     // wallet is unreadable. A table read failure refuses the claim rather than
     // treating an unknown inventory as empty.
-    async function durableQueuedRecords() {
+    async function durableRecords(...statuses) {
         const findBy = hostDeps.vault?.pendingTxs?.findBy;
         // Lightweight vault adapters without a PendingTx collection cannot
         // contain durable queued records. A present collection that refuses a
         // read is different and must fail closed below.
         if (typeof findBy !== 'function') return [];
         try {
-            const queued = await findBy.call(hostDeps.vault.pendingTxs, 'status', 'queued');
-            const broadcasting = await findBy.call(hostDeps.vault.pendingTxs, 'status', 'broadcasting');
-            return [
-                ...(Array.isArray(queued) ? queued : []),
-                ...(Array.isArray(broadcasting) ? broadcasting : []),
-            ];
+            const found = [];
+            for (const status of statuses) {
+                const records = await findBy.call(hostDeps.vault.pendingTxs, 'status', status);
+                if (Array.isArray(records)) found.push(...records);
+            }
+            return found;
         } catch (cause) {
             throw Object.assign(new Error('Queued transactions could not be checked. Try again.'), {
                 name: 'QueuedSendCheckFailedError',
@@ -2089,6 +2097,8 @@ export function createBackgroundHost(deps) {
             });
         }
     }
+
+    const durableQueuedRecords = () => durableRecords('queued', 'broadcasting');
 
     function durableRecordChainId(record) {
         return hostDeps.chainRegistry?.chainIdFor?.(record?.chain, record?.network) ?? '';
@@ -2127,6 +2137,15 @@ export function createBackgroundHost(deps) {
             .flatMap((record) => rawTxOutpoints(record?.txHex));
     }
 
+    // The coins of transactions already sent, for as long as their records wait for
+    // a block (see sentCoins.js).
+    const sentOutpoints = createSentCoins({
+        sentRecords: async (chainId) => (await durableRecords('broadcast'))
+            .filter((record) => durableRecordChainId(record) === chainId),
+        sdkFor: (chainId) => sdkOf(hostDeps.sdkRegistry, chainId),
+        txidOfRaw,
+    });
+
     // The wallets still in the vault, or null when they cannot be read.
     async function knownWalletIds() {
         try { return new Set((await hostDeps.vault.wallets.list()).map((wallet) => wallet.id)); } catch { return null; }
@@ -2161,7 +2180,10 @@ export function createBackgroundHost(deps) {
         await loadedQueueInventory();
         const live = liveQueuedOutpoints(chainId, exceptTxid);
         const durable = await durableQueuedOutpoints(chainId, exceptTxid);
-        return [...live, ...durable, ...await largeSendOutpoints(chainId, exceptTxid)];
+        return [
+            ...live, ...durable,
+            ...await largeSendOutpoints(chainId, exceptTxid), ...await sentOutpoints(chainId, exceptTxid),
+        ];
     }
 
     async function enqueueQueuedOutpoints(chainId, exceptTxid = '') {
@@ -2171,6 +2193,7 @@ export function createBackgroundHost(deps) {
             ...liveQueuedOutpoints(chainId, exceptTxid),
             ...await durableQueuedOutpoints(chainId, exceptTxid),
             ...await largeSendOutpoints(chainId, exceptTxid),
+            ...await sentOutpoints(chainId, exceptTxid),
         ];
     }
 
@@ -2547,10 +2570,17 @@ export function createBackgroundHost(deps) {
         return { exists: (await vault.wallets.get(id)) !== null };
     });
 
+    // Site requests still waiting for change: a wallet switch ends them, and so
+    // does the removal of the address they spend from.
+    const waitingForChange = new Map();
+
     // The wallet UI names the wallet the user just selected, so connected
     // sites can get accountsChanged with that wallet's granted accounts.
     host.register('wallet.setActive', async (req, { vault }) => {
         const result = await announceWalletSwitch(req, vault, bridgeEvents);
+        const ended = [...waitingForChange.keys()];
+        waitingForChange.clear();
+        await Promise.all(ended.map((id) => approvals.resolve(id, { approved: false })));
         await publishSurfaceState('wallet', { walletId: req.walletId });
         return result;
     });
@@ -2774,6 +2804,22 @@ export function createBackgroundHost(deps) {
         // Returns boolean; never holds the signer beyond this call.
         const signer = await unlockWallet({ ...req, vault, chainRegistry, sdkRegistry });
         signer.lock();
+        return { ok: true };
+    });
+
+    // The check wallet.add.import runs before it saves, on its own, so a screen
+    // can refuse a wrong password before it shows a new recovery phrase.
+    // Writes nothing and unlocks nothing.
+    host.register('wallet.verifyVaultPassword', async (req, { vault, vaultKeyring }) => {
+        if (typeof req?.password !== 'string' || req.password.length === 0) {
+            throw new Error('wallet.verifyVaultPassword: password is required');
+        }
+        if (typeof vaultKeyring?.verifyPassword !== 'function') {
+            throw new Error('wallet.verifyVaultPassword: vault password verification is unavailable');
+        }
+        if (!await vaultKeyring.verifyPassword(req.password, vault)) {
+            throw new InvalidPasswordError();
+        }
         return { ok: true };
     });
 
@@ -4285,6 +4331,7 @@ export function createBackgroundHost(deps) {
             return {
                 maxSats: '0', feeSats: '0', inputSats: '0', otherOutputSats: '0', source: 'encoder-quote', coinsHeld: true,
                 ...(err.largeSend ? { heldForLargeSend: true } : {}),
+                ...(err.code === CHANGE_NOT_READY_CODE ? { changePending: true } : {}),
             };
         }
 
@@ -4316,7 +4363,13 @@ export function createBackgroundHost(deps) {
         const free = rows.filter((row) => !taken.has(coinKey(row)));
         if (free.length === rows.length) return null;
         const largeSend = new Set(held.filter((coin) => coin.largeSend).map(coinKey));
-        return { free, setAside: rows.filter((row) => largeSend.has(coinKey(row))) };
+        // Every coin went out with a send of this wallet, so only its change is missing.
+        const waiting = new Set(held.filter((coin) => !coin.sent).map(coinKey));
+        return {
+            free,
+            setAside: rows.filter((row) => largeSend.has(coinKey(row))),
+            changePending: free.length === 0 && !rows.some((row) => waiting.has(coinKey(row))),
+        };
     }
 
     // The address's spendable outputs split by whether a claim, a queued send or an
@@ -4411,8 +4464,11 @@ export function createBackgroundHost(deps) {
         return next;
     }
 
-    function heldCoinsError({ setAside }) {
+    function heldCoinsError({ setAside, changePending }) {
         if (setAside.length > 0) return coinsSetAsideError('all');
+        if (changePending) {
+            return Object.assign(new Error(changeNotReadyMessage()), { name: COINS_HELD_NAME, code: CHANGE_NOT_READY_CODE });
+        }
         return Object.assign(
             new Error('Every coin at this address is held by another send. Wait for it to broadcast or discard it, then try again.'),
             { name: COINS_HELD_NAME },
@@ -4532,7 +4588,8 @@ export function createBackgroundHost(deps) {
         );
         const actionDecoder = await loadActionDecoder();
         const withListDescriptions = actionDecoder.withListRemovalDescriptions(described, parsed);
-        return actionDecoder.withContractCallDescriptions(withListDescriptions, parsed);
+        const withCalls = actionDecoder.withContractCallDescriptions(withListDescriptions, parsed);
+        return actionDecoder.withDispenserSaleDescriptions(withCalls, parsed);
     });
 
     // Re-price a composed action's native-coin protocol fee at Approve
@@ -4562,7 +4619,10 @@ export function createBackgroundHost(deps) {
         // compose, never compose's own quote reused or served from the cache.
         const rawQuote = await flows.explorerFreshScope(
             sdk,
-            () => sdk.quoteNativeFee(actionString, { source: req?.source }),
+            () => sdk.quoteNativeFee(actionString, {
+                source: req?.source,
+                ...(req?.feeMode === 'xchain' ? { feeMode: 'xchain' } : {}),
+            }),
         );
         const quote = await flows.selectDeployConstructorFee(rawQuote, {
             sdk,
@@ -4626,7 +4686,8 @@ export function createBackgroundHost(deps) {
             }
             const rawQuote = await sdk.quoteNativeFee(
                 { action: actionData.action, params: actionData.params },
-                { source: req.source },
+                // A contract call is priced by the lane that pays for its gas.
+                { source: req.source, ...(req.feeMode === 'xchain' ? { feeMode: 'xchain' } : {}) },
             );
             const selected = await flows.selectDeployConstructorFee(rawQuote, {
                 sdk, action: actionData.action, params: actionData.params,
@@ -7192,6 +7253,7 @@ export function createBackgroundHost(deps) {
                     presentation = typeof sdk.decoder.describe === 'function'
                         ? sdk.decoder.describe(described, { chainId, chainRegistry })
                         : null;
+                    presentation = (await loadActionDecoder()).withDispenserSaleDescriptions(presentation, described);
                 } catch {
                     presentation = null;
                 }
@@ -8440,7 +8502,11 @@ export function createBackgroundHost(deps) {
     });
 
     host.register('multisigSign.startSend', async (req, { vault, sdkRegistry }) => {
-        return startMultisigSend({ ...req, vault, sdkRegistry });
+        const chainId = req?.chainId;
+        return startMultisigSend({
+            ...req, vault, sdkRegistry,
+            heldCoins: [...await ownSpends.heldOutpoints(chainId), ...await queuedOutpoints(chainId)],
+        });
     });
 
     host.register('multisigSign.importRequest', async (req, { vault, sdkRegistry }) => {
@@ -8474,7 +8540,28 @@ export function createBackgroundHost(deps) {
     });
 
     host.register('multisigSign.finalize', async (req, { vault, chainRegistry, sdkRegistry }) => {
-        return finalizeMultisigSigningSession({ ...req, vault, chainRegistry, sdkRegistry });
+        const run = () => finalizeMultisigSigningSession({ ...req, vault, chainRegistry, sdkRegistry });
+        const session = req?.broadcast === true ? await getMultisigSigningSession({ ...req, vault }) : null;
+        if (session?.status !== 'finalized') return run();
+        // A signed payment claims its coins before it goes out, like every send (see
+        // ownSpends.js), and never over a coin another session's payment already spent.
+        const { chainId, finalizedTxHex } = session;
+        const coins = rawTxOutpoints(finalizedTxHex);
+        const txid = txidOfRaw(finalizedTxHex);
+        const sent = (await coinsInMultisigSessions({ vault, sdk: sdkOf(sdkRegistry, chainId), chainId, coins }))
+            .filter((coin) => coin.sent && coin.sentTxid !== txid);
+        const claim = await ownSpends.claim(chainId, coins, {
+            queued: [...await queuedOutpoints(chainId, txid), ...sent], txid,
+        });
+        let wentOut = false;
+        try {
+            const result = await run();
+            wentOut = result?.status === 'broadcast';
+            return result;
+        } finally {
+            if (wentOut) await ownSpends.keep(claim, txid);
+            else await ownSpends.release(claim);
+        }
     });
 
     // §22.3 + §42.9 local-cosigner contribution (Step 21). Unlocks
@@ -8730,7 +8817,7 @@ export function createBackgroundHost(deps) {
     });
 
     host.register('alertInbox.list', async () => getDefaultAlertInbox().list());
-    host.register('alertInbox.markRead', async (req) => getDefaultAlertInbox().markRead(req?.id));
+    host.register('alertInbox.markRead', async (req) => getDefaultAlertInbox().markRead(req?.id, req?.alert));
     host.register('alertInbox.markAllRead', async () => getDefaultAlertInbox().markAllRead());
 
     // §40.10 Advanced Actions Form: generic "submit any action"
@@ -8918,7 +9005,8 @@ export function createBackgroundHost(deps) {
         const native = shape?.native;
         if (!native || typeof chainId !== 'string' || typeof address !== 'string') return shape;
         const coins = await heldCoinsAt(chainId, address, sdkRegistry);
-        if (!coins) return shape;
+        // The netted balance already took off what the sends that went out spent.
+        if (!coins || coins.changePending) return shape;
         const { free, setAside } = coins;
         let freeSats = 0n;
         let offered;
@@ -9118,6 +9206,11 @@ export function createBackgroundHost(deps) {
     // request field is read; the handler fetches its one fixed address.
     host.register('updates.releaseFeed', createReleaseFeedHandler());
 
+    // Each token's own icon, from the explorer in force for its chain.
+    const tokenIcons = createTokenIconHandlers();
+    host.register('tokenIcons.index', tokenIcons.index);
+    host.register('tokenIcons.picture', tokenIcons.picture);
+
     host.register('prices.native', async (req, { vault }) => {
         try {
             const settings = await vault.settings.get();
@@ -9153,6 +9246,10 @@ export function createBackgroundHost(deps) {
             return data;
         });
     }
+    const siteBuilds = createSiteBuilds({
+        vault: hostDeps.vault, chainRegistry: hostDeps.chainRegistry, sdkRegistry: hostDeps.sdkRegistry, freeCoins: withoutHeldCoins,
+        nameRefusal: (err, chainId, from) => namingSetAsideCoins(err, chainId, { from }, hostDeps.sdkRegistry),
+    });
     if (approvals && typeof approvals.resolve === 'function') {
         host.register('approval.resolve', async (req) => {
             const id = /** @type {any} */ (req)?.id;
@@ -9163,8 +9260,68 @@ export function createBackgroundHost(deps) {
             if (!result || typeof result !== 'object') {
                 throw new Error('approval.resolve: result object is required');
             }
+            const buildKey = result.approved === true ? /** @type {any} */ (approvals.fetch?.(id))?.payload?.buildKey : null;
+            const verdict = buildKey ? await siteBuilds.approve(buildKey, {
+                networkFeeSats: result.shownNetworkFeeSats,
+                protocolFeeSats: result.approvedNativeFeeSats,
+                paidBefore: result.shownPaidBefore,
+            }) : 'ready';
+            if (verdict !== 'ready') {
+                // The request stays open, and its window shows what is new for another approval.
+                throw Object.assign(new Error('Nothing was signed. Review the request again.'), {
+                    name: verdict === 'paidBefore' ? 'RequestPaidBeforeError' : 'RequestChangedError',
+                });
+            }
             const ok = await approvals.resolve(id, result);
             return { resolved: ok };
+        });
+    }
+    if (approvals && typeof approvals.fetch === 'function') {
+        // For the approval window only: whether an open site action has to wait for
+        // the change of this wallet's last send. Chain and address come from the
+        // parked request, and the name is outside `bridge.*`, so no page can ask.
+        host.register('utxos.changePending', async (req, { vault, sdkRegistry }) => {
+            const id = /** @type {any} */ (req)?.id;
+            const parked = typeof id === 'string' ? /** @type {any} */ (approvals.fetch(id)) : null;
+            const address = parked?.kind === 'signAction' ? parked.payload?.payload?.from?.address : null;
+            if (typeof address !== 'string' || !address) return { changePending: false };
+            const known = (await vault.addresses.list()).some((row) => row.address === address);
+            if (!known && waitingForChange.get(id) === true) {
+                waitingForChange.delete(id);
+                await approvals.resolve(id, { approved: false });
+                return { changePending: false };
+            }
+            const coins = await heldCoinsAt(parked.payload.chainId, address, sdkRegistry);
+            const changePending = coins?.changePending === true;
+            if (changePending) waitingForChange.set(id, known);
+            else waitingForChange.delete(id);
+            return { changePending };
+        });
+    }
+
+    if (approvals && typeof approvals.fetch === 'function') {
+        // For the approval window only, like utxos.changePending: the network fee of
+        // the request it shows, whether that is far above the wallet's own rate, the id of
+        // the same payment when it already went out, and why a payment cannot be built.
+        host.register('approval.networkFee', async (req, { chainRegistry }) => {
+            const id = /** @type {any} */ (req)?.id;
+            const parked = typeof id === 'string' ? /** @type {any} */ (approvals.fetch(id)) : null;
+            const composed = parked?.kind === 'signAction' ? await siteBuilds.show(parked.payload?.buildKey) : null;
+            const refusal = parked?.kind === 'signAction' && !composed ? siteBuilds.refusal(parked.payload?.buildKey) : null;
+            const psbts = parked?.kind === 'signPsbt' ? [parked.payload?.payload?.psbtHex] : [composed?.psbt, composed?.revealPsbt];
+            return {
+                feeSats: composed?.networkFeeSats == null ? null : String(composed.networkFeeSats),
+                paidBefore: composed ? await inTime(siteBuilds.paidBefore(parked.payload.buildKey)) : null,
+                farAboveRate: await inTime(isFeeFarAboveRate({
+                    psbts,
+                    chainId: parked?.payload?.chainId,
+                    chainRegistry,
+                    messaging: {
+                        estimateFee: async (request) => (await host.handle({ type: 'sdk.estimateFee', request })).result,
+                    },
+                })) === true,
+                ...(refusal ? { refusal: serializeError(refusal).error } : {}),
+            };
         });
     }
 
@@ -9255,6 +9412,7 @@ export function createBackgroundHost(deps) {
                     ...req,
                     chainId: bundle.chainId,
                     prebuiltPsbt: { psbtHex: bundle.commitPsbtHex },
+                    resendsTxid: bundle.commitTxid,
                 };
             }
             const chainId = claimReq?.chainId ?? claimReq?.preparation?.chainId;
@@ -9292,6 +9450,8 @@ export function createBackgroundHost(deps) {
         signThrottleReady: whenSignThrottleReady,
         getAssetUrl,
         enqueueOnBroadcastFailure,
+        // Approvals without a window of this wallet have nowhere to show a fee.
+        siteBuilds: typeof approvals?.fetch === 'function' && typeof approvals.resolve === 'function' ? siteBuilds : undefined,
     });
     // A dApp SEND or SWEEP builds its PSBT after the approval and claims its
     // coins there, before it signs. A page names no reviewed PSBT to claim.

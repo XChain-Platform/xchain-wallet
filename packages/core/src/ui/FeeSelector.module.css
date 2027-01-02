@@ -322,12 +322,6 @@
     opacity: 1;
 }
 
-/* Exact-fee input: same chrome as the rate input, wider to fit a
-   coin-scale decimal (e.g. 0.02500000). */
-.feeInput {
-    width: 12ch;
-}
-
 .customUnit {
     font-size: var(--xc-text-xs);
     color: var(--xc-text-muted);

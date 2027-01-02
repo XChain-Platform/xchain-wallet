@@ -60,7 +60,7 @@ export class OracleFeeUnpayableError extends Error {
  */
 export const ORACLE_FEE_NOTE =
     'This dispenser uses a paid price oracle. The oracle operator is paid once, now, from ' +
-    'this transaction. The amount is set by the oracle and scales with the escrow you lock.';
+    'this transaction. The amount is set by the oracle and scales with the amount for sale.';
 
 // A Mode B dispenser create/refill is the only shape that owes the fee. v0 names the oracle
 // in the payload; a v2 refill does not (it targets the dispenser by action index), so its

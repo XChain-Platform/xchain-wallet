@@ -8,7 +8,7 @@ const messages = {
     'screen.DispenserDetail.dispenserActions': 'ディスペンサーの操作',
     'screen.DispenserDetail.dispenserIsNotOpen': 'ディスペンサーは開いていません',
     'screen.DispenserDetail.eachDispenseGivesLabel': '1回の払い出し量',
-    'screen.DispenserDetail.inEscrow': 'エスクロー内',
+    'screen.DispenserDetail.inEscrow': '販売中',
     'screen.DispenserDetail.notOpenDoesNotSell': 'このディスペンサーは開いていないため、現在は販売していません。',
     'screen.DispenserDetail.payToBuy': '支払って購入',
     'screen.DispenserDetail.pricePerDispense': '1回の払い出し価格',

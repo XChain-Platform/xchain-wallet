@@ -420,6 +420,11 @@ export function LargeMultiSendJobPanel({
             status={notice}
             actions={actions}
         >
+            {progress.done ? null : (
+                <StatusMessage variant="warning" role="note" testId="large-send-device-notice">
+                    {t('screen.LargeMultiSend.deviceNotice')}
+                </StatusMessage>
+            )}
             {message || leftOut ? (
                 <div className={styles.progress} aria-live="polite">
                     <Icon.SendIcon aria-hidden="true" />

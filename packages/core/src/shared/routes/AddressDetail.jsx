@@ -229,6 +229,17 @@ export function AddressDetail({
                     label={t('addressList.detail.view')}
                     actions={(
                         <ActionList label={t('addressList.detail.actions')}>
+                            {/* First on an address that is not active, as on the wallet and account pages. */}
+                            {onSetActive && !active ? (
+                                <ActionListItem
+                                    icon={<Icon.CheckIcon />}
+                                    onClick={onSetActive}
+                                    disabled={detailAction !== null}
+                                    aria-busy={detailAction === 'use'}
+                                    title={detailAction === 'use' ? t('addressList.detail.switching') : t('addressList.detail.setActive')}
+                                    description={t('addressList.detail.setActiveDescription')}
+                                />
+                            ) : null}
                             {onReceive ? (
                                 <ActionListItem
                                     icon={<Icon.ReceiveIcon />}
@@ -263,16 +274,6 @@ export function AddressDetail({
                                     disabled={visibilitySaving}
                                     title={hidden ? t('addressList.detail.unhide') : t('addressList.detail.hide')}
                                     description={hidden ? t('addressList.detail.unhideDescription') : t('addressList.detail.hideDescription')}
-                                />
-                            ) : null}
-                            {onSetActive && !active ? (
-                                <ActionListItem
-                                    icon={<Icon.CheckIcon />}
-                                    onClick={onSetActive}
-                                    disabled={detailAction !== null}
-                                    aria-busy={detailAction === 'use'}
-                                    title={detailAction === 'use' ? t('addressList.detail.switching') : t('addressList.detail.setActive')}
-                                    description={t('addressList.detail.setActiveDescription')}
                                 />
                             ) : null}
                             {/* A watch-only address keeps its Secret key row, off, with the reason as its line. */}

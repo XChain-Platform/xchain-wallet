@@ -63,6 +63,7 @@ import { useActionForm } from '../hooks/useActionForm.js';
 import { useSignerInfo } from '../hooks/useSignerInfo.js';
 import { nativeFeeForFeelessAction } from '../../flows/feeBearingActions.js';
 import { useTokenInfo } from '../hooks/useTokenInfo.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { interpretSleep } from '../../flows/sleepQueries.js';
 import {
     estimateNativeSendFee,
@@ -273,9 +274,7 @@ export function SleepForm({ walletId, onBack, mode, initialChainId, initialTick,
         && addressLockError !== t('routes.sleepForm.lockStateUnread');
     const addressLockShown = addressReadLoading || addressAlreadyLocked ? null : addressLockError;
 
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const feeTiers = useMemo(() => estimateNativeSendFeeTiers({ chainId, chainRegistry }), [chainId]);
     const feeCustomEstimate = useMemo(
         () => (feePick.mode === 'custom' ? customFeeEstimate({ chainId, chainRegistry, rate: Number(feePick.customRate) || 0 }) : null),
@@ -936,6 +935,7 @@ export function SleepForm({ walletId, onBack, mode, initialChainId, initialTick,
             <TokenPicker
                 purpose="send"
                 walletId={walletId}
+                from={{ chainId, address: fromAddress?.address }}
                 // SLEEP pauses a token its owner issued; the network coin has no owner to pause it.
                 kindFilter="tokens"
                 kindLocked

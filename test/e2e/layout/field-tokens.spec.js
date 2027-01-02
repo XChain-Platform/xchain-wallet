@@ -24,7 +24,7 @@ const OUT_ROOT = process.env.FIELD_OUT || '';
 // field stands in on its card only while it draws no border or shadow of its
 // own and the card draws a border on every side. Create dispenser names its
 // cards per fill. CARD_FRAMED pins the exemption to those two amounts, so any
-// other field that loses its tokens (the Escrow amount in the same card
+// other field that loses its tokens (the Amount for sale in the same card
 // included) still fails.
 const GIVE_GET_CARDS = ['You give', 'You get', 'You give per fill', 'You get per fill'];
 const CARD_FRAMED = {

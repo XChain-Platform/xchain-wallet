@@ -18,7 +18,7 @@
 
 import { createAccount as createAccountRecord } from '../schemas/account.js';
 import { createAddress } from '../schemas/address.js';
-import { addressSourceForSignerKind } from '../schemas/constants.js';
+import { addressSourceForSignerKind, isFreeWalletFormat } from '../schemas/constants.js';
 import { tickerForCoin } from '../registry/coinTicker.js';
 import { nextDefaultAddressLabel, walletChainAddressLabels } from './_defaultAddressLabel.js';
 import { unlockWalletRecord } from './unlockWallet.js';
@@ -38,11 +38,13 @@ import { NAME_MAX_LENGTH, hasVisibleText, nameKey, nameLength } from '../util/di
 const CREATE_ACCOUNT_QUEUES = new WeakMap();
 
 export class LegacySingleAccountError extends Error {
-    constructor() {
-        super(
-            'This older FreeWallet recovery phrase supports one software account. '
-            + 'Upgrade to a standard recovery phrase to add another software account.',
-        );
+    /** @param {string} [format]  only the old word list has an upgrade to a standard phrase */
+    constructor(format = 'counterwallet-legacy') {
+        super(format === 'counterwallet-legacy'
+            ? 'This older FreeWallet recovery phrase supports one software account. '
+                + 'Upgrade to a standard recovery phrase to add another software account.'
+            : 'This FreeWallet recovery phrase supports one software account. '
+                + 'Create a new wallet to add another software account.');
         this.name = 'LegacySingleAccountError';
     }
 }
@@ -158,8 +160,8 @@ export async function createAccount({
         const maxIndex = existing.reduce((m, a) => (a.index > m ? a.index : m), -1);
         const nextIndex = maxIndex + 1;
         const usesWalletSeed = !providedSigner || providedSigner.kind === 'software';
-        if (wallet.format === 'counterwallet-legacy' && usesWalletSeed && nextIndex !== 0) {
-            throw new LegacySingleAccountError();
+        if (isFreeWalletFormat(wallet.format) && usesWalletSeed && nextIndex !== 0) {
+            throw new LegacySingleAccountError(wallet.format);
         }
         const requestedName = typeof name === 'string' ? name.trim() : '';
         if (name !== undefined && !hasVisibleText(requestedName)) {

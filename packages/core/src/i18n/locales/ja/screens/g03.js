@@ -18,7 +18,6 @@ const messages = {
     'screen.AttachContentForm.fileDoesNotFit': 'このファイルは選択したアップロード方法に収まりません。別の方法または小さいファイルを選択してください。',
     'screen.AttachContentForm.fileExceedsCeiling': 'このファイルは{size}です。現在のタイトルとメモではオンチェーンの上限は{limit}です。{advice}',
     'screen.AttachContentForm.fileHelp': 'アートワークをチェーン自体に保存し、{tick}にリンクします。署名は2回必要です。1回はファイルのアップロード用、もう1回は公式に設定するためのものです。小さな画像（SVG、小さいPNG/JPEG/ウェブピー）が最適です。{advice}現在のタイトルとメモでは最大約{limit}です。',
-    'screen.AttachContentForm.fileNameEmpty': 'ファイル名を空にすることはできません。ファイル名を変更して、もう一度選択してください。',
     'screen.AttachContentForm.fileOnItsWay': 'ファイルを送信しました',
     'screen.AttachContentForm.fileRecordCheckFailed': 'ウォレットでファイルレコードを確認できませんでした。確認を続けます。',
     'screen.AttachContentForm.fileTransaction': 'ファイルのトランザクション',

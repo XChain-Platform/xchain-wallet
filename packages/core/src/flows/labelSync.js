@@ -51,7 +51,8 @@ import {
 } from '../crypto/index.js';
 import { decryptWalletSeed, decryptWalletPassphrase } from '../crypto/walletBlob.js';
 import { bip39MnemonicToSeed } from '../crypto/mnemonic.js';
-import { counterwalletMnemonicToSeedBytes } from '../crypto/counterwallet.js';
+import { freeWalletMnemonicToSeedBytes } from '../crypto/freewallet.js';
+import { isFreeWalletFormat } from '../schemas/constants.js';
 import { PassphraseRequiredError, WalletNotFoundError } from './unlockWallet.js';
 import { hardwareWalletRecord, isHardwareWallet, refuseHardwareWallet } from './hardwareWallet.js';
 import { submitAction } from './submitAction.js';
@@ -605,7 +606,7 @@ async function deriveLabelSyncSeed({ wallet, password, bip39Passphrase = '', mas
         throw new PassphraseRequiredError(wallet.name);
     }
     if (passphraseRefusal === 'legacy-passphrase') {
-        throw new Error('deriveLabelSyncSeed: counterwallet-legacy wallets do not support a BIP39 passphrase');
+        throw new Error(`deriveLabelSyncSeed: ${format} wallets do not support a BIP39 passphrase`);
     }
     if (passphraseRefusal === 'wif-only-passphrase') {
         throw new Error('deriveLabelSyncSeed: wif-only wallets do not accept a BIP39 passphrase');
@@ -630,7 +631,7 @@ async function deriveLabelSyncSeed({ wallet, password, bip39Passphrase = '', mas
             effectivePassphrase = new TextDecoder().decode(passphraseBytes);
         }
         if (format === 'bip39') return await bip39MnemonicToSeed(mnemonic, effectivePassphrase);
-        if (format === 'counterwallet-legacy') return counterwalletMnemonicToSeedBytes(mnemonic);
+        if (isFreeWalletFormat(format)) return freeWalletMnemonicToSeedBytes(mnemonic, format);
         throw new Error(`deriveLabelSyncSeed: unsupported wallet format "${format}"`);
     } finally {
         plaintext.fill(0);

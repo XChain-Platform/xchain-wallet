@@ -89,6 +89,7 @@ import { pickDefaultChainId } from '../chainSelection.js';
 import { MAX_MEMO_LENGTH, memoLengthError } from '../utils/memoLimit.js';
 import { listMembers } from '../../flows/allowListSelfCheck.js';
 import { useProtocolFeeQuote } from '../hooks/useProtocolFeeQuote.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { normalizeProtocolFee } from '../../flows/protocolFeeRow.js';
 
 const chainRegistry = registryLib.defaultRegistry();
@@ -304,7 +305,7 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
 
     // Native-coin protocol fee (DIVIDEND is quotable); the
     // authoritative price check runs at submit via applyNativeFeePreflight.
-    const nativeFee = useNativeFee(coinTicker);
+    const nativeFee = useNativeFee(coinTicker, { messaging, chainId });
 
     // DIVIDEND pays holders of an XChain token: the chain's own coin has no
     // such holder set, so typing it (BTC/LTC/DOGE, or a testnet/regtest
@@ -463,9 +464,7 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
 
     // Network fee: Low / Normal / Fast / Custom via FeeSelector; feePerKb
     // prices the broadcast (mirrors DispenserForm / SwapForm).
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId, chainRegistry }),
         [chainId],
@@ -933,8 +932,8 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
 
     // A native-fee refusal arrives as NativeFeeForfeitError, whose own message is wire
     // wording ("native-coin fee pre-flight failed (dust): ..."). nativeFeeErrorMessage turns
-    // it into the sentence that says what to do about it, and knows the advice differs off
-    // Bitcoin, where there is no XCHAIN lane to fall back to.
+    // it into the sentence that says what to do about it, and knows the advice differs
+    // where there is no XCHAIN lane to fall back to.
     function nativeFeeAwareMessage(err) {
         return submitFailureMessage(err, {
             chainId,
@@ -1244,6 +1243,7 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
             <TokenPicker
                 purpose="receive"
                 walletId={walletId}
+                from={{ chainId, address: fromAddress?.address }}
                 // Holders are counted from the token ledger, which never holds the network coin.
                 kindFilter="tokens"
                 kindLocked
@@ -1263,6 +1263,7 @@ export function DividendForm({ walletId, onBack, initialChainId, initialTick, in
             <TokenPicker
                 purpose="send"
                 walletId={walletId}
+                from={{ chainId, address: fromAddress?.address }}
                 // DIVIDEND_TICK must be a known token, so a dividend is never paid in the network coin.
                 kindFilter="tokens"
                 kindLocked

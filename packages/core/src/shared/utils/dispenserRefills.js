@@ -104,7 +104,7 @@ export function refillCeilingMessage({ used, remaining, exact }) {
     if (remaining <= 0) {
         return `This dispenser has used all ${MAX_REFILLS} of its refills. The network rejects a `
             + `${MAX_REFILLS + 1}th, so a refill now would cost a transaction fee and add nothing `
-            + 'to the escrow. Open a new dispenser instead.';
+            + 'for sale. Open a new dispenser instead.';
     }
     const counted = exact ? '' : ', counted from this dispenser\'s edit history, which this '
         + 'explorer serves without the refill amounts, so treat it as approximate';

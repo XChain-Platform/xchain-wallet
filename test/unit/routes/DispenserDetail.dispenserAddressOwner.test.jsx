@@ -178,7 +178,7 @@ describe('a wallet holding only the dispenser address', () => {
         const [close, refill, expiration, lists] = ownerButtons(utils);
         expect([close, refill, expiration, lists].map((row) => row.getAttribute('aria-disabled')))
             .toEqual(NO_OWNER_ROWS);
-        expect(close.textContent).toContain('Stop sales and return the escrow');
+        expect(close.textContent).toContain('Stop sales and return the tokens');
         for (const action of [close, refill, expiration, lists]) {
             expect(action.querySelector('svg')).toBeTruthy();
         }
@@ -189,7 +189,7 @@ describe('a wallet holding only the dispenser address', () => {
         const { formNote, confirmNote } = await closeThroughConfirm(utils);
 
         for (const note of [formNote, confirmNote]) {
-            expect(note).toContain('Escrow returns to');
+            expect(note).toContain('Unsold tokens return to');
             expect(note).toContain(HOST.slice(0, 6));
             expect(note).toContain(HOST.slice(-6));
             expect(note).toContain('(this wallet)');
@@ -208,7 +208,7 @@ describe('a wallet holding only the dispenser address', () => {
         await step(() => fireEvent.click(utils.getByRole('button', { name: /^Refill(?! Dispenser$)/ })));
         expect(utils.queryByText(/Refill dispenser #4100/)).toBeNull();
         fireEvent.click(utils.getByRole('button', { name: 'About Refill amount (XCHAIN)' }));
-        expect(utils.getByRole('tooltip')).toHaveTextContent('Amount of XCHAIN to add to escrow.');
+        expect(utils.getByRole('tooltip')).toHaveTextContent('Amount of XCHAIN to add for sale.');
         await step(() => fireEvent.change(utils.getByLabelText(/^Refill amount/), { target: { value: '50' } }));
         await step(() => fireEvent.click(utils.getByRole('button', { name: 'Refill Dispenser' })));
         const btn = approveButton(utils);

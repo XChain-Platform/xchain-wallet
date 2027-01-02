@@ -102,7 +102,7 @@ export async function dispenserAction(opts) {
                 : `Edit dispenser #${opts.params.DISPENSER_ACTION_INDEX}`)
             : (giveOwn
                 ? `Open dispenser: sell ownership of ${giveTick} for ${opts.params.GET_AMOUNT || '?'} ${opts.params.GET_TICK || opts.params.GET_COIN || ''}`.trim()
-                : `Open dispenser: ${giveAmount} ${giveTick} per fill (escrow ${giveEscrow || '?'})`),
+                : `Open dispenser: ${giveAmount} ${giveTick} per fill (${giveEscrow || '?'} for sale)`),
     };
 
     return submitAction({

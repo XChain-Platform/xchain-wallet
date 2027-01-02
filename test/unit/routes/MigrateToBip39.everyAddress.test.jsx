@@ -59,6 +59,7 @@ afterEach(() => {
 async function reachDone(legacyByChain, newByChain) {
     const messaging = {
         getAddressesByChain: vi.fn(async (walletId) => (walletId === 'wallet-old' ? legacyByChain : newByChain)),
+        verifyVaultPassword: vi.fn().mockResolvedValue({ ok: true }),
         addImportedWallet: vi.fn().mockResolvedValue({ walletId: 'wallet-new' }),
     };
     const onSweepChain = vi.fn();
@@ -73,8 +74,7 @@ async function reachDone(legacyByChain, newByChain) {
         </MessagingProvider>,
     );
     // Upgrade opens on its first real step (no intro page).
-    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'password1' } });
-    fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: 'password1' } });
+    fireEvent.change(screen.getByLabelText('Vault password'), { target: { value: 'password1' } });
     fireEvent.click(screen.getByRole('button', { name: 'Generate Recovery Phrase' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Reveal Recovery Phrase' }));
     fireEvent.click(screen.getByRole('checkbox'));

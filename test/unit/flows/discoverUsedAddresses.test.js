@@ -23,6 +23,8 @@ const cryptoMocks = vi.hoisted(() => ({
 vi.mock('../../../packages/core/src/crypto/index.js', () => ({
     ...cryptoMocks,
     COUNTERWALLET_DEFAULT_ADDRESS_TYPE: 'p2pkh',
+    freeWalletMnemonicToSeedBytes: cryptoMocks.counterwalletMnemonicToSeedBytes,
+    validateFreeWalletMnemonic: cryptoMocks.validateCounterwalletMnemonic,
 }));
 
 import {

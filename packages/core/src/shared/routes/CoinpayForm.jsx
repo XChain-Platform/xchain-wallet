@@ -44,6 +44,8 @@ import { TickerIcon } from '../components/TickerIcon.jsx';
 import { ResultScreen } from '../components/ResultScreen.jsx';
 import { useOwnerActionLane } from '../hooks/useOwnerActionLane.js';
 import { isUserRejection } from '../hooks/useActionConfirmFlow.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
+import { nativeBaseUnits } from '../utils/walletBalanceShape.js';
 import {
     estimateNativeSendFee,
     estimateNativeSendFeeTiers,
@@ -356,9 +358,7 @@ function ScopedCoinpayForm({
     // Network fee: Low / Normal / Fast / Custom, editable via FeeSelector on
     // the obligation-confirm stage. `feeEstimate` backs the slider readout and
     // the review row; `feePerKb` prices the broadcast. Mirrors ComposeMessage.
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(selected?.chainId);
     const feeTiers = useMemo(
         () => (selected?.chainId
             ? estimateNativeSendFeeTiers({ chainId: selected.chainId, chainRegistry })
@@ -418,7 +418,7 @@ function ScopedCoinpayForm({
                 if (cancelled) return;
                 setNativeBalance({
                     loading: false,
-                    baseUnits: nativeBalanceBaseUnits(balances, coinTicker),
+                    baseUnits: nativeBaseUnits(balances, coinTicker),
                 });
             })
             .catch(() => {
@@ -1056,18 +1056,3 @@ function coinAmountLabel(baseUnits, coinTicker) {
         ? t('hardwareConnect.accounts.amount', { amount: coinText, ticker: coinTicker || t('screen.CoinpayForm.coins', {}, "coins") }, "{amount} {ticker}")
         : t('screen.CoinpayForm.baseUnits', { amount: baseUnits }, "{amount} base units");
 }
-
-function nativeBalanceBaseUnits(balances, coinTicker) {
-    const native = balances?.native;
-    if (!native || (coinTicker && String(native.tick || '').toUpperCase() !== coinTicker)) {
-        return null;
-    }
-    const quantity = String(native.quantity ?? '').trim();
-    if (!/^\d+$/.test(quantity)) return null;
-    try {
-        return BigInt(quantity);
-    } catch {
-        return null;
-    }
-}
-

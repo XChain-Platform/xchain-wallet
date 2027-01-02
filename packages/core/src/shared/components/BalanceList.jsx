@@ -38,6 +38,7 @@ import {
 } from '../utils/fiatAmountFormat.js';
 import { tickerForDescriptor } from '../../registry/coinTicker.js';
 import { SMALL_BALANCE_FIAT_DEFAULT } from '../../schemas/settings.js';
+import { shownAddresses } from '../utils/activeAddresses.js';
 
 export function isAssetImageSourceAllowed(src, allowRemoteImages = true) {
     if (typeof src !== 'string' || src.length === 0) return false;
@@ -614,8 +615,8 @@ export function smallBalanceKeys(rows, fiatThreshold, pinnedKeys = null) {
  *
  * When `activeByChain` (chainId -> { address }) is supplied, each chain's
  * row reflects ONLY its active (operating) address, not the sum across all
- * addresses. Omitting it keeps the legacy whole-account aggregate, so other
- * callers are unaffected.
+ * addresses; a chain the map does not name shows its first address. Omitting
+ * the map sums every entry, for a caller that passes one address's entries.
  *
  * @param {Record<string, any[]>} balances
  * @param {import('../../registry/index.js').ChainRegistry} chainRegistry
@@ -624,15 +625,14 @@ export function smallBalanceKeys(rows, fiatThreshold, pinnedKeys = null) {
 export function buildBalanceRows(balances, chainRegistry, activeByChain = null) {
     const out = [];
     if (!balances || typeof balances !== 'object') return out;
+    const shown = activeByChain ? shownAddresses(balances, activeByChain) : null;
 
     for (const [chainId, entries] of Object.entries(balances)) {
         if (!Array.isArray(entries)) continue;
         const descriptor = chainRegistry.get(chainId);
         if (!descriptor) continue;
 
-        const activeAddr = activeByChain && activeByChain[chainId]
-            ? activeByChain[chainId].address
-            : null;
+        const activeAddr = shown?.[chainId]?.address || null;
 
         let nativeAcc = null;
         const tokenAcc = new Map();

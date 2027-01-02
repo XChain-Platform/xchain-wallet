@@ -17,6 +17,8 @@ const messages = {
     'screen.TokenPicker.receiveEmptyBody': 'ネットワークを選択すると、そのネットワーク用の新しい受取アドレスが表示されます。',
     'screen.TokenPicker.sendEmptyBody': '資金を受け取ると、送信可能なコインとトークンの残高がここに表示されます。',
     'screen.TokenPicker.networkEmptyBody': 'このウォレットが資金を受け取ると、このネットワーク上の残高がここに表示されます。',
+    'screen.TokenPicker.heldElsewhereFrom': 'このウォレット内の別のアドレスが{tokens}を保有しています。「送信元」でそのアドレスを選択してください。',
+    'screen.TokenPicker.heldElsewhereActive': 'このウォレット内の別のアドレスが{tokens}を保有しています。ここで使うには、そのアドレスを使用中に設定してください。',
     'screen.TokenPicker.onPlatform': 'プラットフォーム上',
     'screen.TokenPicker.searchingPlatform': 'プラットフォームを検索中',
 

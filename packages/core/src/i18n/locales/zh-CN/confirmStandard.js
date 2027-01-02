@@ -4,6 +4,10 @@
 
 const messages = {
     'confirmStandard.feeNotKnown': '暂时未知',
+    'confirmStandard.feeUnavailable': '无法计算',
+    'confirmStandard.warning.feeFarAboveRate': '此网络手续费超过本钱包快速交易费率的 {times} 倍。请在批准前核对。',
+    'confirmStandard.reviewChanged': '交易详情已更改。请查看更新后的详情，然后再次批准。',
+    'confirmStandard.paidBefore': '同一笔付款已经发出或即将发出。如需再次付款，请批准两次。',
     'confirmStandard.facts': '操作详情',
     'confirmStandard.fact.actionCode': '操作代码',
     'confirmStandard.fact.locks': '锁定项',

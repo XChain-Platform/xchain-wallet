@@ -67,6 +67,7 @@ import { submitFailureMessage } from '../utils/submitFailureMessage.js';
 import { useTickBalance } from '../hooks/useTickBalance.js';
 import { AmountField } from '../components/AmountField.jsx';
 import { useTokenInfo } from '../hooks/useTokenInfo.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { compareAmounts, multiplyAmounts } from '../../market/orderMath.js';
 import { tokenAmountPrecisionError } from '../utils/amountFormat.js';
 import { addressValidationError } from '../utils/addressValidation.js';
@@ -186,7 +187,7 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
 
     // PC-51: native-coin protocol fee (ORDER is quotable); the
     // authoritative price check runs at submit via applyNativeFeePreflight.
-    const nativeFee = useNativeFee(coinTicker);
+    const nativeFee = useNativeFee(coinTicker, { messaging, chainId });
 
     // GIVE / GET side state. type: 'token' (a tick) or 'coin' (native).
     const [giveType, setGiveType] = useState(/** @type {'token' | 'coin'} */ ('token'));
@@ -272,9 +273,7 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
         return () => { cancelled = true; };
     }, [messaging, walletId, autopayEligible]);
 
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const feeTiers = useMemo(() => estimateNativeSendFeeTiers({ chainId, chainRegistry }), [chainId]);
     const feeCustomEstimate = useMemo(
         () => (feePick.mode === 'custom' ? customFeeEstimate({ chainId, chainRegistry, rate: Number(feePick.customRate) || 0 }) : null),
@@ -861,6 +860,7 @@ export function CreateOrderForm({ walletId, onBack, initialChainId, initialFromA
                 purpose={side === 'give' ? 'send' : 'receive'}
                 coinTicker={coinTicker}
                 walletId={walletId}
+                from={{ chainId, address: fromAddress?.address }}
                 title={side === 'give'
                     ? t('screen.CreateOrderForm.selectGiveAsset', {}, 'Select Give Asset')
                     : t('screen.CreateOrderForm.selectGetAsset', {}, 'Select Get Asset')}
@@ -1449,7 +1449,7 @@ export function TypedNameListPage({ intro, actions, ...rest }) {
 // `scoped` holds the list to `chainId`; unscoped it lists every
 // network and each pick carries its row's chainId. A typed name has no chain
 // of its own, so it is used on the order's current network.
-function OrderAssetPicker({ purpose, walletId, title, chainId, coinTicker, scoped = true, onPick, onBack }) {
+function OrderAssetPicker({ purpose, walletId, from, title, chainId, coinTicker, scoped = true, onPick, onBack }) {
     const [query, setQuery] = useState('');
     const typed = useMemo(() => ({
         query,
@@ -1465,6 +1465,7 @@ function OrderAssetPicker({ purpose, walletId, title, chainId, coinTicker, scope
             <TokenPicker
                 purpose={purpose}
                 walletId={walletId}
+                from={from}
                 title={title}
                 backLabel={t('screen.CreateOrderForm.backToCreateOrder', {}, 'Back to Create order')}
                 networkFilter={scoped ? coinFromChainId(chainId) : undefined}

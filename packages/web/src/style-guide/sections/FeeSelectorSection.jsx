@@ -60,14 +60,14 @@ export function FeeSelectorSection() {
             kicker="Low / Normal / Fast slider (optionally with Custom) over a native range input, styled with accent-color. Used anywhere the user expresses a fee preference: Send (typing the rate), Receive (encoding a preference into the QR), Settings defaults, etc."
         >
             <Guidance
-                what={<>A 3- or 4-stop slider over <code>&lt;input type="range"&gt;</code>. A header row carries the label (left) and the active tier's ETA (right); the readout below the track shows the fee amount + coin ticker + fiat (left) and the rate (right). There is one custom fee editor (G113), the fee amount: when <code>allowCustom</code>, selecting the amount, selecting the rate or sliding to Custom opens an exact-fee input in place (the typed fee is converted to the equivalent rate internally, so <code>onChange</code> still emits <code>{'{ mode: \'custom\', customRate }'}</code>), and no second rate box appears. Typing a fee snaps the slider to the Custom stop. Tick labels are positioned under each slider nub. When no <code>tiers</code> are available there is no size to divide by, so the readout's one editor takes the chain-specific rate instead. On forms the selector is drawn only by the Form Standard's Speed and Fees section (<code>FeeSection</code>), never placed by a route.</>}
+                what={<>A 3- or 4-stop slider over <code>&lt;input type="range"&gt;</code>. A header row carries the label (left) and the active tier's ETA (right); the readout below the track shows the fee amount + coin ticker + fiat (left) and the rate (right). There is one custom fee editor, the fee rate in the unit Settings uses for the chain (sat/vB, DOGE/kB): when <code>allowCustom</code>, sliding to Custom or selecting the amount opens it on a line of its own, right above what the transaction costs at that rate. <code>onChange</code> emits <code>{'{ mode: \'custom\', customRate }'}</code>, and the cost stays plain text. Tick labels are positioned under each slider nub. When no <code>tiers</code> are available the slider is gone and the same rate editor stays. On forms the selector is drawn only by the Form Standard's Speed and Fees section (<code>FeeSection</code>), never placed by a route.</>}
                 when={<>Any form that submits a transaction or encodes a fee preference. Always use this (never build a one-off fee picker). Pulling tiers from <code>estimateNativeSendFeeTiers</code> (sync seed) + <code>fetchNativeSendFeeTiers</code> (live SDK upgrade) gives the consistent BTC/LTC/DOGE handling.</>}
                 whenNot={<>Settings panels that store the user's default fee strategy use a simpler single-choice dropdown (Low/Normal/Fast/Custom, never radios: G119) rather than this slider. The slider implies "this transaction" intent; settings imply "future transactions".</>}
                 variants={<>
-                    <code>allowCustom</code> (default <code>true</code>, set <code>false</code> on Receive to omit the Custom stop and both click-to-edit readout affordances). <code>label</code> renders inside the wrap so the label-to-slider gap matches the internal rhythm; don't pair the component with an external label. <code>disabled</code> for read-only review states.
+                    <code>allowCustom</code> (default <code>true</code>, set <code>false</code> on Receive to omit the Custom stop and the click-to-edit amount). <code>label</code> renders inside the wrap so the label-to-slider gap matches the internal rhythm; don't pair the component with an external label. <code>disabled</code> for read-only review states.
                 </>}
                 doRule={<>✓ Always pull tiers via the feeEstimate helpers · use <code>allowCustom={'{false}'}</code> on receive-style flows (custom sat/vB ages out before the QR is scanned) · pass the <code>label</code> prop instead of wrapping the component in your own labeled container</>}
-                dontRule={<>✗ Build your own tier picker · add a second custom fee or rate box beside the readout · hard-code rates inline · hide the custom editor when tiers fail to load</>}
+                dontRule={<>✗ Build your own tier picker · add a second fee box, or an input for the fee amount · hard-code rates inline · hide the custom editor when tiers fail to load</>}
                 supersedes={<>Any inline tier picker. The component lives at <code>packages/core/src/ui/FeeSelector.jsx</code>; the tier-fetch helpers at <code>packages/core/src/flows/feeEstimate.js</code>.</>}
             />
 
@@ -99,7 +99,7 @@ useEffect(() => {
 />`}
             </Markup>
 
-            <LiveExample label="Send variant: Low / Normal / Fast / Custom. Select the fee amount or the rate to edit it directly; either edit jumps the slider to Custom.">
+            <LiveExample label="Send variant: Low / Normal / Fast / Custom. Select the amount, or slide to Custom, to type a fee rate.">
                 <FeeSelector
                     chainId="bitcoin-mainnet"
                     fiat={SAMPLE_FIAT}

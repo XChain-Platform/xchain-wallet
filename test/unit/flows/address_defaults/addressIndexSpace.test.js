@@ -10,93 +10,70 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import {
-    indexSpaceSharedAcrossTypes,
-    indexSpaceSharedForAccount,
-    indexSpaceSharedForAccountFormat,
-    indexSpaceSharedForWallet,
+    typesShareKeys,
+    typesShareKeysForAccount,
+    typesShareKeysForAccountFormat,
 } from '../../../../packages/core/src/flows/_addressIndexSpace.js';
 
 function vaultReturning(wallet) {
     return { wallets: { get: vi.fn().mockResolvedValue(wallet) } };
 }
 
-describe('indexSpaceSharedForWallet', () => {
-    it('returns true for a stored counterwallet-legacy wallet', async () => {
+describe('typesShareKeysForAccount', () => {
+    const account = { id: 'account-1', index: 0 };
+
+    it('answers false without a wallet ID, without reading the vault', async () => {
         const vault = vaultReturning({ format: 'counterwallet-legacy' });
-
-        await expect(indexSpaceSharedForWallet(vault, 'wallet-1')).resolves.toBe(true);
-        expect(vault.wallets.get).toHaveBeenCalledWith('wallet-1');
-    });
-
-    it.each(['bip39', 'wif-only', undefined])(
-        'returns false for the nonlegacy format %s',
-        async (format) => {
-            const vault = vaultReturning({ format });
-
-            await expect(indexSpaceSharedForWallet(vault, 'wallet-1')).resolves.toBe(false);
-        },
-    );
-
-    it('returns false for a falsy wallet ID without reading the vault', async () => {
-        const vault = vaultReturning({ format: 'counterwallet-legacy' });
-
-        await expect(indexSpaceSharedForWallet(vault, '')).resolves.toBe(false);
+        await expect(typesShareKeysForAccount(vault, '')).resolves.toBe(false);
         expect(vault.wallets.get).not.toHaveBeenCalled();
     });
 
-    it('returns false when the wallet lookup returns null', async () => {
-        const vault = vaultReturning(null);
-
-        await expect(indexSpaceSharedForWallet(vault, 'missing')).resolves.toBe(false);
+    it('answers false when the wallet lookup returns null', async () => {
+        await expect(typesShareKeysForAccount(vaultReturning(null), 'missing', { account })).resolves.toBe(false);
     });
 
-    it('returns false when the wallet lookup rejects', async () => {
+    it('rejects when the wallet lookup rejects', async () => {
         const vault = { wallets: { get: vi.fn().mockRejectedValue(new Error('read failed')) } };
-
-        await expect(indexSpaceSharedForWallet(vault, 'wallet-1')).rejects.toThrow('read failed');
+        await expect(typesShareKeysForAccount(vault, 'wallet-1', { account })).rejects.toThrow('read failed');
     });
-});
-
-describe('indexSpaceSharedForAccount', () => {
-    const account = { id: 'account-1', index: 0 };
 
     it('keeps the legacy seed account shared', async () => {
         const vault = vaultReturning({ format: 'counterwallet-legacy' });
-        await expect(indexSpaceSharedForAccount(vault, 'wallet-1', {
+        await expect(typesShareKeysForAccount(vault, 'wallet-1', {
             account, addresses: [{ accountId: account.id, source: 'hd' }], signerKind: 'software',
         })).resolves.toBe(true);
     });
 
     it.each(['trezor', 'ledger'])('keeps a %s account partitioned by type', async (source) => {
         const vault = vaultReturning({ format: 'counterwallet-legacy' });
-        await expect(indexSpaceSharedForAccount(vault, 'wallet-1', {
+        await expect(typesShareKeysForAccount(vault, 'wallet-1', {
             account, addresses: [{ accountId: account.id, source }], signerKind: source,
         })).resolves.toBe(false);
     });
 
     it('keeps non-seed legacy accounts partitioned before they hold an address', async () => {
         const vault = vaultReturning({ format: 'counterwallet-legacy' });
-        await expect(indexSpaceSharedForAccount(vault, 'wallet-1', {
+        await expect(typesShareKeysForAccount(vault, 'wallet-1', {
             account: { id: 'account-2', index: 1 }, addresses: [],
         })).resolves.toBe(false);
     });
 
     it('partitions by the hardware signer alone when the account holds no address yet', async () => {
         const vault = vaultReturning({ format: 'counterwallet-legacy' });
-        await expect(indexSpaceSharedForAccount(vault, 'wallet-1', {
+        await expect(typesShareKeysForAccount(vault, 'wallet-1', {
             account, addresses: [], signerKind: 'trezor',
         })).resolves.toBe(false);
     });
 
     it('partitions by a held hardware address alone when no signer kind is known', async () => {
         const vault = vaultReturning({ format: 'counterwallet-legacy' });
-        await expect(indexSpaceSharedForAccount(vault, 'wallet-1', {
+        await expect(typesShareKeysForAccount(vault, 'wallet-1', {
             account, addresses: [{ accountId: account.id, source: 'ledger' }],
         })).resolves.toBe(false);
     });
 });
 
-describe('indexSpaceSharedForAccountFormat', () => {
+describe('typesShareKeysForAccountFormat', () => {
     const account = { id: 'account-1', index: 0 };
 
     it.each([
@@ -106,7 +83,7 @@ describe('indexSpaceSharedForAccountFormat', () => {
         ['counterwallet-legacy', { signerKind: 'trezor' }, false],
         ['counterwallet-legacy', { account: { id: 'account-2', index: 1 } }, false],
     ])('resolves %s with context %j as %s', (format, context, expected) => {
-        expect(indexSpaceSharedForAccountFormat(format, { account, ...context })).toBe(expected);
+        expect(typesShareKeysForAccountFormat(format, { account, ...context })).toBe(expected);
     });
 });
 
@@ -115,6 +92,6 @@ it.each([
     ['bip39', false],
     ['wif-only', false],
     [undefined, false],
-])('identifies whether %s shares one index space', (format, expected) => {
-    expect(indexSpaceSharedAcrossTypes(format)).toBe(expected);
+])('identifies whether the types of %s share one key per index', (format, expected) => {
+    expect(typesShareKeys(format)).toBe(expected);
 });

@@ -11,8 +11,11 @@
 import {
     planMultipartFile,
     planMultipartFileBySize,
+    pricedFileSize,
     quoteMultipartFile,
 } from './multipartFilePlan.js';
+import { multipartFundingFee } from './uploadFunds.js';
+import { pairSizesForSource } from './uploadMethod.js';
 
 const CARRIER_BY_METHOD = Object.freeze({
     taproot: 'envelope',
@@ -54,11 +57,14 @@ function emptyResult() {
     };
 }
 
-async function planOption({ method, bytes, size, meta, gate, planner }) {
+async function planOption({ method, bytes, size, stored, meta, gate, planner }) {
     const carrier = CARRIER_BY_METHOD[method];
     try {
         // A file held by reference is quoted from its size (see planMultipartFileBySize).
-        if (bytes == null) return planMultipartFileBySize(size, meta, { carrier, gate });
+        if (bytes == null) {
+            const priced = pricedFileSize({ size, stored, carrier });
+            return planMultipartFileBySize(priced.bytes, meta, { carrier, gate, compression: priced.compression });
+        }
         return await planner(bytes, meta, { carrier, gate });
     } catch (error) {
         if (error instanceof RangeError && typeof error.code === 'string') return error;
@@ -69,12 +75,15 @@ async function planOption({ method, bytes, size, meta, gate, planner }) {
 export async function previewMultipartQuotes({
     bytes,
     size,
+    stored = null,
     meta,
     gate,
     rate,
     methods,
     lanes,
     sizes,
+    descriptor = null,
+    source = null,
     planner = planMultipartFile,
     quoter = quoteMultipartFile,
 }) {
@@ -82,18 +91,20 @@ export async function previewMultipartQuotes({
     const result = emptyResult();
     for (const method of methods) {
         const carrier = CARRIER_BY_METHOD[method];
-        const plan = await planOption({ method, bytes, size, meta, gate, planner });
+        const plan = await planOption({ method, bytes, size, stored, meta, gate, planner });
         if (plan instanceof RangeError) {
             result.reasons[method] = plan.code;
         } else if (plan.parts.length < 2) {
             result.reasons[method] = 'SINGLE_PART';
         } else {
-            const quote = await quoter(plan, rate, lanes[carrier], sizes);
+            const quote = await quoter(plan, rate, lanes[carrier], pairSizesForSource(sizes, source, descriptor));
             result.quotes[method] = {
                 parts: quote.parts,
                 transactions: quote.transactions,
                 fee: quote.fee,
                 fundingTotal: quote.fundingTotal,
+                // The transactions that fund the pieces are part of the upload's cost.
+                ...(descriptor ? { fundingFee: multipartFundingFee({ quote, descriptor, source, perByte: rate }) } : {}),
             };
         }
     }

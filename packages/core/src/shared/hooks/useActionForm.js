@@ -98,7 +98,7 @@ export function useActionForm({
         /** @type {Record<string, any> | null} */ (null),
     );
     const [loadError, setLoadError] = useState(/** @type {string | null} */ (null));
-    const [chainId, setChainId] = useState(
+    const [chainId, storeChainId] = useState(
         /** @type {string | null} */ (initialChainId || null),
     );
     // An EXPLICIT source pick only (the form's source picker, or a caller
@@ -106,6 +106,11 @@ export function useActionForm({
     const [pickedFromId, setPickedFromId] = useState(
         /** @type {string | null} */ (null),
     );
+    // An earlier pick ends with a network change, so coming back defaults From again.
+    const setChainId = useCallback((next) => {
+        storeChainId(next);
+        if (next !== chainId) setPickedFromId(null);
+    }, [chainId]);
     const [hwStatus, setHwStatus] = useState('idle');
     const onHwStatusChange = useCallback(({ status }) => setHwStatus(status), []);
 

@@ -4,6 +4,10 @@
 
 const messages = {
     'confirmStandard.feeNotKnown': 'Aún no se conoce',
+    'confirmStandard.feeUnavailable': 'No se pudo calcular',
+    'confirmStandard.warning.feeFarAboveRate': 'Esta comisión de red es más de {times} veces la tarifa de la propia billetera para una transacción rápida. Revísala antes de aprobar.',
+    'confirmStandard.reviewChanged': 'Los detalles de la transacción cambiaron. Revisa los detalles actualizados y vuelve a aprobar.',
+    'confirmStandard.paidBefore': 'El mismo pago ya se envió o está a punto de enviarse. Para pagarlo por segunda vez, aprueba dos veces.',
     'confirmStandard.facts': 'Detalles de la acción',
     'confirmStandard.fact.actionCode': 'Código de acción',
     'confirmStandard.fact.locks': 'Bloqueos',

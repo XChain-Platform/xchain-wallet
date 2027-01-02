@@ -15,7 +15,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AddressText, Button, ChainBadge, FieldNote, FormPage, IconSelect, Input, PageHeader, Screen, StatusMessage, useFormErrors } from '@xchain-wallet/core/ui';
 import { registry as registryLib, flows as flowsLib } from '@xchain-wallet/core';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
+import { useUploadNetworkFee } from '../hooks/useUploadNetworkFee.js';
 import { useDemoGuard } from '../hooks/useDemoGuard.jsx';
+import { FileNameField, UploadFundsNote } from '../components/UploadFileDetails.jsx';
+import { useUploadFunds } from '../hooks/useUploadFunds.js';
+import { fileNameShown, onChainNameError } from '../utils/onChainFileName.js';
 import { SignCredentials, isHwSource } from '../components/SignCredentials.jsx';
 import { useSignerReady } from '../hooks/useSignerReady.js';
 import { ResultScreen } from '../components/ResultScreen.jsx';
@@ -46,7 +51,7 @@ import {
     gatedFileCompiledBytes,
     standardUnavailableReason,
     taprootUnavailableReason,
-    uploadMethodSizes,
+    multipartPairSizes,
 } from '../../flows/uploadMethod.js';
 import { useMultipartUploadMethod } from '../hooks/useMultipartUploadMethod.js';
 import { useMultipartUploadPanel } from '../hooks/useMultipartUploadPanel.js';
@@ -103,16 +108,6 @@ function multipartSource(address) {
     };
 }
 
-function multipartSizes(descriptor) {
-    const size = (compiledBytes, method) => uploadMethodSizes({
-        compiledBytes: Math.max(1, compiledBytes), descriptor,
-    })[method];
-    return {
-        envelopePairVbytes: (bytes) => size(bytes, 'taproot'),
-        standardPairBytes: (bytes) => size(bytes, 'standard'),
-    };
-}
-
 function completedMultipart(reply) {
     return {
         ...reply,
@@ -155,7 +150,7 @@ function completedMultipart(reply) {
  * @property {(next: string) => void} setTitle
  * @property {string} memo
  * @property {(next: string) => void} setMemo
- * @property {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} feePick
+ * @property {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number } | null} feePick  the fee picked there, null when none was
  * @property {(next: any) => void} setFeePick
  * @property {string | null} [uploadPick]            the explicit Upload method pick (null: the default)
  * @property {(next: string | null) => void} [setUploadPick]
@@ -250,9 +245,7 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
         setFormError(message);
         setFormErrorSection(section);
     };
-    const fileNameReservedError = /[|;]/.test(fileMeta?.name || '')
-        ? t('publishFile.fileNameBadCharacters')
-        : undefined;
+    const fileNameReservedError = fileMeta ? onChainNameError(fileMeta.name) : undefined;
     const titleReservedError = /[|;]/.test(title)
         ? t('publishFile.titleBadCharacters')
         : undefined;
@@ -417,11 +410,13 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
     });
 
     // Network fee: same Low/Normal/Fast/Custom row as AttachContentForm.
-    const [ownFeePick, setOwnFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
-    const feePick = shared ? shared.feePick : ownFeePick;
-    const setFeePick = shared ? shared.setFeePick : setOwnFeePick;
+    // A pick made on the Publish page comes along and goes back with the draft,
+    // as long as both are on the same network.
+    const [feePick, setOwnFeePick] = useFeeChoice(selectedChainId, { carried: shared?.feePick });
+    const setFeePick = (next) => {
+        setOwnFeePick(next);
+        if (selectedChainId === chainId) shared?.setFeePick?.(next);
+    };
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId: selectedChainId, chainRegistry }),
         [selectedChainId],
@@ -473,7 +468,7 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
             || fileMeta.bytes.length <= standardCap,
     };
     const quoteLanes = useMemo(() => multipartQuoteLanes({ descriptor }), [descriptor]);
-    const quoteSizes = useMemo(() => multipartSizes(descriptor), [descriptor]);
+    const quoteSizes = useMemo(() => multipartPairSizes(descriptor), [descriptor]);
     const multipart = useMultipartUploadMethod({
         bytes: fileMeta?.bytes ?? null,
         meta: fileMeta ? {
@@ -505,7 +500,7 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
         file: fileMeta,
         // Typed fields settle before they re-estimate; the token, coin and
         // address are picked, so they re-estimate at once.
-        metadata: { title: batchMeta.title, memo: batchMeta.memo, gateMinAmount: batchMeta.gateMinAmount },
+        metadata: { title: title.trim(), memo: batchMeta.memo, gateMinAmount: batchMeta.gateMinAmount },
         context: { gateTicker: batchMeta.gateTicker, coin: batchMeta.coin, address: batchMeta.address },
         compiledBytesFor: gatedUploadBytes,
         standardCap,
@@ -513,6 +508,10 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
         ...(shared && typeof shared.setUploadPick === 'function'
             ? { picked: shared.uploadPick ?? null, onPick: shared.setUploadPick }
             : {}),
+    });
+
+    const uploadFee = useUploadNetworkFee({
+        tiers: feeTiers, customEstimate: feeCustomEstimate, feePick, file: fileMeta, upload,
     });
 
     // Encoding-aware ceiling for the CURRENT metadata and the picked upload
@@ -558,6 +557,10 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
         sourceAddress: fromAddress?.address ?? '',
         gated: true,
         buildResumeRequest: resumeRequest,
+    });
+    const funds = useUploadFunds({
+        messaging, chainId: selectedChainId, upload, fee: uploadFee, gated: true,
+        paused: multipartUpload.running || stage === 'submitting',
     });
     useEffect(() => {
         if (!multipartUpload.result) return;
@@ -612,6 +615,7 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
             }
             setFileMeta({
                 name: file.name || t('parallelComposer.fileFallbackName', undefined, 'file'),
+                pickedName: file.name || t('parallelComposer.fileFallbackName', undefined, 'file'),
                 type,
                 bytes,
             });
@@ -672,10 +676,7 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
                     'No signing address available on this network.',
                 )];
         }
-        const unsafeMetadata = actionTextSafetyError(
-            fileMeta.name,
-            t('screen.publishFileForm.fileName', undefined, 'File name'),
-        ) || actionTextSafetyError(title, t('gatedPublish.titleField', undefined, 'Title'));
+        const unsafeMetadata = fileNameReservedError || actionTextSafetyError(title, t('gatedPublish.titleField', undefined, 'Title'));
         if (unsafeMetadata) return ['file', unsafeMetadata];
         const memoError = memoLengthError(memo.trim());
         if (memoError) return ['memo', memoError];
@@ -856,7 +857,7 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
             setStage('done');
         } catch (error) {
             setStage('form');
-            setFormError(userFacingMessage(
+            if (!funds.refuse(error)) setFormError(userFacingMessage(
                 error,
                 t('screen.GatedPublishForm.multipartPublishFailed', undefined, 'Multipart publish failed.'),
             ));
@@ -941,7 +942,7 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
             setStage('done');
         } catch (err) {
             setStage('form');
-            if (isUserRejection(err)) return;
+            if (isUserRejection(err) || funds.refuse(err)) return;
             const bad = err?.name === 'InvalidPasswordError';
             setFormError(bad ? t('composeMessage.incorrectPassword', undefined, "Incorrect password.") : submitFailureMessage(err, {
                 chainId: selectedChainId,
@@ -1091,7 +1092,7 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
                     <dt className={styles.detailsLabel}>{t('gatedPublish.sectionFile')}</dt>
                     <dd className={styles.detailsValue}>
                         {t('gatedPublish.fileMetadata', {
-                            name: fileMeta.name,
+                            name: fileNameShown(fileMeta.name),
                             bytes: formatBytes(fileMeta.bytes.length),
                             type: fileMeta.type,
                         })}
@@ -1250,10 +1251,11 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
                     // The fee follows the network the gate token is on.
                     chainId={selectedChainId}
                     coinTicker={coinTicker}
-                    tiers={feeTiers}
+                    tiers={uploadFee.tiers}
                     value={feePick}
                     onChange={setFeePick}
-                    customEstimate={feeCustomEstimate}
+                    customEstimate={uploadFee.customEstimate}
+                    pendingFee={uploadFee.pendingFee}
                     revealKey={sectionErrorKey('fee')}
                     advanced={{ encoding: false }}
                 />
@@ -1293,6 +1295,7 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
             <UploadMethodField upload={upload} disabled={ownerMissing} />
             <MultipartUploadSection
                 {...multipartUpload}
+                {...(funds.refused ? { error: null } : {})}
                 // The page status already names a failed issuer check or form error;
                 // a resume-list failure under it would stack a second page message.
                 listError={formError || ownerMissing ? null : multipartUpload.listError}
@@ -1320,7 +1323,7 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
                 label={t('gatedPublish.fileLimit', {
                     bytes: formatBytes(
                         fileFieldCapFor(
-                            fileMeta?.name || `file${'.bin'}`,
+                            fileMeta?.name ?? `file${'.bin'}`,
                             fileMeta?.type || 'application/octet-stream',
                         ),
                         { limit: true },
@@ -1338,19 +1341,19 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
                     </>
                 )}
                 inputLabel={t('gatedPublish.fileToPublish')}
-                fileName={fileMeta?.name || ''}
-                error={fileNameReservedError}
-                errorKey={fileMeta?.name}
+                fileName={fileMeta?.pickedName || ''}
                 onFile={handlePickFile}
                 onClear={handleClearFile}
                 disabled={ownerMissing || multipartUpload.running}
             />
+            <UploadFundsNote funds={funds} />
+            <FileNameField fileMeta={fileMeta} onChange={setFileMeta} disabled={ownerMissing || multipartUpload.running} />
             {fileMeta ? (
                 <>
                     {previewUrl ? (
                         <img
                             src={previewUrl}
-                            alt={t('gatedPublish.previewAlt', { file: fileMeta.name })}
+                            alt={t('gatedPublish.previewAlt', { file: fileNameShown(fileMeta.name) })}
                             width={160}
                             height={160}
                             loading="lazy"
@@ -1360,7 +1363,7 @@ export function GatedPublishForm({ walletId, chainId, tick, issuerAddress = null
                     ) : null}
                     <p className={styles.hint}>
                         {t('gatedPublish.fileMetadata', {
-                            name: fileMeta.name,
+                            name: fileNameShown(fileMeta.name),
                             bytes: formatBytes(fileMeta.bytes.length),
                             type: fileMeta.type,
                         })}

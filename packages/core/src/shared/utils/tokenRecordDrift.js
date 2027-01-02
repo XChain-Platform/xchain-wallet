@@ -22,6 +22,7 @@
 // ones. A read that fails reports no change: the confirm page's pre-flight is
 // the backstop, and an explorer hiccup must not block every action.
 
+import { compareDecimal } from './mintHeadroom.js';
 import { invalidateTokenInfo } from './tokenInfoCache.js';
 
 /** Record fields that decide who may act and what a form prefills. */
@@ -90,6 +91,35 @@ export async function tokenRecordChangedSince({ messaging, chainId, tick, curren
     if (!tokenRecordsDiffer(current, fresh, keys)) return false;
     invalidateTokenInfo(chainId, tick);
     return true;
+}
+
+/**
+ * The same re-read for a form that creates supply. Other people's mints and
+ * burns move `totalSupply` all the time, so a moved supply is no change here:
+ * the caller gets the fresh record and judges whether its amount still fits.
+ * A supply that no longer reads as a number can't be judged, so it is compared
+ * like the other fields.
+ *
+ * @param {object} args   as for `tokenRecordChangedSince`, without `keys`
+ * @returns {Promise<{ changed: boolean, fresh: any | null }>} `fresh` is null when the read failed
+ */
+export async function recheckMintableRecord({ messaging, chainId, tick, current }) {
+    if (!current || !chainId || !tick || typeof messaging?.getTokenInfo !== 'function') {
+        return { changed: false, fresh: null };
+    }
+    let fresh;
+    try {
+        fresh = await messaging.getTokenInfo({ chainId, tick, demo: false, fresh: true });
+    } catch {
+        return { changed: false, fresh: null };
+    }
+    if (!fresh || fresh.loadError) return { changed: false, fresh: null };
+    const keys = compareDecimal(fresh.totalSupply, '0') === null
+        ? [...TOKEN_RECORD_GATE_KEYS, 'totalSupply']
+        : TOKEN_RECORD_GATE_KEYS;
+    const changed = tokenRecordsDiffer(current, fresh, keys);
+    if (changed) invalidateTokenInfo(chainId, tick);
+    return { changed, fresh };
 }
 
 /** The sentence a form shows when its token moved under it. */

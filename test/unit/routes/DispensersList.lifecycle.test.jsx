@@ -13,7 +13,7 @@
 // used to wear the same grey `valid` badge, and a cancelled dispenser
 // went on advertising its (refunded) escrow. The badge must show the
 // lifecycle state the explorer now serves as `current_status`, and a
-// terminal row must not claim tokens are "in escrow".
+// terminal row must not claim tokens are "for sale".
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, cleanup, within, act } from '@testing-library/react';
@@ -84,7 +84,7 @@ describe('DispensersList lifecycle badges', () => {
         mount();
         expect(await screen.findByText('24 of 24 left')).toBeInTheDocument();
         expect(screen.getByText('0 of 24 left')).toBeInTheDocument();
-        expect(screen.queryByText(/in escrow/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/for sale/)).not.toBeInTheDocument();
     });
 
     it('refreshes a mounted list so an indexed close updates the status', async () => {

@@ -70,11 +70,13 @@ import { WarningCard, WarningLine } from '../components/WarningCard.jsx';
 import { TokenPicker } from './TokenPicker.jsx';
 // The Fees card and its pay-in-native switch render inside FeeSection.
 import { useNativeFee } from '../hooks/useNativeFee.js';
+import { isNativeFeeMandatory } from '../../registry/nativeFee.js';
 import { useProtocolFeeQuote } from '../hooks/useProtocolFeeQuote.js';
 import { isHwSource } from '../components/SignCredentials.jsx';
 import { useSignerReady } from '../hooks/useSignerReady.js';
 import { useWalletMode } from '../hooks/useWalletMode.js';
 import { useDropZone } from '../hooks/useDropZone.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { OwnAddressPickerScreen } from '../components/OwnAddressPickerScreen.jsx';
 import { DiagnosticDetails } from '../components/DiagnosticDetails.jsx';
 import { contactsPickerStyles as pickerStyles } from '../components/ContactsPickerScreen.jsx';
@@ -397,7 +399,8 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
                 setMemo(rec.memo || '');
                 // The review stage renders no fee toggle, so the lane the LIST
                 // was paid on is the only record of the signer's choice.
-                nativeFee.setPayFeeInNativeCoin(rec.payFeeInNativeCoin === true);
+                // A record without one keeps the default of its chain.
+                nativeFee.setPayFeeInNativeCoin(rec.payFeeInNativeCoin ?? isNativeFeeMandatory(rec.chainId), rec.chainId);
                 setPendingId(rec.id);
                 setListTxid(rec.listTxid);
                 setListActionIndex(rec.listActionIndex);
@@ -861,7 +864,7 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
     // PC-51: native-coin protocol fee (LIST and AIRDROP are both
     // quotable, so the opt-in rides BOTH legs); the authoritative price
     // check runs at submit via applyNativeFeePreflight.
-    const nativeFee = useNativeFee(coinTicker);
+    const nativeFee = useNativeFee(coinTicker, { messaging, chainId });
 
     // Stable reference (only changes when chainId/addressesByChain actually
     // do) so ExistingListPickerScreen's data-fetch effect below doesn't see
@@ -873,9 +876,7 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
 
     // Network fee: Low / Normal / Fast / Custom via FeeSelector; feePerKb
     // prices both broadcasts (the LIST and the AIRDROP).
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId, chainRegistry }),
         [chainId],
@@ -2024,6 +2025,7 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
             <TokenPicker
                 purpose="send"
                 walletId={walletId}
+                from={{ chainId, address: fromAddress?.address }}
                 // AIRDROP moves token supply; the network coin is not a token.
                 kindFilter="tokens"
                 kindLocked
@@ -2054,6 +2056,7 @@ export function AirdropForm({ walletId, resumeId = null, onBack, initialChainId,
             <TokenPicker
                 purpose="receive"
                 walletId={walletId}
+                from={{ chainId, address: fromAddress?.address }}
                 // A holder list names tokens; nobody holds the network coin on the token ledger.
                 kindFilter="tokens"
                 kindLocked

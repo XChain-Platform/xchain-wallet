@@ -111,6 +111,7 @@ import {
     openDispensersPaidBy,
     useDispenserDestination,
 } from '../hooks/useDispenserDestination.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { copyText } from '../clipboard.js';
 import { formatLocalDateTime, formatRelativeTime } from '../utils/dateTime.js';
 import { exceedsBalance } from '../utils/dividendPerUnit.js';
@@ -393,9 +394,7 @@ export function DispenserDetail({
 
     // Network-fee tier picker (Low / Normal / Fast / Custom) shared by the
     // close and refill forms, mirroring ComposeMessage / Send.
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId, chainRegistry }),
         [chainId],
@@ -440,7 +439,7 @@ export function DispenserDetail({
     // real and `applyNativeFeePreflight` builds no fee output for a zero quote,
     // so threading it everywhere is correct on a free action and correct when
     // consensus starts pricing one; enumerating would be wrong the day it does.
-    const nativeFee = useNativeFee(chainId);
+    const nativeFee = useNativeFee(chainId, { messaging, chainId });
     const clearOwnerActionErrors = useCallback(() => {
         setCancelError(null);
         setRefillError(null);
@@ -1246,11 +1245,11 @@ export function DispenserDetail({
     // screens name that address. Closing someone else's dispenser from the
     // dispenser address keeps the escrow here, which the creator may not expect.
     const closeEscrowNote = ownerAddress ? (
-        <p className={styles.hint} data-testid="close-escrow-destination">{t('screen.DispenserDetail.escrowReturnsTo', {}, "Escrow returns to")}{' '}<AddressText address={ownerAddress.address} />{' '}{t('screen.DispenserDetail.thisWallet', {}, "(this wallet).")} {escrowRemaining != null && giveTick
-                ? t('screen.DispenserDetail.remainingEscrow', { formatWithThousands: formatWithThousands(String(escrowRemaining)), giveTick: giveTick }, "Remaining escrow: {formatWithThousands} {giveTick}.")
+        <p className={styles.hint} data-testid="close-escrow-destination">{t('screen.DispenserDetail.escrowReturnsTo', {}, "Unsold tokens return to")}{' '}<AddressText address={ownerAddress.address} />{' '}{t('screen.DispenserDetail.thisWallet', {}, "(this wallet).")} {escrowRemaining != null && giveTick
+                ? t('screen.DispenserDetail.remainingEscrow', { formatWithThousands: formatWithThousands(String(escrowRemaining)), giveTick: giveTick }, "Still for sale: {formatWithThousands} {giveTick}.")
                 : null}
             {ownsOnlyDispenserAddress && creatorSource && creatorSource !== ownerAddress.address
-                ? t('screen.DispenserDetail.anotherAddressOpenedThisDispenserClosingItFrom', {}, "Another address opened this dispenser; closing it from the dispenser address returns the remaining escrow to this wallet, not to the creator.")
+                ? t('screen.DispenserDetail.anotherAddressOpenedThisDispenserClosingItFrom', {}, "Another address opened this dispenser; closing it from the dispenser address returns what is still for sale to this wallet, not to the creator.")
                 : null}
         </p>
     ) : null;
@@ -1955,7 +1954,7 @@ export function DispenserDetail({
             <ResultScreen state="success" title={t('screen.DispenserDetail.cancelSubmitted', {}, "Cancel submitted.")} onDone={onBack}>
                 {txidFact(txid)}
                 <WarningCard>
-                    <WarningLine>{t('screen.DispenserDetail.theDispenserEntersA1HourCloseWindow', {}, "The dispenser enters a 1-hour close window before remaining escrow is released.")}</WarningLine>
+                    <WarningLine>{t('screen.DispenserDetail.theDispenserEntersA1HourCloseWindow', {}, "The dispenser enters a 1-hour close window before unsold tokens are released.")}</WarningLine>
                 </WarningCard>
             </ResultScreen>,
         );
@@ -1969,7 +1968,7 @@ export function DispenserDetail({
             <ResultScreen
                 state="success"
                 title={t('screen.DispenserDetail.refillSubmitted', {}, "Refill submitted.")}
-                message={t('screen.DispenserDetail.movesIntoEscrowWhenTheEditConfirms', { formatWithThousands: formatWithThousands(refillAmount), giveTick: giveTick }, "{formatWithThousands} {giveTick} moves into escrow when the edit confirms.")}
+                message={t('screen.DispenserDetail.movesIntoEscrowWhenTheEditConfirms', { formatWithThousands: formatWithThousands(refillAmount), giveTick: giveTick }, "{formatWithThousands} {giveTick} goes up for sale when the edit confirms.")}
                 onDone={() => { setRefillStage('idle'); setRefillAmount(''); setReloadKey((k) => k + 1); }} // i18n-ignore: internal state identifier
             >
                 {txidFact(txid)}
@@ -2015,7 +2014,7 @@ export function DispenserDetail({
                 )}
                 <AmountField
                     label={t('screen.DispenserDetail.refillAmount', {}, "Refill amount")}
-                    help={t('screen.DispenserDetail.amountOfToAddToEscrow', { giveTick: giveTick }, "Amount of {giveTick} to add to escrow.")}
+                    help={t('screen.DispenserDetail.amountOfToAddToEscrow', { giveTick: giveTick }, "Amount of {giveTick} to add for sale.")}
                     amount={refillAmount}
                     tick={giveTick || ''}
                     divisibility={refillDivisibility}
@@ -2427,8 +2426,8 @@ export function DispenserDetail({
     // The refill count comes from the lifecycle rows; until they load, or when
     // the explorer serves no refill amounts, the row says only what it does.
     const refillText = lifecycleLoaded && refillCount.exact
-        ? t('screen.DispenserDetail.addTokensToTheEscrowRefillLeft', { remaining: refillCount.remaining }, "Add tokens to the escrow, {remaining} {remaining, plural, one {refill} other {refills}} left")
-        : t('screen.DispenserDetail.addMoreTokensToTheEscrow', {}, "Add more tokens to the escrow");
+        ? t('screen.DispenserDetail.addTokensToTheEscrowRefillLeft', { remaining: refillCount.remaining }, "Add tokens for sale, {remaining} {remaining, plural, one {refill} other {refills}} left")
+        : t('screen.DispenserDetail.addMoreTokensToTheEscrow', {}, "Add more tokens for sale");
     // A buyer's first action opens the Buy page: the dispense stepper and pay
     // panel, or the pay-here panel for a coin-paid dispenser.
     const canOpenBuy = canBuyWithSend || showPayHere;
@@ -2722,7 +2721,7 @@ export function DispenserDetail({
                         <dd className={styles.detailsValue}>
                             {stock.label}
                         </dd>
-                        <dt className={styles.detailsLabel}>{t('screen.DispenserDetail.inEscrow', undefined, 'In escrow')}</dt>
+                        <dt className={styles.detailsLabel}>{t('screen.DispenserDetail.inEscrow', undefined, 'For sale')}</dt>
                         <dd className={styles.detailsValue}>
                             {escrowRemaining != null ? t('screen.DispenserDetail.copy6', { formatNum: formatNum(escrowRemaining), detailText: detailText(giveTick) }, "{formatNum} {detailText}") : '-'}
                         </dd>
@@ -2907,7 +2906,7 @@ export function DispenserDetail({
                             <ActionListItem
                                 icon={<Icon.XIcon />}
                                 title={t('components.gatedFileViewer.close', {}, "Close")}
-                                description={t('screen.DispenserDetail.stopSalesAndReturnTheEscrow', {}, "Stop sales and return the escrow")}
+                                description={t('screen.DispenserDetail.stopSalesAndReturnTheEscrow', {}, "Stop sales and return the tokens")}
                                 tone="danger"
                                 onClick={() => /* i18n-ignore: stage id */ setCancelStage('confirm')}
                                 disabled={!isOpen}
@@ -2977,7 +2976,7 @@ export function DispenserDetail({
                         <dd className={styles.detailsValue}>{t('screen.DispenserDetail.amountInEscrow', {
                             amount: formatNum(escrowRemaining),
                             ticker: detailText(giveTick),
-                        }, "{amount} {ticker} in escrow")}</dd>
+                        }, "{amount} {ticker} for sale")}</dd>
                     </>
                 ) : null}
                 {dispensesLoaded ? (
@@ -3106,7 +3105,7 @@ export function DispenserDetail({
                                                     ? (refused ? `${fillGive} ${fillPaid}`.trim() : fillPaid)
                                                     : e.kind === 'opened'
                                                         ? (dispenser?.give_escrow != null
-                                                            ? t('screen.DispenserDetail.amountInEscrow', { amount: formatNum(dispenser.give_escrow), ticker: detailText(giveTick) }, "{amount} {ticker} in escrow")
+                                                            ? t('screen.DispenserDetail.amountInEscrow', { amount: formatNum(dispenser.give_escrow), ticker: detailText(giveTick) }, "{amount} {ticker} for sale")
                                                             : `#${actionIndex}`)
                                                         : (e.row.expiration ? t('screen.DispenserDetail.expiresLowercase', { expiration: formatUnixDate(e.row.expiration) }, "expires {expiration}") : `#${e.row.action_index}`)}
                                                 {refused ? <InvalidMarker row={e.row} /> : null}
@@ -3391,8 +3390,8 @@ export function formatUnixDate(ts) {
 // the copy states the window without a clock.
 function closeWindowNotice({ eta, escrowRemaining, giveTick, cancelledBy, heldAddresses }) {
     const escrow = escrowRemaining != null
-        ? t('screen.DispenserDetail.remainingInEscrow', { amount: formatNum(escrowRemaining), giveTick: giveTick || '' }, "the remaining {amount} {giveTick} in escrow").replace(/\s+/g, ' ')
-        : t('screen.DispenserDetail.theRemainingEscrow', {}, "the remaining escrow");
+        ? t('screen.DispenserDetail.remainingInEscrow', { amount: formatNum(escrowRemaining), giveTick: giveTick || '' }, "the {amount} {giveTick} still for sale").replace(/\s+/g, ' ')
+        : t('screen.DispenserDetail.theRemainingEscrow', {}, "what is still for sale");
     const destination = cancelledBy && heldAddresses.includes(cancelledBy)
         ? t('screen.DispenserDetail.thisWallet2', {}, "this wallet")
         // The notice wraps, so the address is named in full (G99).
@@ -3461,7 +3460,7 @@ function OwnerConfirmNotes({
                 <dl className={styles.detailsList} data-testid="refill-review-summary">
                     <dt className={styles.detailsLabel}>{t('routes.manageToken.dispenser', {}, "Dispenser")}</dt>
                     <dd className={styles.detailsValue}>#{actionIndex}</dd>
-                    <dt className={styles.detailsLabel}>{t('screen.DispenserDetail.addToEscrow', {}, "Add to escrow")}</dt>
+                    <dt className={styles.detailsLabel}>{t('screen.DispenserDetail.addToEscrow', {}, "More for sale")}</dt>
                     <dd className={styles.detailsValue}>{formatWithThousands(refillAmount)} {giveTick}</dd>
                 </dl>
                 <p className={styles.hint}>{refillNote}</p>
@@ -3471,7 +3470,7 @@ function OwnerConfirmNotes({
     if (kind === 'close') {
         return (
             <>
-                <p className={styles.hint}>{t('screen.DispenserDetail.theDispenserEntersA1HourCloseWindow', {}, "The dispenser enters a 1-hour close window before remaining escrow is released.")}</p>
+                <p className={styles.hint}>{t('screen.DispenserDetail.theDispenserEntersA1HourCloseWindow', {}, "The dispenser enters a 1-hour close window before unsold tokens are released.")}</p>
                 {closeNote}
             </>
         );

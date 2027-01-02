@@ -1,0 +1,212 @@
+{
+    "_meta": {
+        "about": "Addresses FreeWallet Desktop 2.1.0 and Dogewallet Desktop 0.10.0 show for public example phrases. Produced by running their own createWallet and addNewWalletAddress code over their own bundled libraries, never by this repository.",
+        "path": "m/0'/0/index for every address type, each type counted from 0"
+    },
+    "vectors": [
+        {
+            "name": "oldWordList",
+            "phraseKind": "old word list",
+            "phrase": "explode gaze wolf admit nice charm except three any guitar into color",
+            "seedHex": "9b55c1fc6d4e847cee15c6962537570b",
+            "bitcoin": {
+                "p2pkh": [
+                    "13Mhb9posbsWvRd1WaCHMqmc49JdKh2fVp",
+                    "18HJQEaLhLM3vE22kZcSxjWY5ecqCqYp3Y",
+                    "1Gg78bRuFvu1dauyEpsiGjxxdAf2f4nRC1",
+                    "18tB57fqger3Xpvh5rc6cGpWQU8x47kX5n",
+                    "12mG29CerSMk7WvCFUPfgGuPYSoW27X6ba",
+                    "1M53JzRsPwXPmWLNNhq8873pskrsRhDRMK",
+                    "13tTv4q2W9avuU48Wf4DCfPEnjs4sHMWnt",
+                    "1Aq2J2ntH3xvHXRCa2GkCZ9dCGFd7xFUDz",
+                    "1WiuCnEqjdPxZsxnRnbxfVWWxXGFDtUwA",
+                    "198i5HicgfZZM4jxxmdUe4XkMwF5Z9887E"
+                ],
+                "p2wpkh": [
+                    "bc1qr8d88cgxmgumr8r039jns6mrgllnn6fm4nv79q",
+                    "bc1qfl0qlf7rlvxhnpzg9dkq4zvzq4fp8l2a7vjvvv",
+                    "bc1q40hn5guzywfevdaky0an2mq9r0nl60a5cg8rp7",
+                    "bc1q2emgq4lscxqgld5wr8k66ckqj0t7m55t6ma9k0",
+                    "bc1qzdt0w3fd374mcdw604fry2f72wm26mtt2wzl05",
+                    "bc1qmsnphgel8u260unteksgxcu9wn9akd3zadt9k5",
+                    "bc1qr747ahw2l86d7c0l0yreyc68n3kfqtddhaeywz",
+                    "bc1qd08zm9muf9u4qjw47rzs6h84fmp62k53546h8j",
+                    "bc1qqk0s5relgq5mh3dn5vqmjq542rcrydmmldxzf9",
+                    "bc1qtymrgmv5dqyx993705jlfk0q40rjfycx9sh80h"
+                ],
+                "p2tr": [
+                    "bc1p5lptm65uqay5xcaelayzg3h5a4zspkzp4hwr5prf8zj68g2uml3s6ukcjk",
+                    "bc1pe6w63dc0rene8ywzedp28dp5lpa7p33akuymu09yskm5z5597kmqemka6p",
+                    "bc1p7wkl5h8vznag5vess4ras5hqge7m4wffdk2xl43rphccdeq5krjqyj2xvv"
+                ]
+            },
+            "dogecoin": {
+                "p2pkh": [
+                    "D7Vo8QmTB1moTRocFABqubwCwH2vbB37A6",
+                    "DCRPwVWyzkFLTECdV9c1WVg8xnM8UJjtdh",
+                    "DLpCfrNYZLoJAb6ZyQsGpW8ZWJPKySQ7v7",
+                    "DD2GcNcUz4kL4q7HpSbfA2z7HbsFUdqVjd",
+                    "D6uMZQ9J9rG2eX6nz4PEE34zRaXoJBujHJ",
+                    "DRD8rFNWhMRgJWWy7HpgfsDRktbApxQqnH",
+                    "D82ZTKmfoZVDSUEjFF3mkRYqfsbND4sjFi",
+                    "DEy7qHjXaTsCpXboJcGJkKKE5PyvTuhzMs",
+                    "D5epSTit99XgVa4ZX1nAWRf7Q6FZZV7H1t",
+                    "DDGocYfFz5Tqt4vZhMd3BphMF4yNvRdP7q"
+                ]
+            }
+        },
+        {
+            "name": "oldWordListMadeUp",
+            "phraseKind": "old word list",
+            "phrase": "like just love know never want time out there make look eye",
+            "seedHex": "00285dfe00285e0100285e0400285e07",
+            "bitcoin": {
+                "p2pkh": [
+                    "1GbHC1Ww2ALBivAXdnykDtBcdogaw6AVDa",
+                    "12BfZZsQMmW4pvAqVGrmZUp4qbcZHmwDTn",
+                    "1NZgjQJTHxgznTaZDnP6xD62YGmNvHitAa",
+                    "159sw7RijqHi79xCwgv4Q52mQpdLTA6CsE",
+                    "1LY1NSy8pATRzmyVQwR7WKKv4YsHoYJNmq",
+                    "191dQm5Nr6nsihTR8VxitxxvyRhWAZLJfG",
+                    "18dE7mj54kquWwk4eeHXThtcbhRAuM77nB",
+                    "1FqjZjy3byKroesZ3JRG41sGeGKQcYUB6d",
+                    "15cjqWC7YYp8bdj7PsgjNGvkqq4xdvgTi8",
+                    "1ESUCvCvmmGaX82dYpuD9KkaAwyFj3HS9q"
+                ],
+                "p2wpkh": [
+                    "bc1q4vzck3taavwanx4qnxd0su3h489qlp9j733hus",
+                    "bc1qpn78n9pzd29u75z8e0h5q606yhmauc3tsy3jgl",
+                    "bc1qajy3uwgaf4hmudaau2kp7czf7u6apayxn3v3xh",
+                    "bc1q9k893an5g39lg3gs7auqex7yftu50rqc6f3j6v",
+                    "bc1q6ere06rcwafdvkx7kp6x6w4vurwh8v90ldmdpg",
+                    "bc1q2l0kv3k6spdgeapypc45dskes7frs308y6fyys",
+                    "bc1q2w3vmmj9dmzk5jtkh9uhcvr6wtxj0ekwjk3ky6",
+                    "bc1q5ty5yxxsd7gx3t4x8hlmyhf4edsw6hu0drz0x0",
+                    "bc1qx23drkyyws4vq5z2duymj6y93sg0g2wlcneadh",
+                    "bc1qjd4tapgvw4d58e3flqgek9j6a9k6m244vzjy52"
+                ],
+                "p2tr": [
+                    "bc1pkw0h6y66cwznw38yf842ygndk34jn9yr86ukqcf7rl82yu6py75qfx2ts7",
+                    "bc1pz90ycfu4snhjx5d03088eqcaaz4mq7qf93ph4znp6qxlkspn4nzsh3vnqj",
+                    "bc1pt75jzt4vwrft77u4gjwk9l69rwk4zek5gt8grchzk6uqnqd96c4q3yw0rp"
+                ]
+            },
+            "dogecoin": {
+                "p2pkh": [
+                    "DLjNjGTaKaEUFvM8NNyJmeMDWwQtFzDEBt",
+                    "D6Km6pp3fBQMMvMSDrrL7EyfijLrcyFW2h",
+                    "DShnGfF6bNbHKTm9xNNfVyFdRQVgGfYJd5",
+                    "D9HyUNNN3FBzeA8ogGucwqCNHxMdpZZwyd",
+                    "DQg6uhun7aMiXnA69XQg45VWwgbb6NiH4d",
+                    "DD9ix2229WhAFhe1s5xHSj8XrZRobu3eew",
+                    "DCmKf2fiNAkC3wvfPEH61U4DUq9UGBgXmG",
+                    "DKyq6zuguPE9Lf49mtQpbn2sXQ3hubB8y4",
+                    "D9kqNm8kqxiR8dui8TgHv36MixoFxkV5Gi",
+                    "DJaZkB9a5BAs48DEHQtmh5vB45hZ25xA6k"
+                ]
+            }
+        },
+        {
+            "name": "bip39",
+            "phraseKind": "BIP39",
+            "phrase": "legal winner thank year wave sausage worth useful legal winner thank yellow",
+            "seedHex": "7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f",
+            "bitcoin": {
+                "p2pkh": [
+                    "1885y574Fvz38WKe27PoVYuW2yhJ7yvbhQ",
+                    "1Ftbsor6R4XQCCPzZKkAE6mpcwJNAAwVsQ",
+                    "18PTgqj75Terf2EhuUH3acdyAxvmvXJaSj",
+                    "17B6ugSMXFXeBhJMpLDkdcXkxqi6nBxrt9",
+                    "13D2Ufe5Tds1adiFQAYXZCFT5EKefGztTV",
+                    "1DF6E8kJqe5cMKyqWwuWbhza42pzewqfY2",
+                    "15dDYzrdDKLrSW8wPUQPwviwvGG2aQ66F9",
+                    "16WdGJ4oy9FifvEnuFRwdDbGgRXxVfqRXj",
+                    "18mYxAhiNCoirvJQFqsN4gzK2SaKKnt1HG",
+                    "15zuFEFjSmLKqFqpN5SPUMkMz97Cr3TYtA"
+                ],
+                "p2wpkh": [
+                    "bc1qfc0lqv9f8gz3ukahlk9ms639fcrdm0nt56qqse",
+                    "bc1q5d2pdzdsgfg3mg8aywf5xt2s7xrqz2dr9z0ew6",
+                    "bc1q2yyy7zs9t8na7a9840aa3xldrufx6gyqetysm3",
+                    "bc1qgwua3feq4ppntaqp5ltzzh8qccllfcvqv472pt",
+                    "bc1qrqm8nhj7d5mj797aq60e99gkz4k4dtartzdp2s",
+                    "bc1qse9myxzw6w9gvdzpmtk3vgpsw9mt8ltts7pvcn",
+                    "bc1qx2ulfym6nfd3xf8dldde3svjed0x3uhc0gwjz7",
+                    "bc1q83e0d9t3cxdkk4dca38jvp2czhf0cf4mne340k",
+                    "bc1q256a4vkyapn0dtwey7dl0s4hwhutn2s9rfjy7x",
+                    "bc1qxmfax0fl3w0qkfsn3wjnxpz3530x5zekfgsqgy"
+                ],
+                "p2tr": [
+                    "bc1ppk44dgnqxmnfausp9knpz2ea35m34kgkwgsxaevdulwjmuy0watqjudlfz",
+                    "bc1p7d4yqpknezdfvadvajeeltfj8u3ntuchm2zwnk7fx4hk8t4numdquh6rec",
+                    "bc1pl24jrmwaypqc4hm9cr4wxdyedc0t6tvc008nl925qm7s3ga999rq54zw0t"
+                ]
+            },
+            "dogecoin": {
+                "p2pkh": [
+                    "DCGBWL3hZLtKfWWEkhPN3K56v7RbQ3VokG",
+                    "DL2hR4njiURgjCabHujimrwRW52fXy75gB",
+                    "DCXZE6fkNsZ9C2RJe4Gc8Noa46f5EfdRTY",
+                    "DBKCSwNzpfRvihUxYvDKBNhMqySQAYnbVX",
+                    "D7M81vaim3mJ7dtr8kY66xR3xN3wtVHCdp",
+                    "DHPBmPgx93yttLASFXu59UAAwAZHyouuCB",
+                    "D9mK6FoGWjF8yWKY84PxVgtYoPzKzF6tc3",
+                    "DAeioZ1TGZA1CvRPdqRWAyksZZGFpjjT5V",
+                    "DCueVReMfci1PvUzzRrvcT9uuaJcefVnCc",
+                    "DA8znVCNkBEcNG2R6fRx27uxsGqW955cfV"
+                ]
+            }
+        },
+        {
+            "name": "bip39Words24",
+            "phraseKind": "BIP39",
+            "phrase": "letter advice cage absurd amount doctor acoustic avoid letter advice cage absurd amount doctor acoustic avoid letter advice cage absurd amount doctor acoustic bless",
+            "seedHex": "8080808080808080808080808080808080808080808080808080808080808080",
+            "bitcoin": {
+                "p2pkh": [
+                    "1DQBBdAvshELJX38bYQDDA952MtLrEsRfv",
+                    "15iXQaqd8STZLfwomrM4snqranakEd2zRg",
+                    "1LgyoUBrkNs1YLbyBJaRkod4rQYC8huhkz",
+                    "1EvmJuiGapMrPbFWC1ZCDUT8BKhZSgfTA9",
+                    "1JLhqtBwNacRX6rFQVNCJqiczTDvqETXyP",
+                    "1HKKyfDoM7Q1mCsD8TsB3qQti3ZNEhu14p",
+                    "1F5Wt6gLiJ4yDXnpnv71nKjrAzvRzV4AyD",
+                    "1EYE3KvCyorGhuvEZD4Lp8rKp4JZSZzBTQ",
+                    "1AYEJrGWhRizMTjXiBACxZnLYK8TmY7bQX",
+                    "1GHLee6Dy4drb2tuUAYpNe2okWVEWdinJX"
+                ],
+                "p2wpkh": [
+                    "bc1q3qpe8d4rzwzaf0paytdmst5k4r0an9ngzh736q",
+                    "bc1qxwa0pys333yhngenxr8gatnmc69e535dkzt4lw",
+                    "bc1q6laqwyul6wy9pe3la2txnrwxlxklura8t3th26",
+                    "bc1qnrz2kymxwc85ge65eu5mh4ehlt3q3yyjjls398",
+                    "bc1qhc6z9tgvkksra4ysxzp3u5zwwed8t6n7clr34n",
+                    "bc1qktu4wj9er82ljatdzchgkrpsfduq3un9cqp2k7",
+                    "bc1qnfk9usallt7p6cner4e6le5w9gkleaels8lnns",
+                    "bc1qjjqk55u86y4f2gk3g4zzsrecerclfagqe6x8xj",
+                    "bc1qdzsj9dl2ckcperpy2ydl83mltfz0nngphhrhv0",
+                    "bc1q57s0rwuscgrskvgy7l347gt2wk3qty8aazq84z"
+                ],
+                "p2tr": [
+                    "bc1ptzdk8lt4tdzjtxuprcpdvvag38349tjtelpvv8zjdy6rgjyu4h2sng0e7l",
+                    "bc1prcak7uak0gdvrfk4wvh0fwajnks50t5gavhtsanydwmajmzmw29qc6gj4m",
+                    "bc1pmk8edh4dtvq9lxzmndvll8uq6cjjgxze798fly99096fwrwh98zq58wwq6"
+                ]
+            },
+            "dogecoin": {
+                "p2pkh": [
+                    "DHYGit7aB78cqXDjL8PmkvJfuVce98Fkr4",
+                    "D9rcwqnGRrMqsg8QWSLdRZ1TTvK3dx2MMF",
+                    "DQq5Lj8W3nmJ5LnZutZzJZnfjYGVTwQKEP",
+                    "DK4rrAeutEG8vbS6vbYkmEcj4TRrgagGLn",
+                    "DNUoP98afzWi472r95MkrbtDsaxE5qUVu8",
+                    "DMTRWvASeXJJJD3os3rjbbaVbBHfUPE1Cf",
+                    "DKDcRMcz1hyFkXyRXW6aL5uT48ejM3oq44",
+                    "DJgKaarrHDkZEv6qHo3uMu1vhC2rkqwMXP",
+                    "DEgKr7D9zqdGtTv8Sm9mWKwwRSrmAth5S3",
+                    "DLRSBu2sGUY9835WCkYNvQCQdeDXmh7sAm"
+                ]
+            }
+        }
+    ]
+}

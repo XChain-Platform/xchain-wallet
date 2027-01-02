@@ -100,6 +100,8 @@ import '../../../i18n/locales/en/importWallet.js';
 import '../../../i18n/locales/en/send.js';
 import '../../../i18n/locales/en/settings.js';
 import '../../../i18n/locales/en/ui.js';
+import '../../../i18n/locales/en/walletPicker.js';
+import { isFreeWalletFormat } from '../../../schemas/constants.js';
 import '../../../i18n/locales/en/composeMessage.js';
 import '../../../i18n/locales/en/components.js';
 import '../../../i18n/locales/en/screens/g01d.js';
@@ -1177,8 +1179,8 @@ function DryRunForm({ busy, error, walletFormat, onCancel, onSubmit, direct = fa
     // recents thumbnail, for as long as the field is on screen.
     useProtectedScreen();
     const [mn, setMn] = useState('');
-    const isLegacy = walletFormat === 'counterwallet-legacy';
-    const isKnownFormat = walletFormat === 'bip39' || isLegacy;
+    const isFreeWallet = isFreeWalletFormat(walletFormat);
+    const isKnownFormat = walletFormat === 'bip39' || isFreeWallet;
     const [passphrase, setPassphrase] = useState('');
     const [gapLimit, setGapLimit] = useState('10');
 
@@ -1198,7 +1200,7 @@ function DryRunForm({ busy, error, walletFormat, onCancel, onSubmit, direct = fa
         })) return;
         onSubmit({
             mnemonic: mn.trim(),
-            bip39Passphrase: isLegacy ? '' : passphrase,
+            bip39Passphrase: isFreeWallet ? '' : passphrase,
             gapLimit: gapLimitNumber,
         });
     };
@@ -1244,9 +1246,11 @@ function DryRunForm({ busy, error, walletFormat, onCancel, onSubmit, direct = fa
                                         label={t('settings.help.backup.testFormat')}
                                     />
                                 </span>
-                                <strong>{t(isLegacy
-                                    ? 'settings.backup.counterwalletLegacy'
-                                    : 'settings.backup.standardBip39')}</strong>
+                                <strong>{walletFormat === 'freewallet-bip39'
+                                    ? t('walletPicker.freewallet')
+                                    : t(isFreeWallet
+                                        ? 'settings.backup.counterwalletLegacy'
+                                        : 'settings.backup.standardBip39')}</strong>
                             </div>
                         ) : null}
                         <Input
@@ -1267,7 +1271,7 @@ function DryRunForm({ busy, error, walletFormat, onCancel, onSubmit, direct = fa
                                 className={styles.gapLimitInput}
                             />
                     </div>
-                    {!isLegacy ? (
+                    {!isFreeWallet ? (
                         <Input
                             type="password"
                             revealable

@@ -38,7 +38,10 @@ import {
     isAlreadyOnNetworkRejection,
 } from '../../flows/broadcastPermanence.js';
 import { reserveFromSimulation } from '../../flows/reserveFromSimulation.js';
-import { waitForTrackerReady } from '../../flows/waitForTrackerReady.js';
+import {
+    CHANGE_READY_TIMEOUT_MS, isChangeNotReadyError, waitForTrackerReady,
+} from '../../flows/waitForTrackerReady.js';
+import { openChangeWait } from '../components/ChangeWaitDialog.jsx';
 import { livenessMessage } from '../../flows/inputLiveness.js';
 import { compareNativeFeeQuote, isNativeFeeRefusal, nativeFeeChangedError } from '../../flows/nativeFeeRequote.js';
 import { nativeFeeSafetyLimitForChain } from '../../sdk/feeSafety/limits.js';
@@ -99,12 +102,22 @@ export function refusedBeforeSigning(err) {
  * Ends a wait for the balance service when the review ends or when a field was
  * edited since the build was asked for: the wait would open a review that no
  * longer matches the form. A build that is never refused is not affected.
+ * A wait for the change of the last transaction is shown, with Cancel.
  *
  * @param {AbortSignal} reviewSignal
+ * @param {() => void} cancel  ends the review when the person presses Cancel
  */
-function trackerWaitControl(reviewSignal) {
+function trackerWaitControl(reviewSignal, cancel) {
     const controller = new AbortController();
-    const end = () => controller.abort();
+    let closeWait = null;
+    const close = () => {
+        closeWait?.();
+        closeWait = null;
+    };
+    const end = () => {
+        controller.abort();
+        close();
+    };
     const page = typeof document === 'undefined' ? null : document;
     let waiting = false;
     let edited = false;
@@ -118,11 +131,13 @@ function trackerWaitControl(reviewSignal) {
     if (reviewSignal.aborted) end();
     return {
         signal: controller.signal,
-        begin() {
+        begin(_attempt, _retryInMs, error) {
             waiting = true;
             if (edited) end();
+            else if (!closeWait && !controller.signal.aborted && isChangeNotReadyError(error)) closeWait = openChangeWait(cancel);
         },
         stop() {
+            close();
             reviewSignal.removeEventListener('abort', end);
             page?.removeEventListener('input', onEdit, true);
         },
@@ -446,11 +461,12 @@ export function useConfirmAction() {
                 };
                 // A build only opens the review; nothing is signed before Approve,
                 // so this is the one place that waits for the balance service.
-                const trackerWait = trackerWaitControl(controller.signal);
+                const trackerWait = trackerWaitControl(controller.signal, () => cancelCompose());
                 let built;
                 try {
                     built = await waitForTrackerReady(() => choices.read(() => args.compose()), {
                         signal: trackerWait.signal,
+                        changeTimeoutMs: CHANGE_READY_TIMEOUT_MS,
                         onRetry: trackerWait.begin,
                     });
                 } catch (err) {
@@ -507,7 +523,7 @@ export function useConfirmAction() {
                         // chain's DEFAULT lane, so an opt-in native fee on
                         // Bitcoin is judged against an XCHAIN balance the payer
                         // deliberately is not using.
-                        feeMode: built.payFeeInNativeCoin ? 'native' : undefined,
+                        feeMode: statedFeeMode(built),
                         mode: args.preflightOpts?.mode || 'report',
                     });
                     if (controller.signal.aborted) return; // superseded; never render
@@ -609,7 +625,7 @@ export function useConfirmAction() {
                     // Same mode as the first check, for the same reason: a
                     // re-check that asked a different question could only
                     // produce a verdict change nobody could explain.
-                    feeMode: built.payFeeInNativeCoin ? 'native' : undefined,
+                    feeMode: statedFeeMode(built),
                     mode: args.preflightOpts?.mode || 'report',
                 });
                 updateMounted(() => setReport(fresh));
@@ -929,6 +945,13 @@ async function releaseEncoderInputs(composed, released, sendRelease) {
 // shared ledger), so netting them again here would double-count.
 function gatherLocalDeltas(args) {
     return Array.isArray(args.preflightOpts?.localDeltas) ? args.preflightOpts.localDeltas.slice() : [];
+}
+
+// The fee lane the dry run is asked about. Undefined leaves the chain's
+// default; an XCHAIN payer on a chain whose default is coin must say so.
+function statedFeeMode(built) {
+    if (built.payFeeInNativeCoin) return 'native';
+    return built.xchainFeeChosen === true ? 'xchain' : undefined;
 }
 
 export function verdictRank(v) { return v === 'fail' ? 2 : v === 'warn' ? 1 : 0; }

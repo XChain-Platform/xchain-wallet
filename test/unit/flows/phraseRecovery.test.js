@@ -74,13 +74,13 @@ function memBackend() {
     };
 }
 
-async function seedWallet({ id, mnemonic, password = OLD, kdfParams, importedWif = false }) {
+async function seedWallet({ id, mnemonic, password = OLD, kdfParams, importedWif = false, format = 'bip39' }) {
     const sealed = await encryptWalletSeed({ password, seed: new TextEncoder().encode(mnemonic), kdfParams });
     const wallet = {
         ...createWallet({
             name: `Wallet ${id}`,
             origin: 'created',
-            format: 'bip39',
+            format,
             passphraseEnabled: false,
             encryptedSeed: sealed.encryptedSeed,
             kdfParams: sealed.kdfParams,
@@ -274,6 +274,24 @@ describe('resetPasswordWithRecoveryPhrase', () => {
         });
         expect(again.resetWalletIds.sort()).toEqual(['w1', 'w2']);
         (await openVault(env.storageBackend, 'third-password')).close();
+    });
+
+    it('takes the phrase of a FreeWallet BIP39 wallet, and keeps that wallet as it was', async () => {
+        const env = await onboarded([
+            await seedWallet({ id: 'fw', mnemonic: MNEMONIC_A, kdfParams: VAULT_KDF, format: 'freewallet-bip39' }),
+        ]);
+        await reconcileStored(env);
+        env.vault.close();
+        const result = await resetPasswordWithRecoveryPhrase({
+            storageBackend: env.storageBackend,
+            meta: await env.metaBackend.load(),
+            phrase: MNEMONIC_A,
+            newPassword: NEW,
+        });
+        expect(result.resetWalletIds).toEqual(['fw']);
+        const vault = await openVault(env.storageBackend, NEW);
+        expect((await vault.wallets.get('fw')).format).toBe('freewallet-bip39');
+        vault.close();
     });
 
     it('a wrong phrase changes nothing and says so', async () => {

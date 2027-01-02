@@ -141,7 +141,7 @@ const messages = {
     "screen.OracleForm.usageFeeTitle": "Taxa de uso",
     "screen.OracleForm.usageFee": "Taxa de uso",
     "screen.OracleForm.usageFeeInfoAria": "Como funciona a taxa de uso",
-    "screen.OracleForm.usageFeeInfo": "Percentual cobrado quando alguém abre um distribuidor com este oráculo. A taxa é proporcional ao valor em custódia. A taxa de uso deve ser muito pequena: a maioria dos oráculos cobra bem menos de 1%. A opção grátis não cobra nada.",
+    "screen.OracleForm.usageFeeInfo": "Percentual cobrado quando alguém abre um distribuidor com este oráculo. A taxa é proporcional à quantidade à venda. A taxa de uso deve ser muito pequena: a maioria dos oráculos cobra bem menos de 1%. A opção grátis não cobra nada.",
     "screen.OracleForm.percentValue": "{percent} por cento",
     "screen.OracleForm.freePercent": "Grátis, 0 por cento",
     "screen.OracleForm.customUsageFee": "Taxa de uso personalizada",

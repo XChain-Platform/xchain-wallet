@@ -142,7 +142,7 @@ describe('DispenserDetail close-window banner', () => {
         const { utils } = await mount();
         expect(banner(utils)).toBe(
             `Closing in about 23 minutes (around ${clockOf(CANCEL_AT + 3600)}). `
-            + 'This dispenser is in its 1-hour close window; the remaining 12 BEER in escrow returns to '
+            + 'This dispenser is in its 1-hour close window; the 12 BEER still for sale returns to '
             + 'this wallet with the first block after it ends. '
             + 'Dispenses that confirm before the close are still honored.',
         );
@@ -164,7 +164,7 @@ describe('DispenserDetail close-window banner', () => {
         expect(banner(utils)).toBe(
             "Closing any block now: the 1-hour close window has passed by this device's clock, and the close "
             + "lands with the first block after the network's time passes it too. "
-            + 'The remaining 12 BEER in escrow returns to this wallet. '
+            + 'The 12 BEER still for sale returns to this wallet. '
             + 'Dispenses that confirm before the close are still honored.',
         );
     });
@@ -176,7 +176,7 @@ describe('DispenserDetail close-window banner', () => {
         expect(tipReads).toEqual([{ chainId: CHAIN, withProtocolTime: true }]);
         expect(banner(utils)).toBe(
             `Closing in about 24 minutes (around ${clockOf(wallNow + 24 * 60)}). `
-            + 'This dispenser is in its 1-hour close window; the remaining 12 BEER in escrow returns to '
+            + 'This dispenser is in its 1-hour close window; the 12 BEER still for sale returns to '
             + 'this wallet with the first block after it ends. '
             + 'Dispenses that confirm before the close are still honored.',
         );
@@ -187,7 +187,7 @@ describe('DispenserDetail close-window banner', () => {
         const { utils } = await mount({ chainTime: CANCEL_AT + 3600 + 1 });
         expect(banner(utils)).toBe(
             'Closing at the next block: the network has passed the end of the 1-hour close window. '
-            + 'The remaining 12 BEER in escrow returns to this wallet. '
+            + 'The 12 BEER still for sale returns to this wallet. '
             + 'Dispenses that confirm before the close are still honored.',
         );
     });
@@ -226,7 +226,7 @@ describe('DispenserDetail close-window banner', () => {
         const { utils } = await mount({ cancelsByAddress: {} });
         expect(banner(utils)).toBe(
             'Closing: this dispenser is in its 1-hour close window. '
-            + 'The remaining 12 BEER in escrow returns to this wallet when the window ends. '
+            + 'The 12 BEER still for sale returns to this wallet when the window ends. '
             + 'Dispenses that confirm before the close are still honored.',
         );
     });

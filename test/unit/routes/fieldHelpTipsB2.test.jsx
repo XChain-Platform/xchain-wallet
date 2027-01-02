@@ -106,16 +106,16 @@ describe('route field help tips', () => {
         });
     });
 
-    it('puts the migration password purpose and limit in its field help', async () => {
+    it('says in the field help that the migration password is the existing one', async () => {
         mount(MigrateToBip39, {
             legacyWalletId: 'wallet-old', onBack() {}, onMigrated() {}, onSweepChain() {},
         });
-        await screen.findByLabelText('Password', { selector: 'input' });
+        await screen.findByLabelText('Vault password', { selector: 'input' });
 
         await expectHelp({
-            buttonName: 'About Password',
-            copy: 'Encrypts the new wallet on this device. Use at least 8 characters.',
-            field: () => screen.getByLabelText('Password', { selector: 'input' }),
+            buttonName: 'About Vault password',
+            copy: 'Use your existing wallet password, the one you already use on this device.',
+            field: () => screen.getByLabelText('Vault password', { selector: 'input' }),
         });
         expect(screen.queryByText(/At least \d+ characters\./)).toBeNull();
     });

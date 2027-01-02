@@ -51,6 +51,7 @@ import { TickerIcon } from '@xchain-wallet/core/shared/components/TickerIcon.jsx
 import { OriginIdentity } from '@xchain-wallet/core/shared/components/OriginIdentity.jsx';
 import '@xchain-wallet/core/i18n/locales/en/confirmStandard.js';
 import '@xchain-wallet/core/i18n/locales/en/coSigner.js';
+import { FEE_FAR_ABOVE_RATE } from '@xchain-wallet/core/flows/psbtFeeRate.js';
 import { psbtRefusalReason } from '@xchain-wallet/core/shared/components/PsbtConfirmScreen.jsx';
 import { describeUnreadableReason, isUnreadableActionReason } from '@xchain-wallet/core/shared/components/psbtDecodeReasons.js';
 import { describePolicyReason } from '@xchain-wallet/core/shared/components/coSignPolicyReasons.js';
@@ -77,13 +78,15 @@ import {
 import { exactNetworkFeeSats } from '@xchain-wallet/core/flows/psbtNetworkFee.js';
 import { isBareNativePayment, nativeSendOutput } from '@xchain-wallet/core/flows/nativePayment.js';
 import {
-    contractActionKind, feeQuoteIsBusy, feeQuoteIsDefiniteRefusal, retryFeeQuoteAfterBusy, SDK_QUOTE_CALLS,
+    feeQuoteIsBusy, feeQuoteIsDefiniteRefusal, retryFeeQuoteAfterBusy, SDK_QUOTE_CALLS,
 } from '@xchain-wallet/core/flows/feeQuoteRetry.js';
 import { NativeFeeForfeitError } from '../../sdk/nativeFeePreflight.js';
 import { isXChainDataOutput } from '@xchain-wallet/core/flows/psbtCarrierOutput.js';
 import { actionWarningIds, withoutCoveredWarnings } from '@xchain-wallet/core/flows/actionWarnings.js';
 import { isNativeFeeMandatory } from '../../registry/nativeFee.js';
 import { WATCH_ONLY_SIGNING_MESSAGE } from '@xchain-wallet/core/shared/addressSelection.js';
+import { changeNotReadyMessage } from '../../flows/inputLiveness.js';
+import { ChangeWaitDialog } from '../components/ChangeWaitDialog.jsx';
 import { ApprovalHeader } from './ApprovalHeader.jsx';
 import { formatNativeBaseUnits, tickerForCoin, tickerForDescriptor } from '../../registry/coinTicker.js';
 import { walletModeOf } from '../../schemas/wallet.js';
@@ -100,9 +103,13 @@ import {
     describeAction as describeActionOnHost,
     getTokenInfo,
 } from './index.js';
-import { getDispenserDestinationMessaging } from './adapter.js';
+import { getDispenserDestinationMessaging, getFeeSchedule } from './adapter.js';
+import { contractActionOfString, readPsbtFeeLane } from '../utils/psbtFeeLane.js';
+import { normalizeProtocolFee } from '../../flows/protocolFeeRow.js';
 import { useDispenserDestinationReview } from '../hooks/useDispenserDestination.js';
 import { signingPathLines } from './signingPathLines.js';
+import { useChangeWait } from './useChangeWait.js';
+import { useSiteNetworkFee } from './useSiteNetworkFee.js';
 import { explainedOutputAddresses } from './psbtOutputExplain.js';
 import { isServiceFeeOutput, unexplainedScriptOutput } from './psbtOutputCheck.js';
 import { coSignFeeText, coSignPaymentFacts } from './coSignCoinFacts.js';
@@ -135,12 +142,61 @@ async function resolveTickName(chainId, ref) {
     return null;
 }
 
+/** The most a reason for a payment that cannot be built may take in the window. */
+const MAX_REFUSAL_TEXT = 300;
+
+/**
+ * Why a payment cannot be built, in the words the wallet's own forms use. Part of it may
+ * come from a server, so it is plain text on one line and cut when it is long.
+ *
+ * @param {{ name: string, message: string, code?: string }} refusal
+ * @param {object} about     what submitFailureMessage needs to know about the payment
+ * @param {string} otherwise the line for a reason that has no words for a person
+ */
+function unbuiltReason(refusal, about, otherwise) {
+    const options = { ...about, refusedBeforeSigning: true };
+    const said = submitFailureMessage(refusal, options);
+    const text = said === submitFailureMessage(null, options) ? userFacingMessage(refusal, otherwise) : said;
+    return neutralizeControlText(text, { maxLength: MAX_REFUSAL_TEXT }) || otherwise;
+}
+
 const KIND_TITLE = {
     signMessage: t('screen.SignMessageForm.signMessage', {}, 'Sign Message'),
     signPsbt: t('screen.psbtSignForm.title', {}, 'Sign Transaction'),
     signAction: t('screen.AdvancedActionsForm.signAction', {}, 'Sign Action'),
     coSign: t('screen.SignApproval.coSignTransaction', {}, 'Co-sign Transaction'),
 };
+
+/**
+ * The approval screen, and over it the wait for the change of the last
+ * transaction. Every wait that ends starts the screen anew: what it shows is
+ * read again, and the password and every tap made before are gone. So does an
+ * approval of a website's action whose transaction is no longer the one shown, or
+ * that already went out.
+ *
+ * @param {Parameters<typeof SignApprovalScreen>[0]} props
+ */
+export function SignApproval(props) {
+    const change = useChangeWait(props.id, props.kind);
+    const [reviews, setReviews] = useState(/** @type {{ count: number, reason: string | null }} */ ({ count: 0, reason: null }));
+    const round = change.round + reviews.count;
+    useEffect(() => {
+        // Keyboard entry starts on Reject again, as when the window opened.
+        if (round > 0) document.querySelector('footer button')?.focus();
+    }, [round]);
+    return (
+        <>
+            <SignApprovalScreen
+                key={round}
+                {...props}
+                change={change}
+                again={reviews.reason}
+                onReviewAgain={(reason) => setReviews(({ count }) => ({ count: count + 1, reason }))}
+            />
+            {change.waiting ? <ChangeWaitDialog onCancel={props.onReject} /> : null}
+        </>
+    );
+}
 
 /**
  * Shared approval screen for the password-gated sign kinds
@@ -166,8 +222,11 @@ const KIND_TITLE = {
  * @param {'signMessage' | 'signPsbt' | 'signAction' | 'coSign' | 'signIn'} props.kind
  * @param {any} props.payload  The bridge-level request
  * @param {() => void} props.onReject
+ * @param {ReturnType<typeof useChangeWait>} props.change
+ * @param {string | null} props.again  why the approval before this one signed nothing
+ * @param {(reason: string) => void} props.onReviewAgain  start the screen anew for another approval
  */
-export function SignApproval({ id, kind, payload: request, onReject }) {
+function SignApprovalScreen({ id, kind, payload: request, onReject, change, again, onReviewAgain }) {
     const payload = useMemo(() => withCoinOutput(kind, request), [kind, request]);
     const approvalDispenserMessaging = useMemo(
         () => getDispenserDestinationMessaging(),
@@ -215,12 +274,15 @@ export function SignApproval({ id, kind, payload: request, onReject }) {
     const [settings, setSettings] = useState(/** @type {any | null} */ (null));
     const panicNotice = usePanicFreeze(PANIC_SURFACE_REJECT_ONLY, t('extension.approval.reject'));
     const inputRef = useRef(/** @type {HTMLInputElement | null} */ (null));
-    const dispenserApprovalReadRef = useRef(false);
+    const approvalReadRef = useRef(false);
     const previewAddressReadRef = useRef(
         /** @type {{ address: string | null, promise: Promise<string | null> | null }} */
         ({ address: null, promise: null }),
     );
     const nativeTicker = tickerForDescriptor(descriptor);
+    const siteFee = useSiteNetworkFee(id, kind);
+    const actionFeeLoading = kind === 'signAction' && siteFee.status === 'loading';
+    const actionFeeUnknown = kind === 'signAction' && siteFee.status === 'unknown';
 
     const walletSigningTargets = useMemo(() => {
         if (!chainId) return [];
@@ -538,7 +600,7 @@ export function SignApproval({ id, kind, payload: request, onReject }) {
     const psbtPayloadMissing = kind === 'signPsbt'
         && (typeof psbtHexForSign !== 'string' || psbtHexForSign.trim().length === 0);
     const [psbtIntent, setPsbtIntent] = useState(
-        /** @type {{ loading: boolean, error: string | null, decomposed: any | null, ownAddresses: Set<string>, action: any | null, actionDecodeReason: string | null, feeMode: string | null, feeDestination: string | null }} */
+        /** @type {{ loading: boolean, error: string | null, decomposed: any | null, ownAddresses: Set<string>, action: any | null, actionDecodeReason: string | null, feeMode: string | null, feeDestination: string | null, xchainFee?: { free: boolean, amount: string | null } | null }} */
         // Starts loading for a PSBT so the first paint says "Decoding", not the
         // undecodable alert the panel shows for a settled null decode.
         ({ loading: kind === 'signPsbt', error: null, decomposed: null, ownAddresses: new Set(), action: null, actionDecodeReason: null, feeMode: null, feeDestination: null }),
@@ -588,19 +650,16 @@ export function SignApproval({ id, kind, payload: request, onReject }) {
                 }
                 const res = withReadableFlags(await parsePsbt({ chainId, psbtHex: psbtHexForSign }));
                 const sender = res?.decomposed?.inputs?.[0]?.address || null;
-                let feeMode = null;
-                let feeDestination = null;
-                if (res?.action?.actionString) {
-                    try {
-                        const quote = await requoteNativeFee({
-                            chainId,
-                            actionString: res.action.actionString,
-                            ...(sender ? { source: sender } : {}),
-                        });
-                        feeMode = nativeFeeModeFromOutputs(res?.decomposed?.outputs, quote);
-                        feeDestination = quote?.feeDestination || null;
-                    } catch { /* a fee quote failure leaves the dry-run on its default lane */ }
-                }
+                const { feeMode, feeDestination, xchainFee } = res?.action?.actionString
+                    ? await readPsbtFeeLane({
+                        chainId,
+                        actionString: res.action.actionString,
+                        outputs: res?.decomposed?.outputs,
+                        source: sender,
+                        requoteNativeFee,
+                        getFeeSchedule,
+                    })
+                    : { feeMode: null, feeDestination: null, xchainFee: null };
                 if (cancelled) return;
                 setPsbtIntent({
                     loading: false,
@@ -614,6 +673,7 @@ export function SignApproval({ id, kind, payload: request, onReject }) {
                     actionDecodeReason: res?.inputAction ? 'TAPROOT_UNSUPPORTED' : res?.actionDecodeReason || null,
                     feeMode,
                     feeDestination,
+                    xchainFee,
                 });
             } catch (err) {
                 if (cancelled) return;
@@ -734,6 +794,11 @@ export function SignApproval({ id, kind, payload: request, onReject }) {
         ? null
         : candidatePreflightActionString;
     const nativeProtocolFeeMandatory = isNativeFeeMandatory(chainId);
+    // How the fee is paid, as far as this window knows it. The wallet builds a
+    // site's action itself and pays in coin wherever coin is the default.
+    const statedFeeMode = kind === 'signPsbt'
+        ? psbtIntent.feeMode
+        : (kind === 'signAction' && nativeProtocolFeeMandatory ? 'native' : null);
     const websiteContractAction = contractActionOfString(preflightActionString);
     const needsNativeProtocolFee = kind === 'signAction'
         && (nativeProtocolFeeMandatory || websiteContractAction)
@@ -765,7 +830,7 @@ export function SignApproval({ id, kind, payload: request, onReject }) {
         const quotePromise = websiteContractAction
             ? retryFeeQuoteAfterBusy(requestQuote, { signal: quoteController.signal, maxAttempts: SDK_QUOTE_CALLS })
             : requestQuote();
-        quotePromise.then((quote) => {
+        quotePromise.then(async (quote) => {
             if (cancelled) return;
             const busy = nativeProtocolFeeMandatory && websiteContractAction && feeQuoteIsBusy(quote);
             if (busy || feeQuoteIsDefiniteRefusal(quote, { payFeeInNativeCoin: nativeProtocolFeeMandatory })) {
@@ -773,6 +838,9 @@ export function SignApproval({ id, kind, payload: request, onReject }) {
                     ? 'unsupported'
                     : 'invalid';
                 const refusal = new NativeFeeForfeitError({ reason, quote });
+                // The refusal must not call coin the only way to pay where the chain takes XCHAIN too.
+                if (nativeProtocolFeeMandatory) await getFeeSchedule(chainId);
+                if (cancelled) return;
                 setNativeFeeQuoteState({
                     status: 'refused',
                     sats: null,
@@ -809,8 +877,8 @@ export function SignApproval({ id, kind, payload: request, onReject }) {
     // decoded from a dApp PSBT. The latter now matches the in-wallet PSBT path.
     //
     // ONE report per approval request (§4.8): the window is created per request
-    // and this runs once for it. The report stays in this window; the dApp only
-    // ever learns approve or reject.
+    // and this runs once for it, and once more after a wait for change. The
+    // report stays in this window; the dApp only ever learns approve or reject.
     const [preflightState, setPreflightState] = useState(
         /** @type {{ loading: boolean, report: any | null, actionString: string | null }} */
         ({ loading: false, report: null, actionString: null }),
@@ -829,8 +897,7 @@ export function SignApproval({ id, kind, payload: request, onReject }) {
             chainId,
             actionString: preflightActionString,
             ...(preflightSourceAddress ? { source: preflightSourceAddress } : {}),
-            ...(kind === 'signPsbt' && psbtIntent.feeMode
-                ? { feeMode: psbtIntent.feeMode } : {}),
+            ...(statedFeeMode ? { feeMode: statedFeeMode } : {}),
             mode: 'report',
         })
             .then((report) => {
@@ -856,7 +923,7 @@ export function SignApproval({ id, kind, payload: request, onReject }) {
                 }
             });
         return () => { cancelled = true; };
-    }, [kind, chainId, preflightActionString, preflightSourceAddress, psbtIntent.feeMode]);
+    }, [kind, chainId, preflightActionString, preflightSourceAddress, statedFeeMode]);
 
     // §22 / P4 co-sign preview: decode the action the agent wants co-signed and
     // dry-run the account policy, so the user approves a legible request (which
@@ -1239,19 +1306,22 @@ export function SignApproval({ id, kind, payload: request, onReject }) {
         }
         if (signInBlocked) return { key: 'signIn', text: t('confirmStandard.blocked.signInAddress') };
         if (!walletId) return { key: 'wallet', text: t('confirmStandard.blocked.wallet') };
+        if (actionFeeLoading) return { key: 'networkFee', text: t('confirmStandard.blocked.checking') };
         if (password.length === 0) return { key: 'credentials', text: t('confirmStandard.blocked.password') };
         return null;
     }
 
     async function handleApprove() {
         if (expired) return;
-        if (busy || dispenserApprovalReadRef.current) return;
+        if (busy || approvalReadRef.current) return;
         // A wallet whose mode is still loading answers nothing yet; a mode
         // that cannot sign shows Reject alone.
         if (modeApprovalBlocked) return;
         const blocked = approveBlockReason();
         if (blocked) {
             setBlockedTap(blocked);
+            // A fee that is not on the screen yet needs an approval of its own.
+            if (actionFeeLoading) setPassword('');
             if (blocked.key === 'credentials') {
                 setError(t('confirmStandard.blocked.passwordField'));
                 inputRef.current?.focus?.({ preventScroll: true });
@@ -1260,8 +1330,17 @@ export function SignApproval({ id, kind, payload: request, onReject }) {
             if (scroller) scroller.scrollTop = 0;
             return;
         }
+        // The coin may have gone out while this window was open.
+        const changeCheck = change.check();
+        if (changeCheck) {
+            approvalReadRef.current = true;
+            setBusy(true);
+            const ready = await changeCheck;
+            approvalReadRef.current = false;
+            if (!ready) return;
+        }
         if (websitePayment && websiteDispenserNeedsRecheck) {
-            dispenserApprovalReadRef.current = true;
+            approvalReadRef.current = true;
             setBusy(true);
             const dispenserDeadline = Date.now() + 3000;
             let approvalPayer = preflightSourceAddress;
@@ -1294,7 +1373,7 @@ export function SignApproval({ id, kind, payload: request, onReject }) {
                 ownAddresses: ownAddressesAtApproval,
                 timeoutMs: Math.max(1, dispenserDeadline - Date.now()),
             });
-            dispenserApprovalReadRef.current = false;
+            approvalReadRef.current = false;
             if (changed) {
                 setWebsiteDispenserChanged(t(
                     'send.dispenser.reviewChanged',
@@ -1320,10 +1399,19 @@ export function SignApproval({ id, kind, payload: request, onReject }) {
                 ...(needsNativeProtocolFee && signActionNativeFeeSats !== null
                     ? { approvedNativeFeeSats: signActionNativeFeeSats.toString() }
                     : {}),
+                // What this screen says: the fee, null when it names the fee as unknown, and the
+                // same payment sent before, which takes an approval after the first one.
+                ...(kind === 'signAction' && siteFee.status !== 'none' ? { shownNetworkFeeSats: siteFee.feeSats } : {}),
+                ...(again && siteFee.paidBefore ? { shownPaidBefore: siteFee.paidBefore } : {}),
             });
             setPassword('');
             window.close();
         } catch (err) {
+            // Nothing was signed, so the screen shows the next build for another approval.
+            if (err?.name === 'RequestChangedError' || err?.name === 'RequestPaidBeforeError') {
+                onReviewAgain(err.name);
+                return;
+            }
             if (err?.name === 'ApprovalInterruptedError') {
                 setExpired(true);
                 setWalletId(null);
@@ -1395,8 +1483,8 @@ export function SignApproval({ id, kind, payload: request, onReject }) {
         };
     }
     // The network fee as its own row in the facts card (no Total block).
-    // A transaction to sign carries its exact fee; an action is built after
-    // approval, so its fee is not known yet.
+    // A transaction to sign carries its exact fee; an action's fee is not known
+    // until the wallet has built it for this window.
     const psbtFeeFiat = psbtFeeAmount === null ? ''
         : String(formatNativeFee(psbtFeeAmount) || '').replace(/^~/, '');
     const exactPsbtFeeText = psbtFeeText
@@ -1405,12 +1493,19 @@ export function SignApproval({ id, kind, payload: request, onReject }) {
     const protocolFeeText = signActionNativeFeeSats === null ? null : coinFeeText(
         formatNativeBaseUnits(signActionNativeFeeSats, descriptor), nativeTicker, formatNativeFee,
     );
-    const actionFeeText = kind === 'signAction'
-        && ['SEND', 'SWEEP'].includes(String(payload?.action || '').toUpperCase())
-        ? t('confirmStandard.feeNotKnown')
-        : null;
+    const actionFeeText = kind !== 'signAction' ? null
+        : siteFee.status === 'known' ? coinFeeText(formatNativeBaseUnits(siteFee.feeSats, descriptor), nativeTicker, formatNativeFee)
+            : siteFee.status === 'unknown' ? t('confirmStandard.feeUnavailable')
+                : siteFee.status === 'loading' || ['SEND', 'SWEEP'].includes(String(payload?.action || '').toUpperCase())
+                    ? t('confirmStandard.feeNotKnown') : null;
     const shownFeeText = kind === 'signPsbt' ? exactPsbtFeeText
         : kind === 'coSign' ? coSignFeeText(coSignPreview.preview, descriptor) : actionFeeText;
+    // A site's transaction that pays its fee from the XCHAIN balance: the check's
+    // own figure first, then the quote.
+    const checkedXchainFee = normalizeProtocolFee(preflightState.actionString === preflightActionString
+        ? preflightState.report?.quote : null);
+    const sitePsbtXchainFee = kind === 'signPsbt' && psbtIntent.action && psbtIntent.feeMode === 'xchain'
+        ? (checkedXchainFee.known ? checkedXchainFee : psbtIntent.xchainFee) : null;
     const feeFactRows = [
         ...(shownFeeText ? [{
         key: 'fee-network',
@@ -1422,6 +1517,13 @@ export function SignApproval({ id, kind, payload: request, onReject }) {
             key: 'fee-protocol',
             label: t('execute.protocolFee', {}, 'Protocol fee'),
             value: protocolFeeText,
+            testId: 'confirm-fee-protocol',
+        }] : []),
+        ...(sitePsbtXchainFee && !sitePsbtXchainFee.free ? [{
+            key: 'fee-protocol',
+            label: t('execute.protocolFee', {}, 'Protocol fee'),
+            value: sitePsbtXchainFee.amount
+                ? `${sitePsbtXchainFee.amount} XCHAIN` : t('confirmStandard.feeNotKnown'),
             testId: 'confirm-fee-protocol',
         }] : []),
     ];
@@ -1552,6 +1654,7 @@ export function SignApproval({ id, kind, payload: request, onReject }) {
             ? [t('extension.sign.controlCharacters', { noun: t('extension.sign.warningNoun.signIn') })]
             : []),
         ...(psbtRefusal ? [psbtRefusal] : []),
+        ...(siteFee.farAboveRate ? [t('confirmStandard.warning.feeFarAboveRate', { times: FEE_FAR_ABOVE_RATE })] : []),
         ...(kind === 'coSign' ? coSignWarningLines(coSignPreview) : []),
         ...(watchOnlyBlocked ? [WATCH_ONLY_SIGNING_MESSAGE] : []),
         ...(watcherMode ? [watcherCopy] : []),
@@ -1596,7 +1699,13 @@ export function SignApproval({ id, kind, payload: request, onReject }) {
         : null;
     const nativeFeeQuoteFailed = needsNativeProtocolFee
         && (nativeFeeQuoteState.status === 'error' || nativeFeeQuoteState.status === 'refused');
-    const shownBlock = shownApprovalBlock || anotherDeviceLogin || coSignPause || nativeFeeQuoteFailed;
+    const feeUnverified = t('screen.psbtSignForm.feeUnverified', {}, "The wallet couldn't verify this transaction's network fee.");
+    const reviewAgainText = actionFeeUnknown
+        ? (siteFee.refusal ? unbuiltReason(siteFee.refusal, {
+            coinTicker: nativeTicker, mandatory: nativeProtocolFeeMandatory, chainId, action: websiteContractAction,
+        }, feeUnverified) : feeUnverified)
+        : again === 'RequestChangedError' && siteFee.status === 'known' ? t('confirmStandard.reviewChanged') : null;
+    const shownBlock = reviewAgainText || siteFee.paidBefore || shownApprovalBlock || anotherDeviceLogin || coSignPause || nativeFeeQuoteFailed;
     const signInAsLabel = linkMode
         ? t('extension.sign.signInAs')
         : t('extension.sign.providerSignInAs');
@@ -1686,10 +1795,25 @@ export function SignApproval({ id, kind, payload: request, onReject }) {
                     label={title}
                     wholeAddress
                     facts={confirmationFacts}
-                    top={panicFrozen || shownBlock || websiteDispenserNotice || websiteDispenserChanged ? (
+                    top={panicFrozen || change.gaveUp || shownBlock || websiteDispenserNotice || websiteDispenserChanged ? (
                         <>
                             {panicFrozen ? (
                                 <PanicSignStatus notice={panicNotice} testId="approval-panic-freeze" role="alert" />
+                            ) : null}
+                            {change.gaveUp ? (
+                                <Notice tone="danger" role="alert" testId="change-not-ready" flush>
+                                    {changeNotReadyMessage()}
+                                </Notice>
+                            ) : null}
+                            {siteFee.paidBefore ? (
+                                <Notice tone="warning" role="alert" testId="approval-paid-before" flush>
+                                    {t('confirmStandard.paidBefore')}
+                                </Notice>
+                            ) : null}
+                            {reviewAgainText ? (
+                                <Notice tone="warning" role="alert" testId="approval-review-again" flush>
+                                    {reviewAgainText}
+                                </Notice>
                             ) : null}
                             {websiteDispenserNotice ? (
                                 <Notice
@@ -1895,12 +2019,6 @@ function coSignPreviewDecodedFrom(coSignPreview) {
     return { action: preview.action, params: preview.params || {} };
 }
 
-function nativeFeeModeFromOutputs(outputs, quote) {
-    const destination = quote?.feeDestination;
-    if (!destination || !Array.isArray(outputs)) return null;
-    return outputs.some((output) => output?.address === destination) ? 'native' : null;
-}
-
 function advisoryPreflightReport(report) {
     if (!report || !Array.isArray(report.findings)) return report || null;
     return {
@@ -1958,11 +2076,6 @@ function coinFeeText(coinAmount, nativeTicker, formatNativeFee) {
 function exactBaseUnits(value) {
     const raw = String(value ?? '').trim();
     return /^\d+$/.test(raw) ? BigInt(raw) : null;
-}
-
-function contractActionOfString(actionString) {
-    const [action, , ...command] = String(actionString || '').split('|');
-    return contractActionKind({ action, params: { COMMAND: command.join('|') } });
 }
 
 function coSignUnreadableText() {

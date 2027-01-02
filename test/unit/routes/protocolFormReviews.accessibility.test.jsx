@@ -156,7 +156,7 @@ describe('protocol form review accessibility', () => {
                 initialTick: 'TOKEN',
             });
             fireEvent.change(await screen.findByLabelText(/^Give amount/), { target: { value: '10' } });
-            fireEvent.change(screen.getByLabelText(/^Escrow amount/), { target: { value: '100' } });
+            fireEvent.change(screen.getByLabelText(/^Amount for sale/), { target: { value: '100' } });
             fireEvent.change(screen.getByLabelText(/^Trigger price/), { target: { value: '0.01' } });
             fireEvent.click(screen.getByRole('button', { name: 'Create Dispenser' }));
             return { ...mounted, reviewName: 'Review dispenser' };

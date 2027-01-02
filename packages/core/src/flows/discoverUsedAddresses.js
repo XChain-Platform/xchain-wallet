@@ -42,7 +42,7 @@
 // and "real restore" paths.
 //
 // Multiple address types: only the wallet format's default type is scanned
-// by default (p2pkh for counterwallet-legacy). Opt in to every supported type
+// by default (p2pkh for a FreeWallet wallet). Opt in to every supported type
 // via `addressTypes: 'all'`. Users who had BIP49 addresses from an older
 // FreeWallet flow, for example, supply `addressTypes: 'all'` during
 // their first migration scan. Legacy formats count one gap across all
@@ -50,13 +50,14 @@
 
 import {
     bip39MnemonicToSeed,
-    counterwalletMnemonicToSeedBytes,
+    freeWalletMnemonicToSeedBytes,
     hdKeyFromSeed,
     isValidBip39Mnemonic,
-    validateCounterwalletMnemonic,
+    validateFreeWalletMnemonic,
 } from '../crypto/index.js';
 import { InvalidMnemonicError, normalizeMnemonic } from './importMnemonic.js';
-import { indexSpaceSharedAcrossTypes } from './_addressIndexSpace.js';
+import { isFreeWalletFormat } from '../schemas/constants.js';
+import { typesShareKeys } from './_addressIndexSpace.js';
 import { defaultAddressTypeForFormat } from './_defaultAddressType.js';
 import {
     scanChainType,
@@ -107,7 +108,7 @@ const DISCOVERY_SCAN_CONCURRENCY = 2;
 /**
  * @typedef {Object} DiscoverUsedAddressesOpts
  * @property {string} mnemonic
- * @property {'bip39' | 'counterwallet-legacy'} format         must match the wallet format
+ * @property {'bip39' | 'counterwallet-legacy' | 'freewallet-bip39'} format         must match the wallet format
  * @property {string} [bip39Passphrase]
  * @property {import('../registry/index.js').ChainRegistry} chainRegistry
  * @property {import('../sdk/SDKRegistry.js').SDKRegistry} sdkRegistry
@@ -203,7 +204,7 @@ export async function discoverUsedAddresses(opts) {
     }
     // Require the caller to preserve the wallet's seed derivation format.
     if (format === undefined) {
-        throw new Error('discoverUsedAddresses: format is required ("bip39" or "counterwallet-legacy")');
+        throw new Error('discoverUsedAddresses: format is required ("bip39", "counterwallet-legacy" or "freewallet-bip39")');
     }
     throwIfAborted(signal);
 
@@ -215,17 +216,17 @@ export async function discoverUsedAddresses(opts) {
             throw new InvalidMnemonicError('bip39', ['checksum or word-list validation failed']);
         }
         seed = await bip39MnemonicToSeed(normalized, bip39Passphrase);
-    } else if (format === 'counterwallet-legacy') {
+    } else if (isFreeWalletFormat(format)) {
         if (bip39Passphrase.length > 0) {
             throw new Error(
-                'discoverUsedAddresses: counterwallet-legacy does not support a BIP39 passphrase',
+                `discoverUsedAddresses: ${format} does not support a BIP39 passphrase`,
             );
         }
-        const validation = validateCounterwalletMnemonic(normalized);
+        const validation = validateFreeWalletMnemonic(normalized, format);
         if (!validation.ok) {
-            throw new InvalidMnemonicError('counterwallet-legacy', validation.errors);
+            throw new InvalidMnemonicError(format, validation.errors);
         }
-        seed = counterwalletMnemonicToSeedBytes(normalized);
+        seed = freeWalletMnemonicToSeedBytes(normalized, format);
     } else {
         throw new Error(`discoverUsedAddresses: unsupported format "${format}"`);
     }
@@ -243,7 +244,7 @@ export async function discoverUsedAddresses(opts) {
                 throw new Error(`discoverUsedAddresses: unknown chain "${chainId}"`);
             }
             const types = resolveAddressTypes(descriptor, addressTypes, format);
-            if (types.length > 1 && indexSpaceSharedAcrossTypes(format)) {
+            if (types.length > 1 && typesShareKeys(format)) {
                 jobs.push({
                     shared: true,
                     opts: {

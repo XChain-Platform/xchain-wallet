@@ -25,6 +25,7 @@ const messages = {
     'multisig.share.copyPayload': '共同署名者の共有情報をコピー',
     'multisig.share.xpub': 'アカウント公開鍵',
     'multisig.share.account': 'アカウント {path}',
+    'multisig.sharedAddressNotice': 'このバージョンでは、共有アドレスからの送金はまだできません。当面はこのアドレスにコインを送らないでください。共有している全員が、それぞれのシードフレーズを保管してください。',
     'multisig.overCeilingNotice': 'このマルチシグはアドレス形式が対応できる数より共同署名者が多いため、送られた資金を使用できません。',
     'multisig.share.publicKey': '公開鍵',
     'multisig.share.masterFingerprint': 'マスターフィンガープリント',
@@ -94,6 +95,7 @@ const messages = {
     'multisig.send.needsSignatures': '{cosignerCount}人中{threshold}人の署名が必要',
     'multisig.send.networkHelp': 'このマルチシグアドレスが属するネットワークです。マルチシグアドレスは1つのネットワークにのみ存在します。',
     'multisig.send.fromHelp': '十分な数の共同署名者が署名した後、コインが送られる共有マルチシグアドレスです。',
+    'multisig.send.coinsInUse': 'この支払いに足りるコインは、すべて別の署名セッションで使用されています。そのセッションを完了するかキャンセルしてから、もう一度お試しください。',
     'multisig.send.toHelp': '十分な数の共同署名者が署名した後、コインを受け取るアドレスです。',
     'multisig.send.amountHelp': '受取人がマルチシグアドレスから受け取るコインの数量です。',
 };

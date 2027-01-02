@@ -24,6 +24,8 @@ const messages = {
     'screen.TokenPicker.receiveEmptyBody': '네트워크를 선택하면 새 받기 주소가 표시됩니다.',
     'screen.TokenPicker.sendEmptyBody': '자금을 받으면 보낼 수 있는 코인 및 토큰 잔액이 여기에 표시됩니다.',
     'screen.TokenPicker.networkEmptyBody': '이 지갑이 자금을 받으면 이 네트워크의 잔액이 여기에 표시됩니다.',
+    'screen.TokenPicker.heldElsewhereFrom': '이 지갑의 다른 주소에 {tokens}이(가) 있습니다. 보내는 주소에서 해당 주소를 선택하세요.',
+    'screen.TokenPicker.heldElsewhereActive': '이 지갑의 다른 주소에 {tokens}이(가) 있습니다. 여기서 사용하려면 해당 주소를 활성으로 설정하세요.',
     'screen.TokenPicker.onPlatform': '플랫폼에서',
     'screen.TokenPicker.searchingPlatform': '플랫폼 검색 중',
 

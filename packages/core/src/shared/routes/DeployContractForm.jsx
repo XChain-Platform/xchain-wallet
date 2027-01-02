@@ -80,6 +80,7 @@ import { formatBytes } from '../utils/formatBytes.js';
 import { SCREEN_REQUEST_TIMEOUT_MS } from '../utils/requestTimeout.js';
 import { randomUUID } from '../../util/uuid.js';
 import { useProtocolFeeQuote } from '../hooks/useProtocolFeeQuote.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { normalizeProtocolFee } from '../../flows/protocolFeeRow.js';
 import { formatCoinBaseUnits } from '../../flows/feesCard.js';
 import { deployRefusalKind, startupFeeXchain } from '../../flows/deployFeeQuote.js';
@@ -602,12 +603,12 @@ export function DeployContractForm({ walletId, onBack }) {
 
     // DEPLOY is fee-bearing, and this form had no fee lane at all
     // because BTC could always settle the protocol fee from an XCHAIN balance.
-    // On every other protocol coin there is no XCHAIN lane, so the hook forces
-    // the native output on rather than offering a choice that does not exist.
+    // On every other protocol coin the hook forces the native output on, unless
+    // the chain's servers say they take the fee from an XCHAIN balance too.
     // The quote behind it is that schedule price, which carries no verdict
     // (`valid:null`), hence `unverified` on the row: the amount is exact, the
     // acceptance is not pre-judged, and the fee is spent either way.
-    const nativeFee = useNativeFee(chainId);
+    const nativeFee = useNativeFee(chainId, { messaging, chainId });
     const fromAddress = useMemo(() => {
         if (!chainId || !fromAddressId || !addressesByChain) return null;
         return (addressesByChain[chainId] || []).find((a) => a.id === fromAddressId) || null;
@@ -615,9 +616,7 @@ export function DeployContractForm({ walletId, onBack }) {
 
     // Network fee: Low / Normal / Fast / Custom via FeeSelector; feePerKb
     // prices the broadcast (mirrors DispenserForm / SwapForm).
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId, chainRegistry }),
         [chainId],

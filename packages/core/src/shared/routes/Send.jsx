@@ -87,6 +87,7 @@ import '../../i18n/locales/en/screens/pinned02.js';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { useSignerReady } from '../hooks/useSignerReady.js';
 import { useSettings } from '../hooks/useSettings.js';
+import { isInlineImage, useTokenIcon } from '../tokenIcons.js';
 import { useWalletMode } from '../hooks/useWalletMode.js';
 import { useRegistryVersion } from '../hooks/useSupportedChains.js';
 import { getActiveNetwork } from '../../flows/effectiveNetwork.js';
@@ -107,7 +108,11 @@ import {
     resolveTestSendFiat,
 } from '../../schemas/settings.js';
 import { createUndoHoldId, createUndoSendRequest, isUndoSendCancellation } from '../../flows/undoSend.js';
-import { waitForTrackerReady } from '../../flows/waitForTrackerReady.js';
+import {
+    CHANGE_READY_TIMEOUT_MS, isChangeNotReadyError, waitForTrackerReady,
+} from '../../flows/waitForTrackerReady.js';
+import { CHANGE_NOT_READY_CODE, changeNotReadyMessage } from '../../flows/inputLiveness.js';
+import { openChangeWait } from '../components/ChangeWaitDialog.jsx';
 import { isTrackerCatchingUp } from '../../sdk/encoderErrorCode.js';
 import { checkRecipientNovelty } from '../../flows/recipientNovelty.js';
 import { classifySignRisk } from '../../flows/signRiskClassifier.js';
@@ -262,15 +267,15 @@ import {
     estimateNativeSendFeeTiers,
     fetchNativeSendFeeTiers,
     customFeeEstimate,
-    settingsCustomToDisplayRate,
     displayRateToSettingsCustom,
-    resolveFeeUnit,
 } from '../../flows/feeEstimate.js';
 import { customFeeReviewStop } from '../../flows/feeEstimate.js';
 import { coinToFiatExact, fiatToCoin } from '../../flows/priceLookup.js';
 import { useTickFiatRate } from '../hooks/useFiatRate.js';
 import { usePriceAlertPrices } from '../hooks/usePriceAlertPrices.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { useFeeFiat } from '../hooks/useFeeFiat.js';
+import { carriedFeeChoice } from '../../flows/savedFeeChoice.js';
 import { HwSignBlock } from '../components/HwSignBlock.jsx';
 import { useToast } from '../components/ToastHost.jsx';
 import { AmountField } from '../components/AmountField.jsx';
@@ -1681,6 +1686,8 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         const nextDescriptor = chainRegistry.get(cid);
         setChainId(cid);
         setFromAddressId(null);
+        // An earlier pick ends here; coming back to its network defaults From again.
+        setPickedSourceChain(null);
         setMultisigSource(null);
         setTick(nativeTickKeyFor(nextDescriptor) || '');
         cancelMax();
@@ -2343,86 +2350,13 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
     // simulator's fee row + the §29.2 Max button. Default tier is
     // 'normal'; user picks via FeeSelector. Custom mode accepts a
     // sat/vB or DOGE/kB rate via the bound input.
-    const [feePick, setFeePick] = useState(() => {
-        // Prefill-encoded fee priority from a scanned receive-request URI
-        // wins over saved settings on first render; user can still change
-        // via the FeeSelector.
-        const fp = prefill?.feePriority;
-        if (fp && ['low', 'normal', 'fast'].includes(fp)) {
-            return /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: fp });
-        }
-        const selection = prefill?.feeSelection;
-        if (selection && ['low', 'normal', 'fast', 'custom'].includes(selection.mode)) {
-            return selection.mode === 'custom'
-                ? { mode: 'custom', customRate: Number(selection.customRate) || 0 }
-                : { mode: selection.mode };
-        }
-        return /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' });
+    //
+    // It starts from the choice saved for the chain in Settings. A fee named by
+    // a scanned payment request, or handed over by another screen, goes first.
+    const [feePick, setFeePick] = useFeeChoice(chainId, {
+        carried: carriedFeeChoice({ mode: prefill?.feePriority }) || prefill?.feeSelection,
     });
     const registryVersion = useRegistryVersion(chainRegistry);
-    const feeUnitRef = useRef({
-        chainId,
-        unit: chainId ? resolveFeeUnit(chainRegistry.get(chainId)) : null,
-    });
-    const prefillFeeConsumedRef = useRef(Boolean(
-        (prefill?.feePriority && ['low', 'normal', 'fast'].includes(prefill.feePriority))
-        || (prefill?.feeSelection && ['low', 'normal', 'fast', 'custom'].includes(prefill.feeSelection.mode)),
-    ));
-    const chainFeeSettings = chainId ? settings?.fees?.[chainId] : undefined;
-
-    // Step 5 of §44: initial mode + custom rate seeded from
-    // settings.fees[chainId]. Persisted preference flows from the §35
-    // Fees panel's Strategy picker; user can still flip per-tx via the
-    // FeeSelector without touching the saved default. Re-seeds when
-    // the active chain changes.
-    useEffect(() => {
-        if (!chainId) return;
-        // Skip the very first run when a scanned URI carried a feePriority
-        // hint; that pick already seeded feePick and should beat the
-        // saved default on initial render.
-        if (prefillFeeConsumedRef.current) {
-            prefillFeeConsumedRef.current = false;
-            return;
-        }
-        const desc = chainRegistry.get(chainId);
-        // §35.10: a stored null strategy follows the release default,
-        // resolved against the chain descriptor.
-        const chainFees = resolveFeeConfig(chainFeeSettings, desc);
-        // Display unit comes from the descriptor's declared feeStrategy.unit
-        // (one home), never from a coin-name check here.
-        const tableUnit = resolveFeeUnit(desc);
-        if (chainFees.strategy === 'custom' && Number.isFinite(chainFees.customSatsPerKb)) {
-            setFeePick({
-                mode: 'custom',
-                customRate: settingsCustomToDisplayRate(tableUnit, chainFees.customSatsPerKb),
-            });
-        } else {
-            setFeePick({
-                mode: ['low', 'normal', 'fast'].includes(chainFees.strategy)
-                    ? chainFees.strategy
-                    : 'normal',
-            });
-        }
-    }, [chainId, chainFeeSettings]);
-
-    // Keep a custom choice stable in smallest units per kB when a live
-    // descriptor changes only how that rate is displayed.
-    useEffect(() => {
-        const unit = chainId ? resolveFeeUnit(chainRegistry.get(chainId)) : null;
-        const previous = feeUnitRef.current;
-        feeUnitRef.current = { chainId, unit };
-        if (!chainId || previous.chainId !== chainId || previous.unit === unit
-            || feePick.mode !== 'custom') return;
-        const customRate = Number(feePick.customRate);
-        if (!Number.isFinite(customRate)) return;
-        const perKb = displayRateToSettingsCustom(previous.unit, customRate);
-        setFeePick((current) => current.mode === 'custom'
-            ? { ...current, customRate: settingsCustomToDisplayRate(unit, perKb) }
-            : current);
-        // registryVersion is the registry mutation signal; feePick is read from
-        // the render caused by that signal and must not retrigger conversion.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [chainId, registryVersion]);
 
     // §44.3 RBF toggle, in the shared Advanced section. The per-send
     // preference seeds from the chain's resolved fee config (§35.10: resolved
@@ -2977,13 +2911,18 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
      * behaviour that shipped. Over-estimating strands satoshis; under-estimating
      * would make Max unbuildable, so a doubtful quote is no quote.
      */
-    const quoteMaxSats = useCallback(async (signal) => {
+    const quoteMaxSats = useCallback(async (waiting) => {
         if (!isNativeSend || !chainId || !fromAddress) return null;
         if (typeof messaging.quoteMaxSendable !== 'function') return null; // older host build
         // The destination's script type is part of the price, so there has to be
         // one. Before it is filled the static estimate stands, exactly as before.
         const to = toAddress.trim();
         if (!to || destinationAddressError(to, descriptor)) return null;
+        const { signal } = waiting;
+        let cancelled = false;
+        let closeWait = null;
+        const close = () => { closeWait?.(); closeWait = null; };
+        signal.addEventListener('abort', close, { once: true });
         try {
             const request = {
                 walletId,
@@ -3004,17 +2943,29 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             };
             const quote = await waitForTrackerReady(async () => {
                 const answer = await messaging.quoteMaxSendable(request);
-                if (!answer?.trackerCatchingUp) return answer;
-                throw Object.assign(new Error(), { code: answer.trackerCatchingUp });
-            }, { signal });
+                const code = answer?.changePending ? CHANGE_NOT_READY_CODE : answer?.trackerCatchingUp;
+                if (!code) return answer;
+                throw Object.assign(new Error(), { code });
+            }, {
+                signal,
+                changeTimeoutMs: CHANGE_READY_TIMEOUT_MS,
+                onRetry: (_attempt, _retryInMs, error) => {
+                    if (!closeWait && isChangeNotReadyError(error)) {
+                        closeWait = openChangeWait(() => { cancelled = true; waiting.abort(); });
+                    }
+                },
+            });
             if (!quote || typeof quote.maxSats !== 'string') return null;
             const sats = BigInt(quote.maxSats);
             return sats >= 0n ? { ...quote, maxSats: sats } : null;
         } catch (err) {
+            if (cancelled || isChangeNotReadyError(err)) return { changePending: true, maxSats: 0n };
             if (isTrackerCatchingUp(err)) return { catchingUp: true };
             // A quote is an optimisation, never a gate: a failed one must not be
             // able to stop the user filling the field.
             return null;
+        } finally {
+            close();
         }
     }, [
         isNativeSend, chainId, fromAddress, toAddress, descriptor, walletId, rbfForSend,
@@ -3040,21 +2991,21 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 // The available line leaves out coins other sends hold, so a
                 // zero here can mean those sends hold every coin; the quote
                 // says which, and the note names that reason.
-                const heldQuote = balanceSats == null ? null : await quoteMaxSats(waiting.signal).catch(() => null);
+                const heldQuote = balanceSats == null ? null : await quoteMaxSats(waiting).catch(() => null);
                 if (!mountedRef.current || requestId !== maxRequestRef.current) return;
                 setAmount('');
                 setFiatAmount('');
                 maxUtxosRef.current = null;
                 setMaxUnavailable(true);
                 // The page notice already names the large send that holds every coin.
-                setMaxNote(allCoinsSetAside ? '' : heldQuote?.coinsHeld
+                setMaxNote(allCoinsSetAside ? '' : heldQuote?.changePending ? changeNotReadyMessage() : heldQuote?.coinsHeld
                     ? t(heldQuote.heldForLargeSend ? 'send.max.coinsSetAside' : 'send.max.coinsHeld')
                     : t('screen.send.noSpendableBalance', undefined, "There is no spendable balance, so Max can't create a payment."));
                 setMaxBusy(false);
                 return;
             }
             let maxSats = balanceSats;
-            const answered = await quoteMaxSats(waiting.signal);
+            const answered = await quoteMaxSats(waiting);
             if (!mountedRef.current || requestId !== maxRequestRef.current) return;
             const quoted = answered?.catchingUp ? null : answered;
             maxUtxosRef.current = Array.isArray(quoted?.utxos) ? quoted.utxos : null;
@@ -3066,11 +3017,13 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             } catch {
                 leftBehindSats = null;
             }
-            if (quoted?.coinsHeld) {
+            if (quoted?.changePending || quoted?.coinsHeld) {
                 setAmount('');
                 setFiatAmount('');
                 setMaxUnavailable(true);
-                setMaxNote(t(quoted.heldForLargeSend ? 'send.max.coinsSetAside' : 'send.max.coinsHeld'));
+                setMaxNote(quoted.changePending
+                    ? changeNotReadyMessage()
+                    : t(quoted.heldForLargeSend ? 'send.max.coinsSetAside' : 'send.max.coinsHeld'));
                 setMaxBusy(false);
                 return;
             }
@@ -4648,6 +4601,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 purpose="send"
                 walletId={walletId}
                 accountId={accountId}
+                from={{ chainId, address: fromAddress?.address }}
                 // A picker offering the native coin and tokens is "Asset".
                 title={t('send.asset')}
                 networkFilter={assetPickerNetwork ?? coinFromChainId(chainId)}
@@ -4677,6 +4631,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 purpose="send"
                 walletId={walletId}
                 accountId={accountId}
+                from={{ chainId, address: fromAddress?.address }}
                 title={t('send.fields.token')}
                 networkFilter={coinFromChainId(chainId)}
                 chainIdFilter={chainId || undefined}
@@ -5224,7 +5179,6 @@ export function AssetIconPicker({ chainId, tick, label, onOpen, error, help }) {
 // the tick to something else, fall back to the letter-badge style.
 export function SelectedTokenHero({ chainId, tick, descriptor, prefill, onChangeAsset, allowRemoteImages }) {
     const tickTrim = (tick || '').trim();
-    if (!chainId || !tickTrim) return null;
     const isNative = isNativeTick(tickTrim, descriptor);
     const chainIconUrl = branding.chainIconSmallUrl(chainId);
     const chainIconLarge = branding.chainIconLargeUrl(chainId);
@@ -5234,9 +5188,12 @@ export function SelectedTokenHero({ chainId, tick, descriptor, prefill, onChange
     const candidateImageUrl = prefillMatches && typeof prefill?.imageUrl === 'string' && prefill.imageUrl
         ? prefill.imageUrl
         : null;
-    const imageUrl = isAssetImageSourceAllowed(candidateImageUrl, allowRemoteImages)
+    const givenImageUrl = isAssetImageSourceAllowed(candidateImageUrl, allowRemoteImages)
         ? candidateImageUrl
         : null;
+    const ownIconUrl = useTokenIcon(chainId, tickTrim, { large: true, skip: isNative || isInlineImage(givenImageUrl) });
+    if (!chainId || !tickTrim) return null;
+    const imageUrl = ownIconUrl || givenImageUrl;
     const heroName = prefillMatches && typeof prefill?.displayName === 'string' && prefill.displayName
         ? prefill.displayName
         : (isNative ? (descriptor?.displayName || tickTrim) : tickTrim);
@@ -5252,13 +5209,13 @@ export function SelectedTokenHero({ chainId, tick, descriptor, prefill, onChange
         : { className: `${styles.heroIconWrap} ${styles.heroAsset}`, 'aria-hidden': 'true' };
     return (
         <IconTag {...iconProps}>
-            <span
+            {ownIconUrl ? null : <span
                 className={styles.heroIconLetter}
                 style={{ background: tickerColor(tickTrim), color: '#FFFFFF' }}
                 aria-hidden="true"
             >
                 {tickTrim.slice(0, 1).toUpperCase()}
-            </span>
+            </span>}
             {isNative && chainIconLarge ? (
                 <img
                     src={chainIconLarge}

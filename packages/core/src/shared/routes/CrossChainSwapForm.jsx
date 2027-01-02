@@ -67,6 +67,7 @@ import { useHideReachabilityNotice } from '../components/hideReachabilityNotice.
 import { activeSourceId, externalIndexOf } from '../addressSelection.js';
 import { isUnlinkedDeviceAddress } from '../../schemas/constants.js';
 import { useActionConfirmFlow, useConfirmSubmit, isUserRejection } from '../hooks/useActionConfirmFlow.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { ActionConfirmScreen } from '../components/ActionConfirmScreen.jsx';
 import { ConfirmActionModal } from '../components/ConfirmActionModal.jsx';
 import {
@@ -413,15 +414,13 @@ export function CrossChainSwapForm({ walletId, onBack }) {
     // Low / Normal / Fast / Custom, editable via FeeSelector on the form
     // stage. `feeEstimate` backs both the slider readout and the review row;
     // `feePerKb` prices the broadcast. Mirrors ComposeMessage.
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(giveChainId);
     // PC-51: a cross-chain SWAP is composed and paid on the GIVE
     // chain, so that is the chain whose native-fee rule applies. Off Bitcoin
     // the native-coin output IS the protocol fee; without it the SWAP
     // confirms and the indexer rejects it "insufficient fee (native coin output
     // required)" while this form reports the swap as open.
-    const nativeFee = useNativeFee(giveChainId);
+    const nativeFee = useNativeFee(giveChainId, { messaging, chainId: giveChainId });
 
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId: giveChainId, chainRegistry }),
@@ -534,7 +533,7 @@ export function CrossChainSwapForm({ walletId, onBack }) {
                 from,
                 actionData: { action: 'SWAP', params: swapParams },
                 encoderOpts: {
-                    payFeeInNativeCoin: nativeFee.flag || undefined,
+                    payFeeInNativeCoin: nativeFee.flag,
                     ...(feePerKb != null ? { feePerKb } : {}),
                 },
                 onApprove: (prebuiltPsbt) => {
@@ -940,6 +939,7 @@ export function CrossChainSwapForm({ walletId, onBack }) {
             <TokenPicker
                 purpose="send"
                 walletId={walletId}
+                from={{ chainId: giveChainId, address: fromAddress?.address }}
                 title={t('screen.CrossChainOrderForm.selectGiveToken', {}, "Select Give Token")}
                 // Lists every network; the picked asset's chain becomes
                 // the give network (a new chain clears the give side first).

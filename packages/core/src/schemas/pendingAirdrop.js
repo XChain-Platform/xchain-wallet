@@ -36,7 +36,7 @@
 // the LIST, so a resumed AIRDROP pays the same way. The review stage has no
 // fee toggle of its own, so a resume that forgot the choice would silently
 // move a Bitcoin airdrop onto the XCHAIN balance. Optional: absent reads as
-// the XCHAIN lane, which is what records without it were composed for.
+// the chain's default, which is what records without it were composed for.
 
 import {
     check,

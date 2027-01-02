@@ -17,6 +17,7 @@ const messages = {
     'uploadMethod.standardDescription': 'Исходный способ: файл делится на небольшие скриптовые выходы.',
     'uploadMethod.cheapest': 'Самый дешевый',
     'uploadMethod.fee': 'Комиссия сети около {amount} {ticker}',
+    'uploadMethod.feeAfterFile': 'Появится после выбора файла',
     'uploadMethod.multipartPending': 'Рассчитываются части и комиссия.',
     'uploadMethod.reason.hardware': 'Аппаратные кошельки пока не могут подписывать раскрывающую транзакцию.',
     'uploadMethod.reason.watcher': 'Недоступно, когда подписывает другой телефон: он не может подписать раскрывающую транзакцию.',

@@ -29,6 +29,7 @@ import { BalanceList } from '../../../packages/core/src/shared/components/Balanc
 import { BalancesUncheckedState } from '../../../packages/core/src/shared/components/BalancesUncheckedState.jsx';
 import { BetMarketCard } from '../../../packages/core/src/shared/components/BetMarketCard.jsx';
 import { BottomTabBar } from '../../../packages/core/src/shared/components/BottomTabBar.jsx';
+import { ChangeWaitDialog } from '../../../packages/core/src/shared/components/ChangeWaitDialog.jsx';
 import { CollapseHandle } from '../../../packages/core/src/shared/components/CollapseHandle.jsx';
 import {
     ConfirmAddressCard,
@@ -308,6 +309,7 @@ const fixtures = [
     ['BottomTabBar', () => (
         <BottomTabBar currentView="home" onSelect={noop} onOpenSettings={noop} />
     )],
+    ['ChangeWaitDialog', () => <ChangeWaitDialog onCancel={() => {}} />],
     // The shared collapse handle (G100) in both orientations: the side
     // menu's edge tab and wide Home's overview divider tab.
     ['CollapseHandle', () => (

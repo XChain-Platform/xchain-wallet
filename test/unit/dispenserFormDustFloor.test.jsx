@@ -84,7 +84,7 @@ async function mountFilled(price) {
     const set = (label, value) => fireEvent.change(utils.getByLabelText(label), { target: { value } });
     await flush(() => {
         set(/^Give amount/, '10');
-        set(/^Escrow amount/, '100');
+        set(/^Amount for sale/, '100');
         set(/^Trigger price/, price);
     });
     return { utils, calls, set };

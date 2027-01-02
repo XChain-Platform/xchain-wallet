@@ -87,3 +87,17 @@ export const ADDRESS_ROLES = /** @type {const} */ ([
     'change',
     'dispenser',
 ]);
+
+/**
+ * Wallet formats whose keys follow FreeWallet's derivation: one account, one
+ * key per index at m/0'/<change>/<index> for every address type, no extra
+ * passphrase. The first holds a phrase from the old Counterwallet word list,
+ * the second a BIP39 phrase FreeWallet or Dogewallet made
+ * (crypto/freewallet.js turns either into its seed).
+ */
+export const FREEWALLET_FORMATS = /** @type {const} */ (['counterwallet-legacy', 'freewallet-bip39']);
+
+/** @param {unknown} format  a stored Wallet.format */
+export function isFreeWalletFormat(format) {
+    return FREEWALLET_FORMATS.includes(/** @type {any} */ (format));
+}

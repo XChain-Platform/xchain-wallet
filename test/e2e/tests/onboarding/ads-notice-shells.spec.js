@@ -14,6 +14,7 @@
 
 import {
     DEFAULT_PASSWORD,
+    answerPhraseWalletQuestion,
     backToSettingsList,
     completeRecoveryPhraseChallenge,
     readRecoveryPhrase,
@@ -147,6 +148,7 @@ for (const { shell, width, height } of SHELLS) {
             await page.getByLabel('Password', { exact: true }).fill(DEFAULT_PASSWORD);
             await page.getByRole('textbox', { name: /^Confirm( password)?$/ }).fill(DEFAULT_PASSWORD);
             await page.getByRole('button', { name: 'Import' }).click();
+            await answerPhraseWalletQuestion(page, page.getByRole('heading', { name: 'Automatic Donations', exact: true }));
             await assertNotice(page);
             await continueToHome(page);
         });

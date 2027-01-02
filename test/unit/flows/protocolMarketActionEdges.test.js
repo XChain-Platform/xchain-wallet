@@ -207,7 +207,7 @@ describe('DISPENSER guard and summary edges', () => {
             GIVE_TICK: 'SELL', GIVE_AMOUNT: '1', GET_AMOUNT: '2', GET_TICK: 'BUY',
         }));
         expect(submission().pendingTxMeta.actionSummary)
-            .toBe('Open dispenser: 1 SELL per fill (escrow ?)');
+            .toBe('Open dispenser: 1 SELL per fill (? for sale)');
     });
 
     it.each([

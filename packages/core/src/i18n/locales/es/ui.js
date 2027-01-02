@@ -40,10 +40,8 @@ const messages = {
     'ui.feeSelector.normal': 'Normal',
     'ui.feeSelector.fast': 'Rápida',
     'ui.feeSelector.custom': 'Personalizada',
-    'ui.feeSelector.networkFeeAmount': 'Importe de la comisión de red',
-    'ui.feeSelector.editExactFeeAmount': 'Editar el importe exacto de la comisión',
-    'ui.feeSelector.selectToEditTheExact': 'Selecciona para editar la comisión exacta',
     'ui.feeSelector.customFeeRate': 'Tarifa de comisión personalizada ({unit})',
+    'ui.feeSelector.feeRate': 'Tarifa de comisión',
     'ui.feeSelector.editFeeRate': 'Editar tarifa de comisión ({unit})',
     'ui.feeSelector.selectToEditTheFee': 'Selecciona para editar la tarifa de comisión',
     'ui.animatedQrFrames.animatedQr': 'QR animado',
@@ -73,7 +71,6 @@ const messages = {
     'ui.feeSelector.customValueText': 'Personalizada: {rate} {unit}',
     'ui.feeSelector.speedValueText': '{speed}: {amount}',
     'ui.feeSelector.speedValueTextEta': '{speed}: {amount} · ~{eta} min',
-    'ui.feeSelector.networkFeeAmountTicker': 'Importe de la comisión de red ({ticker})',
     'ui.targetField.pickLabel': 'Elegir otro objetivo',
 };
 

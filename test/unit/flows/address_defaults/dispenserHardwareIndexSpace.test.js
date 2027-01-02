@@ -8,8 +8,7 @@
 
 // A hardware account inside a counterwallet-legacy wallet derives each
 // address type on its own BIP44/49/84 branch, so its dispenser addresses
-// keep one index space per type. The legacy wallet's own seed account still
-// shares one index space across types.
+// keep one index space per type, and so does the wallet's own seed account.
 
 import { describe, expect, it } from 'vitest';
 import { dispenserAddress } from '../../../../packages/core/src/flows/dispenserAddress.js';
@@ -80,12 +79,15 @@ describe('dispenserAddress index space for a hardware account in a legacy wallet
         expect(rec.source).toBe('trezor');
     });
 
-    it('keeps the legacy seed account on one shared index space', async () => {
+    it('starts the legacy seed account p2wpkh dispenser at 0 too, with the explorer offline', async () => {
         const vault = legacyVault(heldP2pkh('acct-a', 0, 'hd'));
 
-        await expect(dispenserAddress({
+        const rec = await dispenserAddress({
             vault, walletId: 'w1', signer: makeSigner('software'), chainRegistry, sdkRegistry: offlineSdk,
             chainId: 'bitcoin', accountId: 'acct-a', addressType: 'p2wpkh',
-        })).rejects.toThrow('Dispenser address history is unavailable for this legacy wallet.');
+        });
+
+        expect(rec.derivationPath.endsWith('/0/0')).toBe(true);
+        expect(rec.addressType).toBe('p2wpkh');
     });
 });

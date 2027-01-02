@@ -84,7 +84,7 @@ export const COUNTERWALLET_DEFAULT_ADDRESS_TYPE = 'p2pkh';
  *
  * Counterwallet derives one chain, `m/0'/<change>/<index>`, and chooses
  * the address TYPE per address rather than per branch - so the legacy
- * and segwit addresses a user sees share a single index space, and the
+ * and segwit addresses at one index share a single key, and the
  * BIP44 purpose / coin-type / account levels simply do not exist here.
  * That is why this cannot be expressed as a chain-descriptor template:
  * those are all `m/<purpose>'/<coin>'/A'/C/I`.

@@ -65,6 +65,7 @@ import { useNativeFee } from '../hooks/useNativeFee.js';
 import { useProtocolFeeQuote } from '../hooks/useProtocolFeeQuote.js';
 import { submitFailureMessage } from '../utils/submitFailureMessage.js';
 import { useActionConfirmFlow, useConfirmSubmit, isUserRejection } from '../hooks/useActionConfirmFlow.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { ActionConfirmScreen } from '../components/ActionConfirmScreen.jsx';
 import { ConfirmActionModal } from '../components/ConfirmActionModal.jsx';
 import { tokenAmountPrecisionError } from '../utils/amountFormat.js';
@@ -299,7 +300,7 @@ export function SellOwnershipForm({ walletId, onBack, chainId: initialChainId, t
     // with "insufficient fee (native coin output required)" while this form
     // reports the sale as open. Every other ORDER/DISPENSER authoring surface
     // (CreateOrderForm, PlaceOrderPanel, DispenserForm) already does this.
-    const nativeFee = useNativeFee(chainId);
+    const nativeFee = useNativeFee(chainId, { messaging, chainId });
     const fromAddress = useMemo(() => {
         if (!addressesByChain || !fromAddressId) return null;
         return (addressesByChain[chainId] || []).find((a) => a.id === fromAddressId) || null;
@@ -391,9 +392,7 @@ export function SellOwnershipForm({ walletId, onBack, chainId: initialChainId, t
     // Network fee: Low / Normal / Fast / Custom, editable via FeeSelector on
     // the form stage. `feeEstimate` backs the slider readout and the review
     // row; `feePerKb` prices the broadcast. Mirrors ComposeMessage.
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId, chainRegistry }),
         [chainId],
@@ -543,7 +542,7 @@ export function SellOwnershipForm({ walletId, onBack, chainId: initialChainId, t
                     return null;
                 },
                 encoderOpts: {
-                    payFeeInNativeCoin: nativeFee.flag || undefined,
+                    payFeeInNativeCoin: nativeFee.flag,
                     ...(feePerKb != null ? { feePerKb } : {}),
                 },
                 onApprove: (prebuiltPsbt) => dispatch({
@@ -946,6 +945,7 @@ export function SellOwnershipForm({ walletId, onBack, chainId: initialChainId, t
             <TokenPicker
                 purpose="receive"
                 walletId={walletId}
+                from={{ chainId, address: fromAddress?.address }}
                 title={t('screen.sellOwnershipForm.getPaidInTitle', undefined, 'Get Paid In')}
                 networkFilter={coinFromChainId(chainId)}
                 chainIdFilter={chainId}

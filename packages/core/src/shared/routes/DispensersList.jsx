@@ -21,6 +21,7 @@ import { useNetworkOffline } from '../hooks/useNetworkOffline.js';
 import { coinFromChainId, isAssetImageSourceAllowed, tickerColor } from '../components/BalanceList.jsx';
 import { useOracleFeeds } from '../hooks/useOracleFeeds.js';
 import { useSettings } from '../hooks/useSettings.js';
+import { isInlineImage, useTokenIcon } from '../tokenIcons.js';
 import { dispenserFillPriceLabel } from '../utils/dispenserPricing.js';
 import { userFacingMessage } from '../utils/userFacingMessage.js';
 import { TickerIcon } from '../components/TickerIcon.jsx';
@@ -942,9 +943,11 @@ function MarketDispenserRow({ row, onSelect, selected = false, split = false }) 
 
 function DispenserRow({ row, label, oracleFeeds, cancelTimestamp, nowMs, chainClock, onSelect, allowRemoteImages, selected = false, split = false }) {
     const chainIconUrl = branding.chainIconSmallUrl(row.chainId);
-    const tokenImageUrl = isAssetImageSourceAllowed(row.imageUrl, allowRemoteImages)
+    const givenImageUrl = isAssetImageSourceAllowed(row.imageUrl, allowRemoteImages)
         ? row.imageUrl
         : null;
+    const ownIconUrl = useTokenIcon(row.chainId, row.give_tick, { skip: isInlineImage(givenImageUrl) });
+    const tokenImageUrl = ownIconUrl || givenImageUrl;
     // Badge the LIFECYCLE state (open / cancelling / cancelled / expired /
     // complete), not the create action's validity: `row.status` is frozen at
     // 'valid' forever, which dressed every dispenser - cancelled and drained
@@ -978,13 +981,13 @@ function DispenserRow({ row, label, oracleFeeds, cancelTimestamp, nowMs, chainCl
             }, 'Open {asset} dispenser #{index}')}
             chevron
             leading={<span className={local.iconWrap}>
-                <span
+                {ownIconUrl ? null : <span
                     className={local.iconLetter}
                     style={{ background: tickerColor(row.give_tick || '?'), color: '#FFFFFF' }}
                     aria-hidden="true"
                 >
                     {(row.give_tick || '?').slice(0, 1)}
-                </span>
+                </span>}
                 {tokenImageUrl ? (
                     <img
                         src={tokenImageUrl}

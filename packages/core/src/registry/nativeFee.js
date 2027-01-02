@@ -8,7 +8,10 @@
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
-// Which chains can ONLY pay a protocol fee in the native coin.
+// Which chains pay a protocol fee in the native coin unless told otherwise.
+//
+// This is the rule by coin. A chain's servers may announce that they also take
+// the fee from an XCHAIN balance; useNativeFee reads that and offers the choice.
 //
 // The protocol fee is normally debited from an XCHAIN balance. Paying it with
 // a native-coin output instead is an OPTION on Bitcoin and the ONLY option
@@ -53,8 +56,9 @@ export function nativeFeeTickerFor(chainOrCoin) {
 }
 
 /**
- * True when the protocol fee on this chain can only be paid with a native-coin
- * output, so the wallet must build one for every fee-bearing action.
+ * True when a protocol fee on this chain is paid with a native-coin output by
+ * default, so the wallet builds one for every fee-bearing action unless the
+ * chain's servers accept XCHAIN and the user chose it.
  *
  * Unknown/custom chains answer false: the wallet applies no protocol fee rule
  * to a chain it does not recognize (those chains also hide the fee control).

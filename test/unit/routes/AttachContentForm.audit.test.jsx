@@ -80,7 +80,7 @@ async function chooseFile(name = 'art.txt', type = 'text/plain') {
         target: { files: [new File(['abc'], name, { type })] },
     });
     await waitFor(() => expect(screen.getByText((_, element) => (
-        element?.tagName === 'DD' && element.textContent === name
+        element?.tagName === 'DD' && element.textContent === name.trim()
     ))).toBeInTheDocument());
 }
 
@@ -239,9 +239,7 @@ describe('AttachContentForm validation and review', () => {
 
         expect(await screen.findByLabelText('Title')).toHaveValue('  Gallery  ');
         expect(screen.getByLabelText('Memo')).toHaveValue(' memo with spaces ');
-        expect(screen.getByText((_, element) => (
-            element?.tagName === 'DD' && element.textContent === ' art.png '
-        ))).toBeInTheDocument();
+        expect(screen.getByRole('textbox', { name: 'File name' })).toHaveValue(' art.png ');
     });
 });
 
@@ -295,16 +293,15 @@ describe('AttachContentForm title safety', () => {
 });
 
 describe('AttachContentForm custom fee validation', () => {
-    // Typed into the one custom fee editor, the Network fee line (G113), as
-    // the fee each named rate prices to; a rate of more than 8 decimals
-    // cannot be typed there any more.
+    // Typed into the one custom fee editor, the fee rate line (G113).
     it.each([
-        ['', 'Enter a custom network fee.'],
+        ['', 'Enter a custom fee rate.'],
         ['0', 'Custom fee rate must be greater than zero.'],
-        ['-1', 'Enter a valid non-negative network fee amount.'],
+        ['-1', 'Custom fee rate must be greater than zero.'],
         ['0.5', 'Enter a rate of at least 1 sat/vB.'],
         ['0.00000001', 'Enter a rate of at least 1 sat/vB.'],
         ['50000', 'Enter a rate no higher than 1,000 sat/vB.'],
+        ['5.123456789', 'Custom fee rate can have at most 8 decimal places.'],
     ])('refuses custom fee %j before review', async (rate, message) => {
         mount();
         await chooseFile();

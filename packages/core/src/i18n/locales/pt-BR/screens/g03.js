@@ -18,7 +18,6 @@ const messages = {
     'screen.AttachContentForm.fileDoesNotFit': 'Este arquivo não cabe no método de upload selecionado. Escolha outro método ou um arquivo menor.',
     'screen.AttachContentForm.fileExceedsCeiling': 'Esse arquivo tem {size}; com este título e memo, o limite na blockchain é {limit}.{advice}',
     'screen.AttachContentForm.fileHelp': 'Armazena a arte na própria blockchain e a vincula a {tick}. Duas assinaturas: uma para enviar o arquivo e outra para oficializá-lo. Uma imagem compacta (SVG, PNG/JPEG/WebP pequeno) funciona melhor.{advice} Até cerca de {limit} com o título e o memo atuais.',
-    'screen.AttachContentForm.fileNameEmpty': 'O nome do arquivo não pode ficar vazio. Renomeie o arquivo e escolha-o novamente.',
     'screen.AttachContentForm.fileOnItsWay': 'O arquivo está a caminho',
     'screen.AttachContentForm.fileRecordCheckFailed': 'A carteira não conseguiu verificar o registro do arquivo. Ela continuará tentando.',
     'screen.AttachContentForm.fileTransaction': 'Transação do arquivo',

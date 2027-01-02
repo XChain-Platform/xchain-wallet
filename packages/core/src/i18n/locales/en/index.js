@@ -131,6 +131,8 @@ import txTimeline from './txTimeline.js';
 import ui from './ui.js';
 import unbindForm from './unbindForm.js';
 import undoSend from './undoSend.js';
+import fileName from './fileName.js';
+import uploadFunds from './uploadFunds.js';
 import uploadMethod from './uploadMethod.js';
 import encoding from './encoding.js';
 import verifySignature from './verifySignature.js';
@@ -270,6 +272,8 @@ export const en = {
     ...ui,
     ...unbindForm,
     ...undoSend,
+    ...fileName,
+    ...uploadFunds,
     ...uploadMethod,
     ...encoding,
     ...verifySignature,

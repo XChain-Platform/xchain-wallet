@@ -230,9 +230,9 @@ describe('ConfirmActionModal', () => {
             .toHaveTextContent(/^Send 12,345,678,901,234,567,890\.12345678 BTC to$/);
 
         rerender(<ConfirmActionModal {...base({
-            decoded: { summary: 'Create dispenser on Bitcoin: lock 10 TOKEN', details: [], warnings: [] },
+            decoded: { summary: 'Create dispenser on Bitcoin: put 10 TOKEN up for sale', details: [], warnings: [] },
         })} />);
-        expect(screen.getByTestId('confirm-sentence')).toHaveTextContent(/^Create dispenser: lock 10 TOKEN$/);
+        expect(screen.getByTestId('confirm-sentence')).toHaveTextContent(/^Create dispenser: put 10 TOKEN up for sale$/);
 
         rerender(<ConfirmActionModal {...base({
             decoded: { summary: 'Cancel order on Bitcoin (#17)', details: [], warnings: [] },

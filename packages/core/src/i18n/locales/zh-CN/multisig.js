@@ -24,6 +24,7 @@ const messages = {
     'multisig.share.copyPayload': '复制共同签名人共享详情',
     'multisig.share.xpub': '账户公钥',
     'multisig.share.account': '账户 {path}',
+    'multisig.sharedAddressNotice': '此版本暂不支持从共享地址发送。请暂时不要向该地址发送币。共享该地址的每个人都应保管好自己的助记词。',
     'multisig.overCeilingNotice': '此多重签名钱包的共同签名人数超过其地址类型支持的数量，因此发送到该钱包的资金将无法支出。',
     'multisig.share.publicKey': '公钥',
     'multisig.share.masterFingerprint': '主密钥指纹',
@@ -93,6 +94,7 @@ const messages = {
     'multisig.send.needsSignatures': '需要 {cosignerCount} 位共同签名人中的 {threshold} 位签名',
     'multisig.send.networkHelp': '此多重签名地址所属的网络；一个多重签名地址只存在于一个网络。',
     'multisig.send.fromHelp': '足够数量的共同签名人签名后，币将从此共享多重签名地址发出。',
+    'multisig.send.coinsInUse': '足以支付此笔付款的币都已被另一个签名会话使用。请完成或取消该会话，然后重试。',
     'multisig.send.toHelp': '足够数量的共同签名人签名后，币将发送到此地址。',
     'multisig.send.amountHelp': '接收方从多重签名地址获得的币数量。',
 };

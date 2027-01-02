@@ -15,18 +15,11 @@
 // read is not remembered and is tried again next time.
 
 import { useEffect, useRef, useState } from 'react';
-
-const MAX_AGE_MS = 10 * 60 * 1000;
-const cache = new Map(); // chainId -> { at, schedule }
-
-function cached(chainId) {
-    const hit = chainId ? cache.get(chainId) : null;
-    return hit && Date.now() - hit.at < MAX_AGE_MS ? hit.schedule : null;
-}
+import { cachedFeeSchedule, clearFeeScheduleCache, readFeeSchedule } from '../utils/feeScheduleCache.js';
 
 /** Test seam: forget every cached schedule. */
 export function __clearFeeScheduleCache() {
-    cache.clear();
+    clearFeeScheduleCache();
 }
 
 export function useFeeSchedule({ messaging, chainId } = {}) {
@@ -47,37 +40,34 @@ export function useFeeScheduleState({ messaging, chainId } = {}) {
     // function on every property read must not trigger a second read.
     const readRef = useRef(read);
     readRef.current = read;
-    const [state, setState] = useState(() => {
-        const hit = cached(chainId);
-        return { schedule: hit, loading: !hit && Boolean(chainId) && canRead };
-    });
+    const initial = () => {
+        const hit = cachedFeeSchedule(chainId);
+        return { chainId, schedule: hit, loading: !hit && Boolean(chainId) && canRead };
+    };
+    const [state, setState] = useState(initial);
 
     useEffect(() => {
         let active = true;
         // An equal state keeps its object, so a re-run never re-renders.
         const put = (schedule, loading) => setState((prev) => (
-            prev.schedule === schedule && prev.loading === loading ? prev : { schedule, loading }
+            prev.chainId === chainId && prev.schedule === schedule && prev.loading === loading
+                ? prev : { chainId, schedule, loading }
         ));
         if (!chainId || !canRead) {
             put(null, false);
             return () => { active = false; };
         }
-        const hit = cached(chainId);
+        const hit = cachedFeeSchedule(chainId);
         if (hit) {
             put(hit, false);
             return () => { active = false; };
         }
         put(null, true);
-        Promise.resolve(readRef.current({ chainId }))
-            .then((answer) => {
-                const usable = answer && typeof answer === 'object' && !Array.isArray(answer)
-                    && answer.gasSchedule ? answer : null;
-                if (usable) cache.set(chainId, { at: Date.now(), schedule: usable });
-                if (active) put(usable, false);
-            })
-            .catch(() => { if (active) put(null, false); });
+        readFeeSchedule((req) => readRef.current(req), chainId)
+            .then((schedule) => { if (active) put(schedule, false); });
         return () => { active = false; };
     }, [chainId, canRead]);
 
-    return state;
+    // Right after a chain switch the state still holds the other chain's schedule.
+    return state.chainId === chainId ? state : initial();
 }

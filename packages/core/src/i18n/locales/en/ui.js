@@ -57,10 +57,8 @@ const messages = {
     'ui.feeSelector.normal': 'Normal',
     'ui.feeSelector.fast': 'Fast',
     'ui.feeSelector.custom': 'Custom',
-    'ui.feeSelector.networkFeeAmount': 'Network fee amount',
-    'ui.feeSelector.editExactFeeAmount': 'Edit exact fee amount',
-    'ui.feeSelector.selectToEditTheExact': 'Select to edit the exact fee',
     'ui.feeSelector.customFeeRate': 'Custom fee rate ({unit})',
+    'ui.feeSelector.feeRate': 'Fee rate',
     'ui.feeSelector.editFeeRate': 'Edit fee rate ({unit})',
     'ui.feeSelector.selectToEditTheFee': 'Select to edit the fee rate',
     'ui.animatedQrFrames.animatedQr': 'Animated QR',
@@ -90,7 +88,6 @@ const messages = {
     'ui.feeSelector.customValueText': 'Custom: {rate} {unit}',
     'ui.feeSelector.speedValueText': '{speed}: {amount}',
     'ui.feeSelector.speedValueTextEta': '{speed}: {amount} · ~{eta} min',
-    'ui.feeSelector.networkFeeAmountTicker': 'Network fee amount ({ticker})',
     'ui.targetField.pickLabel': 'Choose another target',
 };
 

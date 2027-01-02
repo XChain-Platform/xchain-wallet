@@ -301,7 +301,7 @@ export function OpenOrdersPanel({ walletId, chainId, tick1, tick2, status, query
 
     const confirmOwner = confirmOrder?.__owner || null;
     const signerReady = useSignerReady(walletId);
-    const nativeFee = useNativeFee(chainId);
+    const nativeFee = useNativeFee(chainId, { messaging, chainId });
     const cancelLane = useOwnerActionLane({
         messaging,
         walletId,
@@ -336,7 +336,7 @@ export function OpenOrdersPanel({ walletId, chainId, tick1, tick2, status, query
                     action: 'ORDER',
                     params: { VERSION: '1', ORDER_ACTION_INDEX: orderActionIndex },
                 },
-                encoderOpts: nativeFee.flag ? { payFeeInNativeCoin: true } : {},
+                encoderOpts: nativeFee.flag === undefined ? {} : { payFeeInNativeCoin: nativeFee.flag },
                 submitExtra: { orderActionIndex },
             });
             if (!mountedRef.current || panelVersion !== panelVersionRef.current) return;

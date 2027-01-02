@@ -108,6 +108,7 @@ import {
     hardwareWalletResult,
     seedHardwareSettings,
 } from '../../extension/src/background/walletCreate.js';
+import { handleAddressUsage } from '../../extension/src/background/addressUsage.js';
 import { addHardwareWallet } from '../../core/src/flows/hardwareWallet.js';
 import { WALLET_VERSION } from '@xchain-wallet/core/buildInfo.js';
 import { isWalletDataWriteType } from '@xchain-wallet/core/shared/utils/broadcastRoutes.js';
@@ -1902,7 +1903,7 @@ export async function createWalletLocal(req) {
  * core import flow, save meta.
  *
  * @param {{ password: string, mnemonic?: string, wif?: string, chainId?: string, name?: string, bip39Passphrase?: string, activeChainIds?: string[] }} req
- * @returns {Promise<{ format: 'bip39' | 'counterwallet-legacy' | 'wif-only', walletName: string, walletId: string, labelSyncToken: string | null }>}
+ * @returns {Promise<{ format: 'bip39' | 'freewallet-bip39' | 'counterwallet-legacy' | 'wif-only', walletName: string, walletId: string, labelSyncToken: string | null }>}
  */
 export async function importMnemonicLocal(req) {
     const password = req?.password;
@@ -2361,6 +2362,16 @@ export async function hardwareBalancesLocal(req) {
         sdkRegistry,
         readSettings: () => (vault ? vault.settings.get() : null),
     });
+}
+
+/**
+ * `wallet.addresses.usage` for the web shell, with or without an open vault.
+ *
+ * @param {{ items: Array<{ chainId: string, address: string }> }} req
+ */
+export async function addressUsageLocal(req) {
+    await sdkBound();
+    return handleAddressUsage(req, { sdkRegistry });
 }
 
 /** Lazy-load the flows namespace so tests that don't touch onboarding

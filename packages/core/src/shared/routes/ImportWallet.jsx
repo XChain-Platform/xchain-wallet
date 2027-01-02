@@ -36,20 +36,22 @@ import { AdsNotice } from '../components/AdsNotice.jsx';
 import { FileField } from '../components/FileField.jsx';
 import { IdentityAvatar } from '../components/WalletIdentity.jsx';
 import { WalletTypeSelect } from '../components/WalletTypeSelect.jsx';
+import { PhraseWalletQuestion, phraseWalletQuestionTitle } from '../components/PhraseWalletQuestion.jsx';
 import { useDropZone } from '../hooks/useDropZone.js';
 import { useSupportedChains } from '../hooks/useSupportedChains.js';
 import { activeNetworkLabel } from '../utils/activeNetworkSwitch.js';
 import { formatBytes } from '../utils/formatBytes.js';
 import { parseBackupEnvelope } from '../../crypto/backup.js';
 import { englishWordlist } from '../../crypto/mnemonic.js';
-import { COUNTERWALLET_WORDLIST } from '../../crypto/counterwallet.js';
 import { normalizeRecoveryPhrase } from '../../crypto/recoveryPhrase.js';
 import * as branding from '../../branding/branding.js';
 import {
+    FREEWALLET_WORDLIST,
+    PHRASE_WORD_COUNTS,
     importPhraseFormat,
-    importPhraseFormatArg,
     importPhraseRefusal,
 } from '../utils/importPhraseCheck.js';
+import { findPhraseWallet, settledPhraseFormat } from '../utils/phraseWallets.js';
 // The flows this screen calls throw function-prefixed preconditions
 // ("importMnemonic: mnemonic is required"), and `|| fallback` only fires on an
 // EMPTY message, so those reached the recovery screen verbatim.
@@ -85,9 +87,8 @@ import '../../i18n/locales/en/screens/g05.js';
 import '../../i18n/locales/en/screens/pinned23.js';
 
 const MIN_PASSWORD_LENGTH = 8;
-const ACCEPTED_WORD_COUNTS = [12, 15, 18, 21, 24];
 const BIP39_WORDS = new Set(englishWordlist);
-const COUNTERWALLET_WORDS = new Set(COUNTERWALLET_WORDLIST);
+const FREEWALLET_WORDS = new Set(FREEWALLET_WORDLIST);
 const MAX_WORD_SUGGESTIONS = 5;
 
 function normalizePhraseEntry(value) {
@@ -179,12 +180,13 @@ function labelSyncRestoredMessage(labelSync) {
 
 /**
  * Import an existing wallet via mnemonic. Accepts BIP39 (12/15/18/21/24
- * words) and Counterwallet-legacy (12 words). The core
- * `importMnemonic` flow auto-detects format.
+ * words) and Counterwallet-legacy (12 words).
  *
- * The Wallet type field selects BIP39 or the legacy Counterwallet format.
+ * The Wallet type field selects a standard wallet or a FreeWallet, which takes
+ * both kinds of phrase. A phrase that opens both is told apart by its used
+ * addresses, or by asking (utils/phraseWallets.js).
  * `variant="freewallet"` remains as a deep-link compatibility input and only
- * preselects the combined FreeWallet / PartyWallet choice in that field.
+ * preselects the combined FreeWallet / Dogewallet / PartyWallet choice in that field.
  *
  * @param {object} props
  * @param {() => void} props.onBack
@@ -218,8 +220,11 @@ export function ImportWallet({
     const [walletType, setWalletType] = useState(() => (
         importVariant === 'freewallet' ? 'freewallet' : 'bip39'
     ));
-    const isLegacyType = walletType === 'freewallet';
-    const acceptedWordCounts = isLegacyType ? [12] : ACCEPTED_WORD_COUNTS;
+    const isFreeWalletType = walletType === 'freewallet';
+    // The wallets this phrase opens, while the person says which one it is from.
+    const [phraseWallets, setPhraseWallets] = useState(
+        /** @type {import('../utils/phraseWallets.js').PhraseWallet[] | null} */ (null),
+    );
     // Recovery phrase, private-key, and encrypted-backup imports share this
     // route. A legacy deep link starts on the phrase lane with its type chosen.
     const [lane, setLane] = useState(() =>
@@ -399,7 +404,7 @@ export function ImportWallet({
 
     useEffect(() => {
         headingRef.current?.focus();
-    }, [lane, adsNotice]);
+    }, [lane, adsNotice, phraseWallets]);
 
     // A restore refusal or a newly shown password field puts the cursor in
     // that field (G22). Keyed on a counter so the same field refusing twice
@@ -441,6 +446,7 @@ export function ImportWallet({
         setConfirm('');
         setShowPassphrase(false);
         setBip39Passphrase('');
+        setPhraseWallets(null);
         setBackupContent('');
         setBackupFile(null);
         setBackupPassword('');
@@ -484,6 +490,11 @@ export function ImportWallet({
         // Back expect; only a second Back leaves the import flow.
         if (scanning) {
             setScanning(false);
+            return;
+        }
+        // The question is a step after the form, which keeps what was typed.
+        if (phraseWallets) {
+            setPhraseWallets(null);
             return;
         }
         invalidatePendingInput();
@@ -833,9 +844,9 @@ export function ImportWallet({
         // rule), so the notice at the top lists everything to fix at once.
         const trimmed = normalizePhraseEntry(mnemonic);
         const wordCount = trimmed.length === 0 ? 0 : trimmed.split(' ').length;
-        const acceptedFormat = trimmed.length === 0 || !acceptedWordCounts.includes(wordCount)
+        const acceptedFormat = trimmed.length === 0 || !PHRASE_WORD_COUNTS.includes(wordCount)
             ? null
-            : importPhraseFormat(trimmed, isLegacyType);
+            : importPhraseFormat(trimmed, isFreeWalletType);
         let phraseProblem = null;
         if (trimmed.length === 0) {
             phraseProblem = t(
@@ -843,13 +854,13 @@ export function ImportWallet({
                 undefined,
                 'Enter a recovery phrase.',
             );
-        } else if (!acceptedWordCounts.includes(wordCount)) {
+        } else if (!PHRASE_WORD_COUNTS.includes(wordCount)) {
             phraseProblem = t('importWallet.phrase.wrongWordCount', {
-                expected: formatOrList(acceptedWordCounts),
+                expected: formatOrList(PHRASE_WORD_COUNTS),
                 count: wordCount,
             });
         } else if (!acceptedFormat) {
-            phraseProblem = importPhraseRefusal(trimmed, isLegacyType);
+            phraseProblem = importPhraseRefusal(trimmed, isFreeWalletType);
         }
         let passwordProblem = null;
         if (mode === 'add' && password.length === 0) {
@@ -880,7 +891,7 @@ export function ImportWallet({
         // same wrong addresses the user was ticking the box to avoid. The
         // box is a claim that a passphrase exists, so an empty one is a
         // contradiction to refuse, not a default to fill in.
-        const passphraseProblem = !isLegacyType && showPassphrase && bip39Passphrase.length === 0
+        const passphraseProblem = !isFreeWalletType && showPassphrase && bip39Passphrase.length === 0
             ? t('importWallet.passphrase.empty')
             : null;
         if (!formErrors.validate({
@@ -891,23 +902,65 @@ export function ImportWallet({
             'import-bip39-passphrase': passphraseProblem,
         })) return;
         if (!beginBusy()) return;
+        const query = {
+            phrase: trimmed,
+            freeWalletType: isFreeWalletType,
+            hasPassphrase: !isFreeWalletType && showPassphrase,
+            addressUsage: messaging.addressUsage,
+        };
+        const settled = settledPhraseFormat(query);
+        if (settled) {
+            await importPhraseAs(settled);
+            return;
+        }
+        let found;
         try {
-            const passphraseArg = !isLegacyType && showPassphrase
+            found = await findPhraseWallet(query);
+        } catch (err) {
+            // Which wallet it is stays open, so nothing is imported on a guess.
+            if (!mountedRef.current) return;
+            failPhraseImport(err);
+            return;
+        }
+        if (!mountedRef.current) return;
+        if (!found.format) {
+            setPhraseWallets(found.wallets);
+            endBusy();
+            return;
+        }
+        await importPhraseAs(found.format);
+    }
+
+    function failPhraseImport(err) {
+        setPhraseWallets(null);
+        setError(userFacingMessage(
+            err,
+            t('screen.pinned23.walletImportFailed', undefined, "Couldn't import the wallet. Check the recovery phrase and try again."),
+        ));
+        endBusy();
+    }
+
+    function handlePhraseWalletChoice(format) {
+        if (!beginBusy()) return;
+        void importPhraseAs(format);
+    }
+
+    // The format rides the request, so no shell re-detects the phrase as
+    // another one. Runs busy; a refusal returns to the form with its reason.
+    async function importPhraseAs(format) {
+        const trimmed = normalizePhraseEntry(mnemonic);
+        try {
+            const passphraseArg = !isFreeWalletType && showPassphrase
                 ? bip39Passphrase
                 : '';
-            // The format this lane accepted rides the request, so no shell
-            // re-detects the phrase as the other format: about 1 in 30,000
-            // FreeWallet phrases also passes the BIP39 checksum, and a BIP39
-            // phrase with a typo can still parse as FreeWallet.
-            const formatArg = importPhraseFormatArg(acceptedFormat);
             let result;
             if (mode === 'add') {
                 if (typeof messaging.addImportedWallet !== 'function') {
                     throw new Error(t('screen.CreateWallet.addWalletUnavailable', undefined, "messaging.addImportedWallet isn't available in this shell."));
                 }
-                result = await messaging.addImportedWallet({ password, mnemonic: trimmed, name: walletName, bip39Passphrase: passphraseArg, walletMode: 'full',...formatArg });
+                result = await messaging.addImportedWallet({ password, mnemonic: trimmed, name: walletName, bip39Passphrase: passphraseArg, walletMode: 'full', format });
             } else {
-                result = await messaging.importMnemonic({ password, mnemonic: trimmed, name: walletName, bip39Passphrase: passphraseArg, walletMode: 'full',...formatArg });
+                result = await messaging.importMnemonic({ password, mnemonic: trimmed, name: walletName, bip39Passphrase: passphraseArg, walletMode: 'full', format });
             }
             finishWalletImport(result, { discover: true });
             const showRestoredLabels = (labelSync) => {
@@ -928,11 +981,7 @@ export function ImportWallet({
             }
         } catch (err) {
             if (takeWalletElsewhere(err)) return;
-            setError(userFacingMessage(
-                err,
-                t('screen.pinned23.walletImportFailed', undefined, "Couldn't import the wallet. Check the recovery phrase and try again."),
-            ));
-            endBusy();
+            failPhraseImport(err);
         }
     }
 
@@ -1056,15 +1105,12 @@ export function ImportWallet({
     const mnemonicWordCount = normalizedMnemonic.length === 0
         ? 0
         : normalizedMnemonic.split(' ').length;
-    const detectedPhraseFormat = importPhraseFormat(normalizedMnemonic, isLegacyType);
-    const phraseHelp = isLegacyType
-        ? t('importWallet.phrase.legacyHelp')
-        : t('importWallet.phrase.help');
-    const phraseHint = isLegacyType
+    const detectedPhraseFormat = importPhraseFormat(normalizedMnemonic, isFreeWalletType);
+    const phraseHint = isFreeWalletType
         ? t('importWallet.phrase.legacyWordList')
         : t('importWallet.phrase.bip39WordList');
-    const phraseWordlist = isLegacyType ? COUNTERWALLET_WORDLIST : englishWordlist;
-    const phraseWords = isLegacyType ? COUNTERWALLET_WORDS : BIP39_WORDS;
+    const phraseWordlist = isFreeWalletType ? FREEWALLET_WORDLIST : englishWordlist;
+    const phraseWords = isFreeWalletType ? FREEWALLET_WORDS : BIP39_WORDS;
     const activeWord = wordRangeAt(mnemonic, mnemonicCursor);
     const wordSuggestions = activeWord.prefix.length < 2 || phraseWords.has(activeWord.prefix)
         ? []
@@ -1158,7 +1204,9 @@ export function ImportWallet({
 
     const pageTitle = adsNotice
         ? t('adsNotice.title')
-        : lane === 'backup'
+        : phraseWallets
+            ? phraseWalletQuestionTitle()
+            : lane === 'backup'
                 ? t('importWallet.backup.title')
                 : lane === 'wif'
                     ? t('importWallet.wif.title')
@@ -1338,11 +1386,9 @@ export function ImportWallet({
             >
                 <Textarea
                     label={t('importWallet.recoveryPhrase')}
-                    help={phraseHelp}
+                    help={t('importWallet.phrase.help')}
                     hint={phraseHint}
-                    counter={isLegacyType
-                        ? t('importWallet.phrase.legacyCount', { count: mnemonicWordCount })
-                        : t('importWallet.phrase.wordCount', { count: mnemonicWordCount })}
+                    counter={t('importWallet.phrase.wordCount', { count: mnemonicWordCount })}
                     id="xc-mnemonic"
                     ref={textareaRef}
                     size={isFull ? 'lg' : 'md'}
@@ -1367,7 +1413,7 @@ export function ImportWallet({
                     autoComplete="off"
                     rows={3}
                     disabled={busy}
-                    aria-describedby={detectedPhraseFormat === 'bip39' || detectedPhraseFormat === 'counterwallet' ? 'xc-mnemonic-status' : undefined}
+                    aria-describedby={detectedPhraseFormat ? 'xc-mnemonic-status' : undefined}
                     fieldAction={(
                         <FieldIconButton
                             icon={<Icon.QrCodeIcon />}
@@ -1382,10 +1428,11 @@ export function ImportWallet({
                         />
                     )}
                 />
-                {detectedPhraseFormat === 'bip39' || detectedPhraseFormat === 'counterwallet' ? (
+                {detectedPhraseFormat ? (
                     <div id="xc-mnemonic-status" className={styles.phraseMeta} aria-live="polite">
-                        {detectedPhraseFormat === 'bip39' ? <span>{t('importWallet.phrase.bip39Detected')}</span> : null}
-                        {detectedPhraseFormat === 'counterwallet' ? <span>{t('importWallet.phrase.legacyDetected')}</span> : null}
+                        <span>{detectedPhraseFormat === 'counterwallet-legacy'
+                            ? t('importWallet.phrase.legacyDetected')
+                            : t('importWallet.phrase.bip39Detected')}</span>
                     </div>
                 ) : null}
                 {wordSuggestions.length > 0 ? (
@@ -1449,7 +1496,7 @@ export function ImportWallet({
                     disabled={busy}
                 />
             ) : null}
-            {!isLegacyType ? (
+            {!isFreeWalletType ? (
                 <div className={styles.advancedRow}>
                     <Switch
                         label={t('importWallet.passphrase.toggle')}
@@ -1626,11 +1673,11 @@ export function ImportWallet({
             // always steps back within the flow.
             nested
             onBack={handleBack}
-            backLabel={t('importWallet.backToSetup')}
+            backLabel={phraseWallets ? t('importWallet.which.back') : t('importWallet.backToSetup')}
             backDisabled={busy || adsNotice}
             title={pageTitle}
             titleRef={headingRef}
-            trailing={onOpenInTab && !adsNotice ? (
+            trailing={onOpenInTab && !adsNotice && !phraseWallets ? (
                 <Button
                     variant="ghost"
                     size="sm"
@@ -1695,6 +1742,14 @@ export function ImportWallet({
                     busy={continuing}
                     status={noticeError ? <StatusMessage variant="error">{noticeError}</StatusMessage> : null}
                 />
+            </Screen>
+        );
+    }
+
+    if (phraseWallets) {
+        return (
+            <Screen variant={variant} header={screenHeader}>
+                <PhraseWalletQuestion wallets={phraseWallets} onChoose={handlePhraseWalletChoice} busy={busy} />
             </Screen>
         );
     }

@@ -515,3 +515,30 @@ describe('BatchComposerForm and a batch holding a contract call', () => {
         expect(screen.queryByTestId('confirm-approve')).toBeNull();
     });
 });
+
+describe('the network fee of each transaction', () => {
+    const withFees = (fees) => ({
+        getSettings: vi.fn().mockResolvedValue({ walletMode: 'full', fees }),
+    });
+    const custom = (customSatsPerKb) => ({ strategy: 'custom', customSatsPerKb, rbfByDefault: null });
+
+    async function reviewTwo(overrides) {
+        mount(overrides);
+        const list = await screen.findByRole('list', { name: 'Actions in transaction 1' });
+        selectOption(within(list).getByRole('combobox', { name: 'Action' }), 'BROADCAST');
+        await addTransaction(2);
+        fireEvent.click(screen.getByRole('button', { name: 'Review 2 Transactions' }));
+    }
+
+    it('takes the rate saved in Settings for its own network', async () => {
+        await reviewTwo(withFees({ [CHAIN_A]: custom(2000), [CHAIN_B]: custom(4000) }));
+        const second = await screen.findByRole('region', { name: 'Transaction 2' });
+        expect(second).toHaveTextContent('Network fee: 0.00001 LTC');
+    });
+
+    it('names a saved rate its network does not take', async () => {
+        await reviewTwo(withFees({ [CHAIN_B]: custom(900000000) }));
+        expect((await screen.findAllByText(/Transaction 2.*sat\/vB/i)).length).toBeGreaterThan(0);
+        expect(screen.queryByRole('region', { name: 'Transaction 2' })).toBeNull();
+    });
+});

@@ -152,7 +152,7 @@ describe('new multipart artwork upload', () => {
             dataTransfer: { files: [new File([BYTES], 'art|.txt', { type: 'text/plain' })] },
         });
         expect(await screen.findByText("File name can't contain | or ;")).toBeInTheDocument();
-        expect(screen.getByLabelText(/^Artwork file \(up to /)).toHaveAttribute('aria-invalid', 'true');
+        expect(screen.getByRole('textbox', { name: 'File name' })).toHaveAttribute('aria-invalid', 'true');
         expect(screen.queryByText('File name, title, and memo cannot contain | or ; characters.')).toBeNull();
         fireEvent.click(screen.getByRole('button', { name: 'Attach Artwork' }));
         expect(screen.queryByRole('form', { name: 'Review artwork upload' })).toBeNull();

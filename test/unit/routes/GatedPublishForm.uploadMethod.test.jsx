@@ -130,6 +130,16 @@ describe('GatedPublishForm upload method', () => {
         expect(fees.taproot.sats).toBeLessThan(fees.standard.sats);
     });
 
+    it('shows the whole network fee once a file is picked, and nothing before', async () => {
+        mount(messagingFor());
+        await ready();
+        fireEvent.click(screen.getByRole('button', { name: /^Speed and Fees\b/, expanded: false }));
+        const line = () => document.querySelector('[data-fees-row="network"] [role="status"]');
+        expect(line()).toHaveTextContent('Shown once you pick a file');
+        await pickFile();
+        await waitFor(() => expect(line()).toHaveTextContent(`${expectedFees('bitcoin-mainnet').taproot.coinAmount} BTC`));
+    });
+
     it.each([
         ['a hardware wallet', { owner: { ...OWNER, source: 'trezor' } }, "Hardware wallets can't sign the reveal transaction yet."],
         ['another phone signing', { walletMode: 'watcher' }, "Not available when another phone signs: it can't sign the reveal."],

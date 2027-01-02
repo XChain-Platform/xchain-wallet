@@ -33,6 +33,8 @@ import { installNativeFontScale } from './platform/nativeFontScale.js';
 import { installNativeFold } from './platform/nativeFold.js';
 import { chunkFailureClaimed, noteChunkFailure, recoverFailedChunk } from './chunkRecovery.js';
 import { importDevLocaleChunk } from './localeChunkRetry.js';
+import { startTokenIcons } from '@xchain-wallet/core/shared/tokenIcons.js';
+import { sendMessage } from './messagingTransport.js';
 
 logConsole.attach();
 
@@ -193,6 +195,8 @@ if (globalThis.__xchainBootFloor?.blocked) {
         // ships with the OS and "just update it" is not one tap.
         console.warn(`[web] ${floorStaleMessage(floor)}`);
     }
+    // The dev server's mock venue has no explorer to read icons from.
+    if (import.meta.env.PROD || import.meta.env.VITE_XCHAIN_REAL_SDK === '1') startTokenIcons(sendMessage);
     createRoot(container).render(<><App /><NativeShellReady /></>);
     deferNonCriticalWork(syncChainRegistry);
 }

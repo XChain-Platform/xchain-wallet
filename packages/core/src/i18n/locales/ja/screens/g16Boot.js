@@ -165,7 +165,7 @@ const messages = {
     "screen.walletAlerts.somePaymentsDidNotLoad": "一部の支払いを読み込めませんでした",
     "screen.walletAlerts.unreadMessages": "未読メッセージ",
     "screen.walletAlerts.upgradeRecoveryPhrase": "リカバリーフレーズをアップグレード",
-    "screen.walletAlerts.upgradeToAStandardBIP39Phrase": "標準のBIP39フレーズにアップグレード",
+    "screen.walletAlerts.walletWorksUpgradingIsOptional": "そのまま使えます。アップグレードは任意。",
 };
 
 export default messages;

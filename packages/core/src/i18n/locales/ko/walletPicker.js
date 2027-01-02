@@ -16,6 +16,7 @@ const messages = {
     'walletPicker.emptyBody': "이 앱에서 사용할 수 있는 지갑이 여기에 표시됩니다.",
     'walletPicker.demoPrefix': "데모 지갑 · ",
     'walletPicker.legacy': "레거시",
+    'walletPicker.freewallet': "FreeWallet",
     'walletPicker.importedKey': "가져온 키",
     'walletPicker.bip39': "BIP39",
     'walletPicker.passphraseNeeded': " · 잠금 해제 시 암호 필요",

@@ -127,7 +127,7 @@ describe('live fee quotes for issue and dispenser forms', () => {
         );
 
         fireEvent.change(await screen.findByRole('textbox', { name: /Give amount per fill/ }), { target: { value: '1' } });
-        fireEvent.change(screen.getByRole('textbox', { name: /Escrow amount/ }), { target: { value: '10' } });
+        fireEvent.change(screen.getByRole('textbox', { name: /Amount for sale/ }), { target: { value: '10' } });
         fireEvent.change(screen.getByRole('textbox', { name: /Trigger price/ }), { target: { value: '1' } });
 
         await expectLiveQuote(messaging, {

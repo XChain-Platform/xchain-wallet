@@ -138,7 +138,7 @@ async function mountForm(messaging, initialTick = 'JDOG') {
 async function fillAmounts(utils) {
     await step(() => {
         fireEvent.change(utils.getByLabelText(/^Give amount/), { target: { value: '10' } });
-        fireEvent.change(utils.getByLabelText(/^Escrow amount/), { target: { value: '100' } });
+        fireEvent.change(utils.getByLabelText(/^Amount for sale/), { target: { value: '100' } });
         fireEvent.change(utils.getByLabelText(/^Trigger price/), { target: { value: '0.001' } });
     });
 }
@@ -289,7 +289,7 @@ describe('DispenserForm Create feedback', () => {
         });
         await clickCreate(utils);
         expect(utils.getByRole('alert', { name: 'Form errors' }).textContent)
-            .toContain('Escrow amount must be a positive number.');
+            .toContain('Amount for sale must be a positive number.');
     });
 
     it('refuses one address list in both access-list slots', async () => {

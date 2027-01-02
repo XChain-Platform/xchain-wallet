@@ -25,7 +25,6 @@ const messages = {
     'screen.AttachContentForm.fileDoesNotFit': 'Этот файл не подходит для выбранного способа загрузки. Выберите другой способ или файл меньшего размера.',
     'screen.AttachContentForm.fileExceedsCeiling': 'Размер этого файла: {size}; с такими названием и примечанием предельный размер в блокчейне составляет {limit}.{advice}',
     'screen.AttachContentForm.fileHelp': 'Сохраняет изображение в самом блокчейне и привязывает его к {tick}. Нужны две подписи: одна для загрузки файла, другая для придания ему официального статуса. Лучше всего подойдет компактное изображение (SVG, небольшой PNG, JPEG или WEBP).{advice} С текущими названием и примечанием доступно около {limit}.',
-    'screen.AttachContentForm.fileNameEmpty': 'Имя файла не может быть пустым. Переименуйте файл и выберите его снова.',
     'screen.AttachContentForm.fileOnItsWay': 'Файл отправлен',
     'screen.AttachContentForm.fileRecordCheckFailed': 'Кошельку не удалось проверить запись о файле. Попытки продолжатся.',
     'screen.AttachContentForm.fileTransaction': 'Транзакция с файлом',

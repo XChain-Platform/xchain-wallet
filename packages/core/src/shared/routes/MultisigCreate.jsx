@@ -524,7 +524,8 @@ export function MultisigCreate({ walletId, onBack, onShare }) {
                     </dd>
                 </dl>
                 <WarningCard data-multisig-done-note="">
-                    <WarningLine>{t('screen.MultisigCreate.theSharedAddressNowAppearsOnTheReceive', {}, 'The shared address now appears on the Receive screen. Spending from it opens a signing session where each cosigner approves in turn, in the app or by scanning the transaction QR code.')}</WarningLine>
+                    <WarningLine>{t('screen.MultisigCreate.theSharedAddressNowAppearsOnTheReceive', {}, 'The shared address now appears on the Receive screen.')}</WarningLine>
+                    <WarningLine>{t('multisig.sharedAddressNotice')}</WarningLine>
                 </WarningCard>
                 <div className={sharedStyles.actions}>
                     <Button variant="success" icon={<Icon.CheckIcon />} onClick={onBack}>{t('common.done', {}, 'Done')}</Button>
@@ -580,6 +581,7 @@ export function MultisigCreate({ walletId, onBack, onShare }) {
                     </div>
                 )}
             >
+                <Notice variant="warning" role="note" testId="shared-address-notice">{t('multisig.sharedAddressNotice')}</Notice>
                 <Notice tone="danger" role="note" data-multisig-review-note="">{t('screen.MultisigCreate.verifyTheNetworkApprovalThresholdAndEveryCosigner', {}, "Verify the network, approval threshold, and every cosigner key. These values determine the shared address and can't be corrected after funds are sent to it.")}</Notice>
                 <dl className={facts.list}>
                     <dt className={facts.label}>{t('addressList.detail.network', {}, 'Network')}</dt>
@@ -618,6 +620,7 @@ export function MultisigCreate({ walletId, onBack, onShare }) {
                 </>
             ) : null}
         >
+            <Notice variant="warning" role="note" testId="shared-address-notice">{t('multisig.sharedAddressNotice')}</Notice>
             <NetworkField
                 id="multisig-network"
                 label={t('addressList.detail.network', {}, 'Network')}

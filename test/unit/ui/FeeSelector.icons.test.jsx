@@ -32,8 +32,8 @@ describe('FeeSelector button icons', () => {
     it('puts an svg icon in every button in tier mode', () => {
         const { container } = render(<FeeSelector tiers={tiers} value={{ mode: 'normal' }} onChange={() => {}} />);
         const buttons = [...container.querySelectorAll('button')];
-        // Four stops plus the amount and rate edit links.
-        expect(buttons).toHaveLength(6);
+        // Four stops plus the amount, which opens the rate.
+        expect(buttons).toHaveLength(5);
         for (const b of buttons) expect(b.querySelector('svg[data-xc-icon]')).not.toBeNull();
     });
 
@@ -47,7 +47,7 @@ describe('FeeSelector button icons', () => {
             />,
         );
         const buttons = [...container.querySelectorAll('button')];
-        expect(buttons.length).toBeGreaterThanOrEqual(5);
+        expect(buttons).toHaveLength(4);
         for (const b of buttons) expect(b.querySelector('svg[data-xc-icon]')).not.toBeNull();
     });
 

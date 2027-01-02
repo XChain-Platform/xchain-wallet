@@ -377,7 +377,7 @@ test.describe(`user-oracle (Mode B) fiat dispensers on ${REGTEST_CHAIN_LABEL}`, 
             await selectPickerAsset(page, ORACLE.tick);
 
             await fieldByLabel(main, 'Give amount per fill').fill(String(GIVE_PER_FILL));
-            await fieldByLabel(main, 'Escrow amount').fill(String(ESCROW));
+            await fieldByLabel(main, 'Amount for sale').fill(String(ESCROW));
 
             // Mode B: a fiat CODE and an ORACLE, and no fiat AMOUNT. The empty
             // amount is the mode selector - with one it is Mode A and the

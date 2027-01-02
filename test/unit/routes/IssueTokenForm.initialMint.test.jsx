@@ -26,7 +26,7 @@ import React from 'react';
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
 import { IssueTokenForm } from '../../../packages/core/src/shared/routes/IssueTokenForm.jsx';
 import { userEvent } from '../../helpers/userEvent.js';
-import { feeForRate, networkFeeEditor, queryNetworkFeeEditor } from '../../helpers/customNetworkFee.js';
+import { networkFeeEditor, queryNetworkFeeEditor } from '../../helpers/customNetworkFee.js';
 import { publishWalletModes, resetWalletModes } from '../../../packages/core/src/shared/hooks/useWalletMode.js';
 
 const ADDRESSES = {
@@ -234,8 +234,8 @@ describe('IssueTokenForm initial mint', () => {
         fireEvent.change(screen.getByRole('slider', { name: 'Network fee' }), {
             target: { value: '3' },
         });
-        // Custom opened the Network fee line's one editor (G113).
-        fireEvent.change(networkFeeEditor(), { target: { value: feeForRate(25, 'bitcoin-mainnet') } });
+        // Custom opened the one custom fee editor, the fee rate line (G113).
+        fireEvent.change(networkFeeEditor(), { target: { value: '25' } });
         expect(screen.getByRole('slider', { name: 'Network fee' })).toHaveAttribute(
             'aria-valuetext',
             'Custom: 25 sat/vB',

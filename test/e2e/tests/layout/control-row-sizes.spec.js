@@ -298,19 +298,21 @@ for (const width of VIEWPORTS) {
         });
 
         await test.step(`${width}px / Fee readout edit`, async () => {
-            const amount = main.getByRole('button', { name: 'Edit exact fee amount' });
-            // The click-to-edit fee is as tall as the input that replaces it,
-            // so the Network fee line keeps its height when editing starts.
+            const amount = main.getByRole('button', { name: /^Edit fee rate/ });
             await expectMatchingHeights(`Fee readout at ${width}px`, [
                 ['fee amount edit', amount],
             ], await tokenPx(page, '--xc-control-h-sm'));
-            // Custom, the slider's last stop, opens that same line's editor in
-            // place (G113): one input, as tall as the figure it replaced.
+            // Custom, the slider's last stop, opens the fee rate on a line of
+            // its own, right above the Network fee line.
             await main.getByRole('slider', { name: 'Network fee' }).press('End');
-            await expect(main.getByRole('textbox', { name: /^Custom fee rate/ })).toHaveCount(0);
-            await expectMatchingHeights(`Fee readout while editing the fee at ${width}px`, [
-                ['network fee editor', main.getByRole('textbox', { name: /^Network fee amount/ })],
+            const rate = main.getByRole('textbox', { name: /^Custom fee rate/ });
+            await expectMatchingHeights(`Fee rate while editing at ${width}px`, [
+                ['fee rate editor', rate],
             ], await tokenPx(page, '--xc-control-h-sm'));
+            const rateLine = await main.locator('[data-fees-row="rate"]').boundingBox();
+            const costLine = await main.locator('[data-fees-row="network"]').boundingBox();
+            expect(costLine.y, 'the cost stands right below the fee rate').toBeGreaterThanOrEqual(rateLine.y + rateLine.height);
+            expect(costLine.y - rateLine.y - rateLine.height, 'nothing stands between the fee rate and its cost').toBeLessThanOrEqual(12);
         });
     });
 }

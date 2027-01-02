@@ -85,3 +85,35 @@ describe('ParallelComposer queued rows', () => {
         expect(document.body.textContent).toMatch(/waiting in the queued-transactions banner/);
     });
 });
+
+describe('ParallelComposer rows from one address', () => {
+    it('waits for the change of the first row before the second, then opens its review', async () => {
+        const row = (amount) => ({
+            chainId: CHAIN_ID,
+            action: 'SEND',
+            params: { VERSION: '0', TICK: 'TOKEN', AMOUNT: amount, DESTINATION: 'bc1qdestination' },
+        });
+        const notReady = Object.assign(new Error('change'), { name: 'CoinsHeldError', code: 'CHANGE_NOT_READY' });
+        const composeForConfirm = vi.fn()
+            .mockResolvedValueOnce(COMPOSED).mockRejectedValueOnce(notReady).mockResolvedValue(COMPOSED);
+        const messaging = mount({ messagingOverrides: { composeForConfirm }, initialRows: [row('1'), row('2')] });
+        const wait = () => screen.queryByRole('dialog', { name: /^Waiting for the change from your last transaction\./ });
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Sign and Send Queue' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Sign all' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Sign' }));
+        expect(wait()).toBeNull();
+        fireEvent.click(await screen.findByTestId('confirm-approve'));
+        await waitFor(() => expect(messaging.advancedAction).toHaveBeenCalledTimes(1));
+
+        fireEvent.click(await screen.findByRole('button', { name: 'Sign' }));
+        await waitFor(() => expect(wait()).toBeTruthy());
+        expect(screen.queryByTestId('confirm-approve')).toBeNull();
+
+        fireEvent.click(await screen.findByTestId('confirm-approve', undefined, { timeout: 12_000 }));
+        expect(await screen.findByText('Parallel run complete')).toBeTruthy();
+        expect(wait()).toBeNull();
+        expect(messaging.advancedAction).toHaveBeenCalledTimes(2);
+        expect(composeForConfirm).toHaveBeenCalledTimes(3);
+    });
+});

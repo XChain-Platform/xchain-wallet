@@ -155,7 +155,7 @@ const DECODER_LINES_COVERED = Object.freeze({
     SWEEP: [/^Sweep moves the selected /],
     CONTROLLER_BIND: [/^A controller contract will be able to veto or gate/],
     CONTROLLER_UNBIND: [/^Unbinding removes the controller policy/],
-    DISPENSER_CLOSE: [/^Cancelling a dispenser returns the remaining escrow/],
+    DISPENSER_CLOSE: [/^Cancelling a dispenser returns (what is still for sale|the remaining escrow)/],
     CALLBACK: [/^Callback redeems ALL holders' tokens/],
     // The betting surface's cards (shared/bettingProtocol.js).
     ...BETTING_WARNING_MATCHERS,

@@ -108,6 +108,8 @@ async function renderPage(settings, options) {
     const h = harness(settings, options);
     render(<HideSmallBalancesPage walletId={WALLET} accountId={ACCOUNT} />);
     await screen.findByRole('switch', { name: 'Hide small balances' });
+    // The preview reads the active address before it lists anything.
+    await act(async () => {});
     return h;
 }
 

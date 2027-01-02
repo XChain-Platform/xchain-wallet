@@ -13,6 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button, EmptyState, FormErrorSummary, FormErrorsContext, Icon, InfoTip, Input, ListPage, PageHeader, Screen, StatusMessage, useFormErrors } from '@xchain-wallet/core/ui';
 import { registry as registryLib } from '@xchain-wallet/core';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { useDemoGuard } from '../hooks/useDemoGuard.jsx';
 import { useActionConfirmFlow, useConfirmSubmit, isUserRejection } from '../hooks/useActionConfirmFlow.js';
 import { ActionConfirmScreen, ActionWarningsCard } from '../components/ActionConfirmScreen.jsx';
@@ -273,9 +274,6 @@ export function useOracleMarketActions({ walletId, demoGuard, onDone }) {
     const [currentListNames, setCurrentListNames] = useState(/** @type {Record<string, string>} */ ({}));
     const [password, setPassword] = useState('');
     const [formError, setFormError] = useState(/** @type {string | null} */ (null));
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
     const formErrors = useFormErrors();
     const [result, setResult] = useState(/** @type {any} */ (null));
     // Watcher lane only: the build is not a confirm phase, so composing never
@@ -291,6 +289,7 @@ export function useOracleMarketActions({ walletId, demoGuard, onDone }) {
 
     const fromAddress = active?.owner || null;
     const feeChainId = active?.chainId || '';
+    const [feePick, setFeePick] = useFeeChoice(feeChainId);
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId: feeChainId, chainRegistry }),
         [feeChainId],
@@ -443,7 +442,7 @@ export function useOracleMarketActions({ walletId, demoGuard, onDone }) {
     function begin(feed, mode) {
         formErrors.reset();
         setActive({ ...feed, mode });
-        setFeePick({ mode: 'normal' });
+        setFeePick(null, feed.chainId);
         setOutcome(null);
         if (mode === 'edit') {
             setAllowList('');

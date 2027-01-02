@@ -18,7 +18,7 @@
 //   - Test a newly generated seed before deleting the old wallet.
 //   - Sanity-check a restore before committing.
 //
-// This flow is FORMAT-AWARE (BIP39 vs Counterwallet). The stored wallet
+// This flow is FORMAT-AWARE (BIP39 vs FreeWallet). The stored wallet
 // format is authoritative: an omitted format uses it, while a supplied
 // format must match it. We do NOT auto-detect because the same 12 words
 // can be valid in both formats and silently choosing one would mask a
@@ -26,17 +26,18 @@
 
 import {
     bip39MnemonicToSeed,
-    counterwalletMnemonicToSeedBytes,
+    freeWalletMnemonicToSeedBytes,
     derive,
     hdKeyFromSeed,
     isValidBip39Mnemonic,
-    validateCounterwalletMnemonic,
+    validateFreeWalletMnemonic,
     zeroDerivedKey,
 } from '../crypto/index.js';
 import { defaultAddressTypeForFormat } from './_defaultAddressType.js';
 import { isUnknownAddressTypeError } from './sdkAddressTypes.js';
 import { InvalidMnemonicError, normalizeMnemonic } from './importMnemonic.js';
 import { refuseHardwareWallet } from './hardwareWallet.js';
+import { isFreeWalletFormat } from '../schemas/constants.js';
 
 export const DEFAULT_DRY_RUN_GAP = 10;
 
@@ -71,8 +72,8 @@ export const DEFAULT_DRY_RUN_GAP = 10;
  * @property {import('../storage/Vault.js').Vault} vault
  * @property {string} walletId                    current wallet whose addresses we compare against
  * @property {string} mnemonic
- * @property {'bip39' | 'counterwallet-legacy'} [format]   optional, but must match the stored wallet format
- * @property {string} [bip39Passphrase]           ignored for counterwallet-legacy
+ * @property {'bip39' | 'counterwallet-legacy' | 'freewallet-bip39'} [format]   optional, but must match the stored wallet format
+ * @property {string} [bip39Passphrase]           BIP39 wallets only
  * @property {string[]} [activeChainIds]          default: every descriptor in the registry
  * @property {import('../registry/index.js').ChainRegistry} chainRegistry
  * @property {import('../sdk/SDKRegistry.js').SDKRegistry} sdkRegistry
@@ -156,16 +157,16 @@ export async function dryRunRestore({
     const wallet = await vault.wallets?.get?.(walletId);
     if (!wallet) throw new Error(`dryRunRestore: wallet "${walletId}" was not found`);
     refuseHardwareWallet(wallet, 'a phrase check');
-    if (wallet.format !== 'bip39' && wallet.format !== 'counterwallet-legacy') {
+    if (wallet.format !== 'bip39' && !isFreeWalletFormat(wallet.format)) {
         throw new Error(`dryRunRestore: unsupported stored format "${wallet.format}"`);
     }
     if (format !== undefined && format !== wallet.format) {
         throw new Error('dryRunRestore: requested format does not match the wallet format');
     }
     format = wallet.format;
-    if (format === 'counterwallet-legacy' && bip39Passphrase.length > 0) {
+    if (isFreeWalletFormat(format) && bip39Passphrase.length > 0) {
         throw new Error(
-            'dryRunRestore: counterwallet-legacy wallets do not support a BIP39 passphrase',
+            `dryRunRestore: ${format} wallets do not support a BIP39 passphrase`,
         );
     }
     if (!Number.isInteger(gapLimit) || gapLimit < 1 || gapLimit > 1000) {
@@ -179,12 +180,12 @@ export async function dryRunRestore({
             throw new InvalidMnemonicError('bip39', ['checksum or word-list validation failed']);
         }
         seed = await bip39MnemonicToSeed(normalized, bip39Passphrase);
-    } else if (format === 'counterwallet-legacy') {
-        const validation = validateCounterwalletMnemonic(normalized);
+    } else if (isFreeWalletFormat(format)) {
+        const validation = validateFreeWalletMnemonic(normalized, format);
         if (!validation.ok) {
-            throw new InvalidMnemonicError('counterwallet-legacy', validation.errors);
+            throw new InvalidMnemonicError(format, validation.errors);
         }
-        seed = counterwalletMnemonicToSeedBytes(normalized);
+        seed = freeWalletMnemonicToSeedBytes(normalized, format);
     } else {
         throw new Error(`dryRunRestore: unsupported format "${format}"`);
     }

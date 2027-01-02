@@ -65,6 +65,7 @@ import {
 } from '@xchain-wallet/core/ui';
 import { registry as registryLib } from '@xchain-wallet/core';
 import { isXChainDataOutput } from '../../flows/psbtCarrierOutput.js';
+import { FEE_FAR_ABOVE_RATE, isFeeFarAboveRate } from '../../flows/psbtFeeRate.js';
 // The Wallet Form Standard frame.
 import { FormAction, FormFrame, FormSection, FromSection, useFormSections } from '../components/formStandard/index.js';
 import { t } from '../../i18n/index.js';
@@ -74,6 +75,7 @@ import '../../i18n/locales/en/actionDetail.js';
 import '../../i18n/locales/en/addressPreferences.js';
 import '../../i18n/locales/en/batch.js';
 import '../../i18n/locales/en/components.js';
+import '../../i18n/locales/en/confirmStandard.js';
 import '../../i18n/locales/en/hardwareConnect.js';
 import '../../i18n/locales/en/screens/pinned05b.js';
 import '../../i18n/locales/en/publishFile.js';
@@ -142,6 +144,8 @@ import {
 } from '../../flows/watcherPsbtBundle.js';
 import { WatcherBundleSummary } from '../components/WatcherBundleSummary.jsx';
 import { useFeeFiat } from '../hooks/useFeeFiat.js';
+import { readFeeSchedule } from '../utils/feeScheduleCache.js';
+import { readPsbtFeeLane } from '../utils/psbtFeeLane.js';
 
 // Show fixed copy for every parse failure: the parse handler throws only
 // precondition text and decoder exceptions, never wording written for a user.
@@ -1076,6 +1080,18 @@ export function PsbtSignForm({ walletId: requestedWalletId, onBack, initialPsbt,
         () => (decomposed && !importEligibilityError ? psbtFeeShareWarnings(decomposed, ownAddressSet) : []),
         [decomposed, ownAddressSet, importEligibilityError],
     );
+    const [feeFarAbove, setFeeFarAbove] = useState(false);
+    useEffect(() => {
+        let live = true;
+        setFeeFarAbove(false);
+        if (psbtHex && decomposed && !importEligibilityError) {
+            isFeeFarAboveRate({ psbts: [psbtHex], messaging, chainId, chainRegistry })
+                .then((answer) => { if (live) setFeeFarAbove(answer); }, () => {});
+        }
+        return () => { live = false; };
+    }, [psbtHex, decomposed, importEligibilityError, messaging, chainId]);
+    const feeWarnings = feeFarAbove
+        ? [t('confirmStandard.warning.feeFarAboveRate', { times: FEE_FAR_ABOVE_RATE }), ...feeShareWarnings] : feeShareWarnings;
     const chainDescriptor = chainRegistry.get(chainId);
     const preflightSource = useMemo(() => {
         const address = decomposed?.inputs?.[0]?.address;
@@ -1105,6 +1121,30 @@ export function PsbtSignForm({ walletId: requestedWalletId, onBack, initialPsbt,
     const passwordValueRef = useRef('');
     passwordValueRef.current = password;
 
+    // How the pasted transaction pays its protocol fee, in the fields a composed
+    // action carries, so the check and the fee row read it the same way.
+    async function pastedFeeLane() {
+        if (!parsedAction?.actionString || !preflightSource
+            || typeof messaging.requoteNativeFee !== 'function') return {};
+        const { feeMode, xchainFee } = await readPsbtFeeLane({
+            chainId,
+            actionString: parsedAction.actionString,
+            outputs: decomposed?.outputs,
+            source: preflightSource,
+            requoteNativeFee: (req) => messaging.requoteNativeFee(req),
+            getFeeSchedule: (id) => (typeof messaging.getFeeSchedule === 'function'
+                ? readFeeSchedule((req) => messaging.getFeeSchedule(req), id)
+                : Promise.resolve(null)),
+        });
+        if (feeMode === 'native') return { payFeeInNativeCoin: true };
+        if (feeMode !== 'xchain') return {};
+        return {
+            xchainFeeChosen: true,
+            xchainFee: xchainFee?.amount ?? null,
+            protocolFeeKnownFree: xchainFee?.free === true,
+        };
+    }
+
     async function openConfirmScreen() {
         try {
             const result = await confirmAction.confirm({
@@ -1116,6 +1156,7 @@ export function PsbtSignForm({ walletId: requestedWalletId, onBack, initialPsbt,
                     action: parsedAction?.action || null,
                     version: parsedAction?.version ?? null,
                     encoding: 'psbt',
+                    ...await pastedFeeLane(),
                 }),
                 // Report-only (§5.5), and only when there is an action string to
                 // check at all: a plain payment PSBT has nothing to pre-flight.
@@ -1629,9 +1670,9 @@ export function PsbtSignForm({ walletId: requestedWalletId, onBack, initialPsbt,
                 <strong>{t('screen.psbtSignForm.networkFee', undefined, 'Network fee:')}</strong>{' '}
                 {fee != null ? nativeAmountLabel(fee, chainDescriptor) : t('screen.psbtSignForm.unavailable', undefined, 'unavailable')}
             </div>
-            {feeShareWarnings.length > 0 ? (
+            {feeWarnings.length > 0 ? (
                 <StatusMessage variant="warning" role="alert" testId="psbt-fee-share-warning">
-                    <NoticeList items={feeShareWarnings.map((line) => ({ key: line, content: line }))} />
+                    <NoticeList items={feeWarnings.map((line) => ({ key: line, content: line }))} />
                 </StatusMessage>
             ) : null}
             <div>

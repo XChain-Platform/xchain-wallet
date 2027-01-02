@@ -143,7 +143,7 @@ const messages = {
     "screen.OracleForm.usageFeeTitle": "Usage Fee",
     "screen.OracleForm.usageFee": "Usage fee",
     "screen.OracleForm.usageFeeInfoAria": "How the usage fee works",
-    "screen.OracleForm.usageFeeInfo": "Percent charged when someone opens a dispenser with this oracle. The fee scales with escrow. The usage fee should be very small: most oracles charge well under 1%. Free charges nothing.",
+    "screen.OracleForm.usageFeeInfo": "Percent charged when someone opens a dispenser with this oracle. The fee scales with the amount for sale. The usage fee should be very small: most oracles charge well under 1%. Free charges nothing.",
     "screen.OracleForm.percentValue": "{percent} percent",
     "screen.OracleForm.freePercent": "Free, 0 percent",
     "screen.OracleForm.customUsageFee": "Custom usage fee",

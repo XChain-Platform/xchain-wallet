@@ -46,6 +46,7 @@ import { normalizeProtocolFee } from '../../flows/protocolFeeRow.js';
 import { useSignerReady } from '../hooks/useSignerReady.js';
 import { useWalletMode } from '../hooks/useWalletMode.js';
 import { useActionConfirmFlow, useConfirmSubmit, isUserRejection } from '../hooks/useActionConfirmFlow.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { activeSourceId, externalIndexOf } from '../addressSelection.js';
 import { isUnlinkedDeviceAddress } from '../../schemas/constants.js';
 import { submitFailureMessage } from '../utils/submitFailureMessage.js';
@@ -321,10 +322,8 @@ export function BridgeMoveForm({ walletId, accountId, initialChainId, initialTic
     const minDepth = readMinDepth(tokenInfo);
     const requiredDepth = requiredBridgeDepth(sourceDescriptor, minDepth);
 
-    const nativeFee = useNativeFee(sourceChainId);
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low'|'normal'|'fast'|'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const nativeFee = useNativeFee(sourceChainId, { messaging, chainId: sourceChainId });
+    const [feePick, setFeePick] = useFeeChoice(sourceChainId);
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId: sourceChainId, chainRegistry }),
         [sourceChainId],
@@ -507,7 +506,7 @@ export function BridgeMoveForm({ walletId, accountId, initialChainId, initialTic
                 from,
                 actionData: { action: 'XBRIDGE', params: actionParams },
                 encoderOpts: {
-                    payFeeInNativeCoin: nativeFee.flag || undefined,
+                    payFeeInNativeCoin: nativeFee.flag,
                     ...(feePerKb != null ? { feePerKb } : {}),
                 },
                 onApprove: (prebuiltPsbt) => submitConfirmed({
@@ -772,6 +771,7 @@ export function BridgeMoveForm({ walletId, accountId, initialChainId, initialTic
                 purpose="send"
                 walletId={walletId}
                 accountId={accountId}
+                from={{ chainId: sourceChainId, address: fromAddress?.address }}
                 title={t('screen.BridgeMoveForm.selectTokenToMove', {}, 'Select Token to Move')}
                 networkFilter={coinFromChainId(sourceChainId)}
                 // The bridge moves TOKENS. A chain's native coin has no token

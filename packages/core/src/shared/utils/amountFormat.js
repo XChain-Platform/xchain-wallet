@@ -386,7 +386,7 @@ const DECODED_QUANTITY_LABEL = new RegExp([
     'amount', 'quantity', 'supply', 'price', 'escrow', 'pool', 'fee\\b',
     '^stake$', '^value$', '^items$', '^give$', '^get$', '^(?:burn|drop) \\d+$',
     '^minimum purchase$', '^mint now$', '^initial mint$', '^max mint per', '^estimated fills$',
-    '^gas limit$', '^cooldown blocks$', '^refill escrow by$', '^buyer pays',
+    '^gas limit$', '^cooldown blocks$', '^more for sale$', '^buyer pays',
 ].join('|'), 'i');
 
 /**

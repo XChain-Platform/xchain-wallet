@@ -48,9 +48,9 @@ async function expectFitsWithReachableAction(page, label, action) {
     expect(await page.evaluate(() => window.scrollX), `${label}: the page moved sideways`).toBe(0);
 }
 
-/** The exact fee sits in the Speed and Fees section, which opens on demand. */
+/** The fee sits in the Speed and Fees section, which opens on demand. */
 async function readFormFee(page) {
-    const feeButton = page.getByRole('button', { name: 'Edit exact fee amount' });
+    const feeButton = page.getByRole('button', { name: /^Edit fee rate/ });
     if (!(await feeButton.isVisible())) {
         await page.getByRole('main').getByRole('button', { name: /^Speed and Fees\b/ }).click();
     }

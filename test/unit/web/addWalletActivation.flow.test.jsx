@@ -32,6 +32,10 @@ const host = vi.hoisted(() => {
             wallets = [...wallets, { ...second, name }];
             return { walletId: second.id };
         }),
+        // The example phrase's first SegWit address, so the import knows a standard wallet used it.
+        addressUsage: vi.fn(async ({ items }) => items.map((item) => ({
+            ...item, used: item.address === 'bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu',
+        }))),
     };
 });
 
@@ -49,6 +53,7 @@ vi.mock('../../../packages/web/src/startupMessaging.js', async (importOriginal) 
     listWallets: host.listWallets,
     listAccounts: host.listAccounts,
     addImportedWallet: host.addImportedWallet,
+    addressUsage: host.addressUsage,
     getSettings: vi.fn(async () => ({})),
     updateSettings: vi.fn(async () => ({})),
     getWalletBalances: vi.fn(async () => ({})),

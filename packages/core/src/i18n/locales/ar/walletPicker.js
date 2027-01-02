@@ -15,6 +15,7 @@ const messages = {
     'walletPicker.emptyBody': 'تظهر المحافظ المتاحة لهذا التطبيق هنا.',
     'walletPicker.demoPrefix': 'المحفظة التجريبية · ',
     'walletPicker.legacy': 'قديمة',
+    'walletPicker.freewallet': 'FreeWallet',
     'walletPicker.importedKey': 'مفتاح مستورد',
     'walletPicker.bip39': 'BIP39',
     'walletPicker.passphraseNeeded': ' · يحتاج إلى عبارة المرور الخاصة به عند فتح القفل',

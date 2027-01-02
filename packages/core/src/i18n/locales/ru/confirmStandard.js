@@ -3,6 +3,10 @@
 
 const messages = {
     'confirmStandard.feeNotKnown': 'Пока неизвестно',
+    'confirmStandard.feeUnavailable': 'Не удалось рассчитать',
+    'confirmStandard.warning.feeFarAboveRate': 'Эта комиссия сети более чем в {times} раз выше собственной ставки кошелька для быстрой транзакции. Проверьте ее перед подтверждением.',
+    'confirmStandard.reviewChanged': 'Данные транзакции изменились. Проверьте обновленные данные и подтвердите снова.',
+    'confirmStandard.paidBefore': 'Такой же платеж уже отправлен или вот-вот будет отправлен. Чтобы заплатить второй раз, подтвердите дважды.',
     'confirmStandard.facts': 'Сведения о действии',
     'confirmStandard.fact.actionCode': 'Код действия',
     'confirmStandard.fact.locks': 'Блокировки',

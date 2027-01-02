@@ -53,7 +53,10 @@ function harness({ multisig = config(), utxos = [] } = {}) {
         opts: {
             vault: {
                 wallets: { get: vi.fn(async () => wallet) },
-                multisigSigningSessions: { put: vi.fn(async (record) => records.set(record.id, record)) },
+                multisigSigningSessions: {
+                    list: vi.fn(async () => [...records.values()]),
+                    put: vi.fn(async (record) => records.set(record.id, record)),
+                },
             },
             sdkRegistry: { get: vi.fn(() => sdk) },
             walletId: wallet.id,
@@ -115,6 +118,12 @@ describe('startMultisigSend', () => {
         const spend = decodeMultisigSpend(session.psbtHex);
 
         expect(spend.input).toMatchObject({ txid: '88'.repeat(32), vout: 3, amount: 150000n, scriptPubKeyHex });
+    });
+
+    it.each([[2, 386n], [2.5, 483n], [7.3, 1409n]])('pays %s per vbyte in the built transaction', async (feeRate, fee) => {
+        const h = harness({ utxos: [{ txid: '22'.repeat(32), vout: 1, value: 100000n, scriptPubKeyHex }] });
+        const spend = decodeMultisigSpend((await startMultisigSend({ ...h.opts, feeRate })).psbtHex);
+        expect(spend.input.amount - spend.outputs.reduce((sum, output) => sum + output.value, 0n)).toBe(fee);
     });
 
     it('uses one output when the remainder is dust', async () => {

@@ -1,3 +1,7 @@
 .platformSection {
     margin-top: var(--xc-space-4);
 }
+
+.elsewhere {
+    margin-top: var(--xc-space-2);
+}

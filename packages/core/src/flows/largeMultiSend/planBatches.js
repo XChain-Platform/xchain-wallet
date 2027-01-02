@@ -203,7 +203,8 @@ function quoteBatches(plan, compiledBytes, rate, descriptor) {
         standardPairBytes: (bytes) => pair.standardPairBytes(bytes) + legacyVbytes,
     };
     const lanes = multipartQuoteLanes({ descriptor });
-    const lane = plan.carrier === 'envelope' ? lanes.envelope : lanes.standard;
+    // batchCost counts commit change under the floor as spent, so no floor is held for it.
+    const lane = plan.carrier === 'envelope' ? lanes.envelope : { ...lanes.standard, commitFloors: 1 };
     const multipart = quoteMultipartFile({
         parts: compiledBytes.map((byteLength) => ({ byteLength })),
         totalParts: compiledBytes.length,

@@ -126,7 +126,7 @@ describe('DispenserForm stale address refusal', () => {
         await pickAddress(utils, FIRST.address);
         await domAct(async () => {
             fireEvent.change(utils.getByLabelText(/^Give amount/), { target: { value: '10' } });
-            fireEvent.change(utils.getByLabelText(/^Escrow amount/), { target: { value: '100' } });
+            fireEvent.change(utils.getByLabelText(/^Amount for sale/), { target: { value: '100' } });
             fireEvent.change(utils.getByLabelText(/^Trigger price/), { target: { value: '0.001' } });
             await drainMicrotasks();
         });

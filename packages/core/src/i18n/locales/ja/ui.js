@@ -43,10 +43,8 @@ const messages = {
     'ui.feeSelector.normal': '標準',
     'ui.feeSelector.fast': '高速',
     'ui.feeSelector.custom': 'カスタム',
-    'ui.feeSelector.networkFeeAmount': 'ネットワーク手数料額',
-    'ui.feeSelector.editExactFeeAmount': '正確な手数料額を編集',
-    'ui.feeSelector.selectToEditTheExact': '正確な手数料を編集するには選択してください',
     'ui.feeSelector.customFeeRate': 'カスタム手数料レート（{unit}）',
+    'ui.feeSelector.feeRate': '手数料レート',
     'ui.feeSelector.editFeeRate': '手数料レートを編集（{unit}）',
     'ui.feeSelector.selectToEditTheFee': '手数料レートを編集するには選択してください',
     'ui.animatedQrFrames.animatedQr': 'アニメーションQR',
@@ -76,7 +74,6 @@ const messages = {
     'ui.feeSelector.customValueText': 'カスタム: {rate} {unit}',
     'ui.feeSelector.speedValueText': '{speed}: {amount}',
     'ui.feeSelector.speedValueTextEta': '{speed}: {amount} · 約{eta}分',
-    'ui.feeSelector.networkFeeAmountTicker': 'ネットワーク手数料額（{ticker}）',
     'ui.targetField.pickLabel': '別の対象を選択',
 };
 

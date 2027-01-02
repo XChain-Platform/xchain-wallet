@@ -170,7 +170,7 @@ describe('DispenserForm opened again from a finished dispenser', () => {
     it('shows the prefilled terms and the old dispenser address', async () => {
         const { utils } = await mountReopen(TERMS);
         expect(utils.getByLabelText(/^Give amount/).value).toBe('1');
-        expect(utils.getByLabelText(/^Escrow amount/).value).toBe('100');
+        expect(utils.getByLabelText(/^Amount for sale/).value).toBe('100');
         expect(utils.getByLabelText(/^Trigger price/).value).toBe('0.001');
         expect(utils.getByLabelText('Dispenser address').value).toBe(PLAIN_HOST.address);
         expect(utils.getByLabelText('From address').value).toBe(CREATOR.address);

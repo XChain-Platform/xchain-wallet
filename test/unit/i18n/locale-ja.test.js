@@ -36,7 +36,7 @@ const copiedIdentifierLowercaseTokens = new Set([
 ]);
 const protectedNames = [
     'Apple Watch', 'BarcodeDetector', 'Counterparty', 'Counterwallet', 'DevTools',
-    'FreeWallet', 'PartyWallet', 'Replace-by-Fee', 'getUserMedia',
+    'FreeWallet', 'Dogewallet', 'PartyWallet', 'Replace-by-Fee', 'getUserMedia',
     'Android', 'Chromium', 'Forkcoin', 'Mainnet', 'Regtest', 'Taproot', 'Testnet',
     'DeFi', 'iOS', 'iPhone', 'localhost', 'Tile', 'xchain-wallet',
     'CoinGecko', 'Trezor', 'Ledger', 'Chrome', 'Apple', 'Google', 'Tor',
@@ -82,7 +82,7 @@ const requiredNamespaceFiles = [
     'createWallet.js',
     'crossChainOrder.js', 'crossChainSwap.js', 'demo.js', 'desktopUpdate.js',
     'dispenserExplorer.js', 'dispenserForm.js', 'encoding.js', 'errors.js', 'execute.js',
-    'extension.js', 'firstPaint.js', 'flows.js', 'gatedPublish.js',
+    'extension.js', 'fileName.js', 'firstPaint.js', 'flows.js', 'gatedPublish.js',
     'governance.js', 'hardwareConnect.js', 'hardwareManage.js', 'hardwareSign.js',
     'history.js', 'home.js', 'importWallet.js', 'issue.js', 'keyboard.js',
     'locked.js', 'manageToken.js', 'market.js', 'migration.js', 'multisig.js',
@@ -92,7 +92,7 @@ const requiredNamespaceFiles = [
     'renameWallet.js', 'routes.js', 'scan.js', 'send.js', 'settings.js',
     'shell.js', 'signerSelect.js', 'siteRequest.js', 'stakeNew.js',
     'tokenDetail.js', 'tokenMarket.js', 'transactionStatus.js', 'txTimeline.js',
-    'ui.js', 'unbindForm.js', 'undoSend.js', 'uploadMethod.js',
+    'ui.js', 'unbindForm.js', 'undoSend.js', 'uploadFunds.js', 'uploadMethod.js',
     'verifySignature.js', 'walletDetails.js', 'walletMenu.js', 'walletPicker.js',
     'watch.js',
 ];

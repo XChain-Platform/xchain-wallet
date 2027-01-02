@@ -37,7 +37,7 @@ import '../../i18n/locales/en/publishFile.js';
 export const UPLOAD_METADATA_SETTLE_MS = 400;
 
 /** The value once it has stopped changing for `delay` ms. */
-function useSettled(value, delay) {
+export function useSettled(value, delay) {
     const [settled, setSettled] = useState(value);
     useEffect(() => {
         if (settled === value) return undefined;
@@ -90,16 +90,15 @@ function useUploadFeeEstimates({
     const settledRateKey = useSettled(liveRateKey, UPLOAD_METADATA_SETTLE_MS);
     const typedRate = !feeEstimate || feeEstimate.source === 'user';
     const rateKey = typedRate ? settledRateKey : liveRateKey;
-    const latest = useRef({ compiledBytesFor, descriptor, feeEstimate });
-    latest.current = { compiledBytesFor, descriptor, feeEstimate };
+    const latest = useRef({ compiledBytesFor, descriptor, feeEstimate, fromAddress });
+    latest.current = { compiledBytesFor, descriptor, feeEstimate, fromAddress };
 
     return useMemo(() => {
-        const { compiledBytesFor: sizeOf, descriptor: desc, feeEstimate: rate } = latest.current;
+        const { compiledBytesFor: sizeOf, descriptor: desc, feeEstimate: rate, fromAddress: source } = latest.current;
         if (!file || typeof sizeOf !== 'function') return { taproot: null, standard: null };
         const compiledBytes = sizeOf(file, { ...JSON.parse(metadataKey), ...JSON.parse(contextKey) });
-        return estimateUploadMethodFees({ compiledBytes, descriptor: desc, feeEstimate: rate });
-        // A new From re-estimates even where the payload ignores it, so every
-        // form refreshes its fees on the same four triggers.
+        return estimateUploadMethodFees({ compiledBytes, descriptor: desc, feeEstimate: rate, source });
+        // A new From re-estimates: a base58 address spends a larger input.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [file, metadataKey, contextKey, fromKey, networkKey, rateKey]);
 }
@@ -145,6 +144,8 @@ export function useUploadMethod({
         coinTicker,
         standardCap,
         multipart,
+        // What was priced, so the shortage check judges the same upload.
+        request: { descriptor, fromAddress, feeEstimate, file, metadata, context, compiledBytesFor },
         ceilingOpts: uploadMethodCeilingOpts(method),
         encoderOpts: uploadMethodEncoderOpts(method, fromAddress),
         // An amount and its ticker, the figure the review's fee row shows.

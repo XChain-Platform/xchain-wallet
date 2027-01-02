@@ -53,6 +53,7 @@ import { pickDefaultChainId } from '../chainSelection.js';
 import { isValidAddressForChain } from '../utils/addressValidation.js';
 import { controllerBindValidationError } from '../../flows/controllerBind.js';
 import { useTokenInfo } from '../hooks/useTokenInfo.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { tokenIssuerEligibility } from '../utils/tokenIssuerEligibility.js';
 import { invalidateTokenInfo } from '../utils/tokenInfoCache.js';
 import { toggleActionClass, waitForTxOutputsVisible } from '../utils/controllerBindClasses.js';
@@ -408,9 +409,7 @@ export function ControllerBindForm({ walletId, chainId: initialChainId, tick, on
 
     // Network fee: Low / Normal / Fast / Custom via FeeSelector; feePerKb
     // prices the broadcast (mirrors DispenserForm / SwapForm).
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId, chainRegistry }),
         [chainId],

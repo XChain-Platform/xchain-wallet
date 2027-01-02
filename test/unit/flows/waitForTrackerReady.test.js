@@ -4,6 +4,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+    CHANGE_READY_TIMEOUT_MS,
+    isChangeNotReadyError,
     isTrackerNotReadyError,
     TRACKER_READY_TIMEOUT_MS,
     waitForTrackerReady,
@@ -140,5 +142,41 @@ describe('waitForTrackerReady', () => {
         controller.abort();
         answer('late build');
         await expect(running).resolves.toBe('late build');
+    });
+
+    describe('for the change of the last transaction', () => {
+        const missing = Object.assign(new Error('x'), { name: 'CoinsHeldError', code: 'CHANGE_NOT_READY' });
+        const ask = async (answers, options) => {
+            const asked = [];
+            const startedAt = Date.now();
+            const request = async () => {
+                asked.push(Date.now() - startedAt);
+                throw answers(asked.length);
+            };
+            const ended = waitForTrackerReady(request, options).catch((error) => error);
+            await vi.advanceTimersByTimeAsync(120_000);
+            return { asked, error: await ended };
+        };
+
+        it('is its own refusal, so nothing that waits for the tracker takes it', async () => {
+            expect(isChangeNotReadyError(overWire(missing))).toBe(true);
+            expect(isTrackerNotReadyError(missing)).toBe(false);
+            expect(isChangeNotReadyError(coinReadRefusal(NOT_READY))).toBe(false);
+            expect(await ask(() => missing)).toEqual({ asked: [0], error: missing });
+        });
+
+        it('asks up to the limit, past one pass of the tracker', async () => {
+            const { asked, error } = await ask(() => missing, { changeTimeoutMs: CHANGE_READY_TIMEOUT_MS });
+            expect(error).toBe(missing);
+            expect(asked).toEqual([0, 5, 10, 20, 30, 40, 50, 60, 70, 75].map((s) => s * 1_000));
+        });
+
+        it('keeps one clock when the tracker refreshes meanwhile, and the short one without it', async () => {
+            const refresh = coinReadRefusal(NOT_READY);
+            const mixed = await ask((n) => (n === 1 ? missing : refresh), { changeTimeoutMs: CHANGE_READY_TIMEOUT_MS });
+            expect(mixed.asked.at(-1)).toBe(CHANGE_READY_TIMEOUT_MS);
+            const plain = await ask(() => refresh, { changeTimeoutMs: CHANGE_READY_TIMEOUT_MS });
+            expect(plain.asked.at(-1)).toBe(TRACKER_READY_TIMEOUT_MS);
+        });
     });
 });

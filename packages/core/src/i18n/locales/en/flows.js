@@ -16,6 +16,8 @@ import { addEnglish } from '../../store.js';
 
 const messages = {
     'flows.broadcastQueue.unavailable': "Couldn't check pending sends. Nothing was signed. Try again.",
+    'flows.changeWait.waiting': 'Waiting for the change from your last transaction. This usually takes less than a minute.',
+    'flows.changeWait.notReady': "Your last transaction was sent, but its change isn't ready to spend yet. Wait a minute and try again. Nothing was signed or sent.",
     'flows.coinsSetAside.all': 'Every coin at this address is set aside for an unfinished large send. Open Large Send to finish or end it, then try again.',
     'flows.coinsSetAside.chosen': 'A coin this transaction needs is set aside for an unfinished large send. Choose other coins, or open Large Send to finish or end it.',
     'flows.coinsSetAside.rest': 'This is more than the free coins at this address. The other coins are set aside for an unfinished large send. Open Large Send to finish or end it, then try again.',
@@ -60,6 +62,7 @@ const messages = {
     'flows.protocolFee.paidInPlural': 'Protocol fees are paid in {ticker}',
     'flows.protocolFee.onlyWay':
         '{ticker} is the only way to pay a protocol fee on this network.',
+    'flows.protocolFee.coinOnScreen': 'This screen pays the protocol fee in {ticker}.',
     'flows.protocolFee.unverifiedNotice':
         "The amount is exact, but the network doesn't check contract actions in advance, so it can't tell you beforehand whether this one will be accepted. If it's rejected, the fee is still spent.",
     'flows.protocolFee.unverifiedNoticeInParts': "The network doesn't check contract actions in advance, so it can't tell you beforehand whether this one will be accepted. If it's rejected, the fee is still spent.",

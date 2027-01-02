@@ -22,6 +22,7 @@ const messages = {
     "multisig.share.copyPayload": "Copiar detalhes de compartilhamento do cossignatário",
     "multisig.share.xpub": "Chave pública da conta",
     "multisig.share.account": "Conta {path}",
+    'multisig.sharedAddressNotice': 'O envio a partir de um endereço compartilhado ainda não está disponível nesta versão. Por enquanto, não envie moedas para ele. Todos que o compartilham devem guardar a própria frase de recuperação.',
     "multisig.overCeilingNotice": "Esta multisig tem mais cossignatários do que seu tipo de endereço permite, então os fundos enviados a ela não podem ser gastos.",
     "multisig.share.publicKey": "Chave pública",
     "multisig.share.masterFingerprint": "Impressão digital mestre",
@@ -91,6 +92,7 @@ const messages = {
     "multisig.send.needsSignatures": "Precisa de {threshold} de {cosignerCount} assinaturas",
     "multisig.send.networkHelp": "A rede à qual este endereço multisig pertence; um endereço multisig existe em uma única rede.",
     "multisig.send.fromHelp": "O endereço multisig compartilhado do qual as moedas saem depois que cossignatários suficientes assinam.",
+    "multisig.send.coinsInUse": "Outra sessão de assinatura já usa todas as moedas que cobrem este pagamento. Conclua ou cancele essa sessão e tente novamente.",
     "multisig.send.toHelp": "O endereço que recebe as moedas depois que cossignatários suficientes assinam.",
     "multisig.send.amountHelp": "A quantidade de moedas que o destinatário recebe do endereço multisig.",
 };

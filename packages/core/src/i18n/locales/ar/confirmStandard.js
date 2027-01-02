@@ -10,6 +10,10 @@
 
 const messages = {
     'confirmStandard.feeNotKnown': 'غير معروف بعد',
+    'confirmStandard.feeUnavailable': 'تعذر حسابها',
+    'confirmStandard.warning.feeFarAboveRate': 'رسوم الشبكة هذه أعلى بأكثر من {times} أضعاف من سعر المحفظة نفسها لمعاملة سريعة. تحقق منها قبل الموافقة.',
+    'confirmStandard.reviewChanged': 'تغيرت تفاصيل المعاملة. راجع التفاصيل المحدثة، ثم وافق مرة أخرى.',
+    'confirmStandard.paidBefore': 'تم إرسال الدفعة نفسها بالفعل أو أنها على وشك الإرسال. للدفع مرة ثانية، وافق مرتين.',
     'confirmStandard.facts': 'تفاصيل الإجراء',
     'confirmStandard.fact.actionCode': 'رمز الإجراء',
     'confirmStandard.fact.locks': 'أقفال',

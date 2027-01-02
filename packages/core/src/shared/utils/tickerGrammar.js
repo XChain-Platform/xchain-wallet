@@ -135,6 +135,28 @@ export function tickerGrammarError(value, { noun = 'Ticker', allowDot = false } 
     return null;
 }
 
+/**
+ * What a dot in a subtoken's own name means for the chosen parent, or null
+ * without a dot or when an earlier rule (length, `^`) already refuses the
+ * name. `child` is set only when `value` is the full PARENT.CHILD name and
+ * the part after the parent can be entered alone; `parent` is empty while
+ * none is chosen. Ticks match in any case, as on the chain.
+ *
+ * @param {unknown} value raw field contents; trimmed here, once
+ * @param {unknown} parent the chosen parent's name
+ * @returns {{ parent: string, child: string } | null}
+ */
+export function subtokenNameDot(value, parent) {
+    const tick = String(value ?? '').trim();
+    if (!tick.includes('.') || tick.includes('^') || tick.length > MAX_TICKER_LENGTH) return null;
+    const parentTick = String(parent ?? '').trim();
+    const prefix = `${parentTick}.`;
+    const rest = parentTick && tick.slice(0, prefix.length).toUpperCase() === prefix.toUpperCase()
+        ? tick.slice(prefix.length).trim()
+        : '';
+    return { parent: parentTick, child: tickerGrammarError(rest) ? '' : rest };
+}
+
 // Return why `value` is too short to coin as a new top-level token, or null;
 // a subtoken's own name, a dotted name and a `^id` reference are exempt.
 /**

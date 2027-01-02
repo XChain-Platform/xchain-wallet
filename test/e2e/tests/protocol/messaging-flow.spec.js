@@ -165,7 +165,7 @@ for (const viewport of VIEWPORTS) {
             // tip on the left, the click-to-edit fee on the right.
             await openFormSection(main, 'Speed and Fees');
             const feeLine = main.locator('[data-fees-row="network"]');
-            const feeAmount = feeLine.getByRole('button', { name: 'Edit exact fee amount' });
+            const feeAmount = feeLine.getByRole('button', { name: /^Edit fee rate/ });
             await expect(feeAmount).toHaveText(NORMAL_FEE);
             await expect(feeLine).toContainText('Network fee');
             await expect(feeLine.getByRole('button', { name: 'Network fee help' })).toBeVisible();

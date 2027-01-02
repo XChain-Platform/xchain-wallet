@@ -62,6 +62,7 @@ import { useNativeFee } from '../hooks/useNativeFee.js';
 import { preferredSourceId } from '../addressSelection.js';
 import { pickDefaultChainId } from '../chainSelection.js';
 import { useProtocolFeeQuote } from '../hooks/useProtocolFeeQuote.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { normalizeProtocolFee } from '../../flows/protocolFeeRow.js';
 import { actionWarningIds } from '../../flows/actionWarnings.js';
 import {
@@ -223,8 +224,8 @@ export function AdvancedActionsForm({ walletId, onBack, hasDexSurface = true }) 
         /** @type {{ valid: boolean, errors: any[] } | null} */ (null),
     );
 
-    const { payFeeInNativeCoin, setPayFeeInNativeCoin, mandatory: nativeFeeMandatory } =
-        useNativeFee(chainId);
+    const { payFeeInNativeCoin, setPayFeeInNativeCoin, mandatory: nativeFeeMandatory, flag: nativeFeeFlag } =
+        useNativeFee(chainId, { messaging, chainId });
 
     const [stage, setStage] = useState(
         /** @type {'compose' | 'review' | 'submitting' | 'done'} */ ('compose'),
@@ -388,9 +389,7 @@ export function AdvancedActionsForm({ walletId, onBack, hasDexSurface = true }) 
 
     // Network fee: Low / Normal / Fast / Custom via FeeSelector; feePerKb
     // prices the broadcast (mirrors DispenserForm / SwapForm).
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId, chainRegistry }),
         [chainId],
@@ -428,6 +427,7 @@ export function AdvancedActionsForm({ walletId, onBack, hasDexSurface = true }) 
         chainId,
         source: fromAddress?.address,
         actionData: quoteActionData,
+        feeMode: nativeFeeFlag === false ? 'xchain' : undefined,
         enabled: feeBearingAction,
     });
 
@@ -578,7 +578,7 @@ export function AdvancedActionsForm({ walletId, onBack, hasDexSurface = true }) 
                 from,
                 actionData: { action, params: actionParams },
                 encoderOpts: {
-                    payFeeInNativeCoin: payFeeInNativeCoin || undefined,
+                    payFeeInNativeCoin: nativeFeeFlag,
                     ...(feePerKb != null ? { feePerKb } : {}),
                 },
                 onApprove: (prebuiltPsbt) => submitConfirmed({
@@ -587,7 +587,7 @@ export function AdvancedActionsForm({ walletId, onBack, hasDexSurface = true }) 
                     from,
                     params: actionParams,
                     action,
-                    payFeeInNativeCoin: payFeeInNativeCoin || undefined,
+                    payFeeInNativeCoin: nativeFeeFlag,
                     ...(feePerKb != null ? { feePerKb } : {}),
                     prebuiltPsbt,
                 }),
@@ -639,7 +639,7 @@ export function AdvancedActionsForm({ walletId, onBack, hasDexSurface = true }) 
                     from: base.from,
                     actionData: { action, params: actionParams },
                     encoderOpts: {
-                        payFeeInNativeCoin: payFeeInNativeCoin || undefined,
+                        payFeeInNativeCoin: nativeFeeFlag,
                         ...(feePerKb != null ? { feePerKb } : {}),
                     },
                 });
@@ -647,13 +647,13 @@ export function AdvancedActionsForm({ walletId, onBack, hasDexSurface = true }) 
                 res = await messaging.advancedActionHw({
                     ...base,
                     signerId: fromAddress.signerId,
-                    payFeeInNativeCoin: payFeeInNativeCoin || undefined,
+                    payFeeInNativeCoin: nativeFeeFlag,
                 });
             } else {
                 res = await messaging.advancedAction({
                     ...base,
                     password,
-                    payFeeInNativeCoin: payFeeInNativeCoin || undefined,
+                    payFeeInNativeCoin: nativeFeeFlag,
                 });
             }
             setResult(res);

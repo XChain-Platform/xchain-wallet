@@ -63,6 +63,7 @@ import { ResultScreen } from '../components/ResultScreen.jsx';
 import { useWalletMode } from '../hooks/useWalletMode.js';
 import { useSignerInfo } from '../hooks/useSignerInfo.js';
 import { useTokenInfo } from '../hooks/useTokenInfo.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import { invalidateTokenInfo } from '../utils/tokenInfoCache.js';
 import { TokenField } from '../components/TokenField.jsx';
 import { TokenPicker } from './TokenPicker.jsx';
@@ -107,7 +108,7 @@ import { listLabel } from '../utils/listLabel.js';
 import { tokenIssuerEligibility } from '../utils/tokenIssuerEligibility.js';
 import { actionTextSafetyError } from '../utils/actionTextSafety.js';
 import {
-    TOKEN_RECORD_GATE_KEYS, tokenRecordChangedMessage, tokenRecordChangedSince,
+    TOKEN_RECORD_GATE_KEYS, recheckMintableRecord, tokenRecordChangedMessage, tokenRecordChangedSince,
 } from '../utils/tokenRecordDrift.js';
 import { boundListIndex, listInBothSlots, listInBothSlotsMessage } from '../../flows/accessListSlots.js';
 
@@ -820,9 +821,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
 
     // Network fee: Low / Normal / Fast / Custom via FeeSelector; feePerKb
     // prices the broadcast (mirrors DispenserForm / SwapForm).
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId, chainRegistry }),
         [chainId],
@@ -931,6 +930,19 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
         return fresh.partial === true
             ? t('routes.tokenAdmin.callbackHoldersUnread', { tick: ticker.trim() })
             : null;
+    }
+
+    // Why `info`'s supply leaves no room for the mint supply typed, or null.
+    function mintSupplyRefusal(info) {
+        const capped = info?.maxSupply != null && compareDecimalStrings(info.maxSupply, '0') === 1;
+        const supplyRoom = capped && info?.totalSupply != null
+            ? mintHeadroom({ maxSupply: info.maxSupply, totalSupply: info.totalSupply })
+            : null;
+        if (!mintSupply || !exceedsHeadroom(mintSupply, supplyRoom)) return null;
+        return t('screen.MintForm.onlyAmountCanBeMinted', {
+            amount: formatWithThousands(supplyRoom),
+            tick: ticker.trim(),
+        }, 'Only {amount} {tick} can still be minted.');
     }
 
     async function handleReview(event) {
@@ -1071,16 +1083,9 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
             // is left under the cap exactly as a MINT is; the indexer refuses an excess
             // after the fee is spent. The form refuses it while the cap (above 0, since
             // 0 is uncapped) and the current supply are both known for this ticker.
-            const capInfo = currentAssetInfo;
-            const capped = capInfo?.maxSupply != null && compareDecimalStrings(capInfo.maxSupply, '0') === 1;
-            const supplyRoom = capped && capInfo?.totalSupply != null
-                ? mintHeadroom({ maxSupply: capInfo.maxSupply, totalSupply: capInfo.totalSupply })
-                : null;
-            if (mintSupply && exceedsHeadroom(mintSupply, supplyRoom)) {
-                setFormError(t('screen.MintForm.onlyAmountCanBeMinted', {
-                    amount: formatWithThousands(supplyRoom),
-                    tick: ticker.trim(),
-                }, 'Only {amount} {tick} can still be minted.'), 'token-admin-mint-supply');
+            const supplyRefusal = mintSupplyRefusal(currentAssetInfo);
+            if (supplyRefusal) {
+                setFormError(supplyRefusal, 'token-admin-mint-supply');
                 return;
             }
             if (transferSupply && !mintSupply) {
@@ -1217,7 +1222,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
         if (!form.validate(problems)) return;
         // The gates and prefilled values above came from the record read when
         // the form opened; a lock, transfer or settings edit since then makes
-        // them stale. Mint settings also bounds a mint-now amount by supply.
+        // them stale. Of the supply, a mint-now amount only needs the room left.
         // Another token picked while they are read ends this review.
         const moved = () => liveFormKeyRef.current !== formKey;
         reviewInFlightRef.current = true;
@@ -1234,15 +1239,19 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
                     return;
                 }
             }
-            const watched = mode === 'mint-settings' && mintSupply
-                ? [...TOKEN_RECORD_GATE_KEYS, 'totalSupply']
-                : TOKEN_RECORD_GATE_KEYS;
-            const changed = await tokenRecordChangedSince({
-                messaging, chainId, tick: ticker.trim(), current: currentAssetInfo, keys: watched,
-            });
+            const read = { messaging, chainId, tick: ticker.trim(), current: currentAssetInfo };
+            const { changed, fresh } = mode === 'mint-settings' && mintSupply
+                ? await recheckMintableRecord(read)
+                : { changed: await tokenRecordChangedSince(read), fresh: null };
             if (moved()) return;
             if (changed) {
                 form.fail(tokenRecordChangedMessage(ticker.trim()));
+                return;
+            }
+            const supplyRefusal = mintSupplyRefusal(fresh);
+            if (supplyRefusal) {
+                invalidateTokenInfo(chainId, ticker.trim());
+                form.validate({ 'token-admin-mint-supply': supplyRefusal });
                 return;
             }
         } finally {
@@ -1604,6 +1613,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
             <TokenPicker
                 purpose="send"
                 walletId={walletId}
+                from={{ chainId, address: fromAddress?.address }}
                 title={t("airdrop.picker.selectToken", {}, "Select Token")}
                 onSelect={(sel) => {
                     setTicker(String(sel.tick || ''));
@@ -1620,6 +1630,7 @@ export function TokenAdminForm({ walletId, mode, onBack, initialChainId, initial
             <TokenPicker
                 purpose="send"
                 walletId={walletId}
+                from={{ chainId, address: fromAddress?.address }}
                 chainIdFilter={chainId}
                 kindFilter="tokens"
                 kindLocked

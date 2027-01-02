@@ -45,10 +45,8 @@ const messages = {
     'ui.feeSelector.normal': "보통",
     'ui.feeSelector.fast': "빠름",
     'ui.feeSelector.custom': "사용자 지정",
-    'ui.feeSelector.networkFeeAmount': "네트워크 수수료 금액",
-    'ui.feeSelector.editExactFeeAmount': "정확한 수수료 금액 수정",
-    'ui.feeSelector.selectToEditTheExact': "선택하여 정확한 수수료 수정",
     'ui.feeSelector.customFeeRate': "사용자 지정 수수료율({unit})",
+    'ui.feeSelector.feeRate': "수수료율",
     'ui.feeSelector.editFeeRate': "수수료율 수정({unit})",
     'ui.feeSelector.selectToEditTheFee': "선택하여 수수료율 수정",
     'ui.animatedQrFrames.animatedQr': "애니메이션 QR",
@@ -78,7 +76,6 @@ const messages = {
     'ui.feeSelector.customValueText': "사용자 지정: {rate} {unit}",
     'ui.feeSelector.speedValueText': "{speed}: {amount}",
     'ui.feeSelector.speedValueTextEta': "{speed}: {amount} · 약 {eta}분",
-    'ui.feeSelector.networkFeeAmountTicker': "네트워크 수수료 금액({ticker})",
     'ui.targetField.pickLabel': "다른 대상 선택",
 
 };

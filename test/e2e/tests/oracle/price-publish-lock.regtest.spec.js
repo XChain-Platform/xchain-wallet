@@ -76,6 +76,7 @@ import {
     mintXchain,
     oracleMaturationUnreadable,
     priceFamilyRefusal,
+    runInIndexer,
     seedPrices,
     selectVenueChain,
     switchToRegtest,
@@ -85,6 +86,7 @@ import {
     approveConfirm,
 } from '../../fixtures/regtest.js';
 import { fieldByLabel } from '../../fixtures/fields.js';
+import { VENUE_PRICE, writeRowsScript } from '../../fixtures/priceSeed.js';
 
 const PASSWORD = 'regtestpassword123';
 /** The wallet menu row that opens the oracle price form (the grouped menu's title). */
@@ -106,6 +108,10 @@ const USAGE_FEE = '0.01';
 const USAGE_FEE_STOP = { index: '2', valueText: '1 percent' };
 /** The protocol's fixed maturation delay, in seconds (oracle/price_aggregator/single_ingest.js). */
 const ACTIVATION_DELAY_S = 86_400;
+/** How long a matured quote prices dispensers, in seconds (the indexer's FIAT_DISPENSER_PRICE_WINDOW). */
+const PRICING_DAY_S = 86_400;
+/** One of `FEED_DAY_ROUNDS`, so `seedPrices()` leaves it where `priceFeedDay` puts it. */
+const FEED_DAY_ROUND = 777100003;
 /** Enough XCHAIN to escrow a dispenser with. */
 const MINT = 500;
 const ESCROW = 100;
@@ -190,6 +196,22 @@ async function oracleFeeQuote({ address, coin, tick, fiat, escrow, blockTime }) 
     // on any body-level `error` by default - which reported the lock working
     // correctly as "the venue REFUSED /oraclefeequote".
     return explorerJson(`oraclefeequote?${q.toString()}`, { allowErrorBody: true });
+}
+
+/**
+ * Gives a feed the validator coin price of its own day.
+ *
+ * The chain pairs a quote only with a coin price from the 24 hours before the
+ * quote took effect. `seedPrices()` stamps its rows forward to now, so none of
+ * them stays in that day. This row sits at the publish, where the day begins.
+ */
+async function priceFeedDay(feed) {
+    await runInIndexer(writeRowsScript([{
+        roundNumber: FEED_DAY_ROUND,
+        coinPair: VENUE_PRICE[REGTEST_COIN].coinPair,
+        price: VENUE_PRICE[REGTEST_COIN].price,
+        blockTimestamp: Number(feed.effective_at) - PRICING_DAY_S,
+    }]));
 }
 
 test.describe(`PRICE v1 oracle publishing on ${REGTEST_CHAIN_LABEL}`, () => {
@@ -409,7 +431,7 @@ test.describe(`PRICE v1 oracle publishing on ${REGTEST_CHAIN_LABEL}`, () => {
             await main.getByRole('button', { name: /^Token/ }).click();
             await selectPickerAsset(page, TICK);
             await fieldByLabel(main, 'Give amount per fill').fill(String(GIVE_PER_FILL));
-            await fieldByLabel(main, 'Escrow amount').fill(String(ESCROW));
+            await fieldByLabel(main, 'Amount for sale').fill(String(ESCROW));
 
             // The fiat and oracle fields sit in the closed Dispenser Terms section.
             await openFormSection(main, 'Dispenser Terms');
@@ -499,40 +521,43 @@ test.describe(`PRICE v1 oracle publishing on ${REGTEST_CHAIN_LABEL}`, () => {
                 + 'is shorter than the protocol says it is')
                 .toContain('no effective oracle price');
 
-            // ...and AT it, the maturation verdict is gone. Deliberately not
-            // asserted as `valid:true`: the fee quote's SECOND input is a
-            // validator COIN/FIAT snapshot inside a window anchored on the time
-            // being asked about, and this venue's snapshots are stamped today,
-            // so a question about tomorrow has today's price outside its window
-            // and stops on `no validator price to value the oracle fee`. That is
-            // an artifact of asking about the future, not of this publish - and
-            // it is a DIFFERENT verdict, which is exactly the point: between
-            // effective_at-1 and effective_at the oracle gate, and only the
-            // oracle gate, changed its answer.
+            // ...and AT it, the quote prices. Its second input is a validator
+            // COIN/FIAT snapshot from the quote's own day, which priceFeedDay
+            // supplies, so nothing but the oracle gate changed its answer
+            // between effective_at-1 and effective_at.
+            await priceFeedDay(row);
             const matured = await oracleFeeQuote({ ...args, blockTime: Number(row.effective_at) });
             expect(String(matured.error || ''),
                 'at the moment the quote matures the chain still says it has no effective '
                 + 'oracle price, so the refusal above was NOT the 24-hour lock and something '
                 + `else about this publish is wrong - ${JSON.stringify(matured)}`)
                 .not.toContain('no effective oracle price');
+            expect(matured.valid,
+                `the quote cannot be priced at the moment it matures: ${JSON.stringify(matured)}`)
+                .toBe(true);
+            expect(Number(matured.requiredFeeSats),
+                'the published usage fee prices at zero, so Mode B would pay its price '
+                + 'publisher nothing')
+                .toBeGreaterThan(0);
 
-            // The fee machinery itself, proven against a feed on this venue that
-            // HAS matured. Without this the spec shows the gate opening and never
-            // shows that anything is behind it: a published usage fee that always
-            // priced at zero would pass every assertion above while paying the
-            // oracle operator nothing.
+            // The same fee at the chain's own present time, on a feed from an
+            // earlier run that is inside its one pricing day. A feed past that day
+            // is refused as stale, which is right and says nothing about the fee.
             const feeds = await explorerJson('oracle_prices');
             const tip = Number((await explorerJson('status')).last_block_time[REGTEST_COIN]);
             const mature = (feeds?.data || []).find((r) => Number(r.effective_at) <= tip
-                && Number(r.fee) > 0);
+                && Number(r.effective_at) >= tip - PRICING_DAY_S
+                && Number(r.fee) > 0
+                && String(r.coin) === REGTEST_COIN.slice(1) && String(r.fiat) === FIAT);
             if (!mature) {
                 // eslint-disable-next-line no-console
-                console.log('[note] no matured fee-charging oracle feed on this venue, so the '
-                    + 'usage-fee arithmetic was not exercised this run');
+                console.log('[note] no fee-charging oracle feed of an earlier run is inside its '
+                    + 'pricing day, so the fee was priced on this run\'s own feed only');
             } else {
+                await priceFeedDay(mature);
                 const priced = await oracleFeeQuote({
                     address: mature.source_address, coin: mature.coin, tick: mature.tick,
-                    fiat: mature.fiat, escrow: ESCROW,
+                    fiat: mature.fiat, escrow: ESCROW, blockTime: tip,
                 });
                 expect(priced.valid,
                     `a matured fee-charging feed (${mature.coin}:${mature.tick}/${mature.fiat}) `

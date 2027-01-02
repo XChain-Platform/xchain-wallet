@@ -62,6 +62,7 @@ import { useActionForm } from '../hooks/useActionForm.js';
 import { useSignerInfo } from '../hooks/useSignerInfo.js';
 import { useNativeFee } from '../hooks/useNativeFee.js';
 import { useProtocolFeeQuote } from '../hooks/useProtocolFeeQuote.js';
+import { useFeeChoice } from '../hooks/useFeeChoice.js';
 import {
     estimateNativeSendFee,
     estimateNativeSendFeeTiers,
@@ -124,7 +125,7 @@ const CATEGORY_META = [
     { key: 'ownerships', label: t("screen.SweepForm.tokenOwnerships", {}, "Token ownerships"), icon: 'KeyIcon', defaultOn: true, hint: t('screen.SweepForm.tokenOwnershipsHint', {}, 'Issuer control of every token this address owns.') },
     { key: 'orders', label: t("screen.SweepForm.openOrdersForceClose", {}, "Open orders (force-close)"), icon: 'MarketIcon', defaultOn: false, hint: t('screen.SweepForm.openOrdersHint', {}, 'Cancels every open order; escrow goes to the destination.') },
     { key: 'swaps', label: t("screen.SweepForm.openSwapsForceClose", {}, "Open swaps (force-close)"), icon: 'SwapIcon', defaultOn: false, hint: t('screen.SweepForm.openSwapsHint', {}, 'Cancels every open swap; escrow goes to the destination.') },
-    { key: 'dispensers', label: t("screen.SweepForm.openDispensersForceClose", {}, "Open dispensers (force-close)"), icon: 'TokenIcon', defaultOn: false, hint: t('screen.SweepForm.openDispensersHint', {}, 'Closes every open dispenser (1-hour close window); remaining escrow goes to the destination.') },
+    { key: 'dispensers', label: t("screen.SweepForm.openDispensersForceClose", {}, "Open dispensers (force-close)"), icon: 'TokenIcon', defaultOn: false, hint: t('screen.SweepForm.openDispensersHint', {}, 'Closes every open dispenser (1-hour close window); unsold tokens go to the destination.') },
 ];
 
 /**
@@ -215,11 +216,9 @@ export function SweepForm({
 
     // PC-51: native-coin protocol fee (SWEEP is quotable); the
     // authoritative price check runs at submit via applyNativeFeePreflight.
-    const nativeFee = useNativeFee(coinTicker);
+    const nativeFee = useNativeFee(coinTicker, { messaging, chainId });
 
-    const [feePick, setFeePick] = useState(
-        /** @type {{ mode: 'low' | 'normal' | 'fast' | 'custom', customRate?: number }} */ ({ mode: 'normal' }),
-    );
+    const [feePick, setFeePick] = useFeeChoice(chainId);
     const feeTiers = useMemo(
         () => estimateNativeSendFeeTiers({ chainId, chainRegistry }),
         [chainId],
@@ -801,7 +800,7 @@ export function SweepForm({
                     </p>
                 ) : null}
                 {flags.dispensers ? (
-                    <p className={styles.hint}>{t("screen.SweepForm.dispensersCloseAfterTheStandard1HourWindow", {}, "Dispensers close after the standard 1-hour window; their remaining escrow reaches the destination at close time.")}</p>
+                    <p className={styles.hint}>{t("screen.SweepForm.dispensersCloseAfterTheStandard1HourWindow", {}, "Dispensers close after the standard 1-hour window; their unsold tokens reach the destination at close time.")}</p>
                 ) : null}
                 {migrateLane && gateCopied > 0 ? (
                     <p className={styles.hint}>

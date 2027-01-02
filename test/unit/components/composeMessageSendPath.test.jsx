@@ -205,12 +205,12 @@ describe('message validation is visible from the primary action', () => {
         expect(messaging.composeMessageForConfirm).not.toHaveBeenCalled();
     });
 
-    // Typed into the one custom fee editor, the Network fee line (G113); a
-    // rate of more than 8 decimals cannot be typed there any more.
+    // Typed into the one custom fee editor, the fee rate line (G113).
     it.each([
         ['', /choose a valid network fee/i],
         ['0', /choose a valid network fee/i],
         ['-1', /choose a valid network fee/i],
+        ['5.123456789', /choose a valid network fee/i],
     ])('rejects custom fee %j before review', async (fee, expected) => {
         const messaging = stubMessaging();
         const utils = await openFilledForm(messaging);

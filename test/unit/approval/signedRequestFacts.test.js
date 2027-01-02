@@ -95,7 +95,7 @@ describe('the ownership sentence', () => {
     });
 
     it('keeps the name and the amount the described sentence resolved', () => {
-        const decoded = { summary: 'Create dispenser on Bitcoin: lock ? GOLD, give ? GOLD per 1,000 SILVER', details: [], warnings: ['w'] };
+        const decoded = { summary: 'Create dispenser on Bitcoin: put ? GOLD up for sale, ? GOLD for 1,000 SILVER each', details: [], warnings: ['w'] };
         expect(withOwnershipDescription(decoded, 'DISPENSER|0|BTC|^12||1||BTC|SILVER|1000')).toEqual({
             ...decoded, summary: 'Sell ownership of GOLD for 1,000 SILVER on Bitcoin',
         });
@@ -123,7 +123,7 @@ describe('the ownership sentence', () => {
     });
 
     it('drops an amount warning only when every dispenser it can be about is an ownership sale', () => {
-        const warnings = ['Per-fill amount is not positive.', 'Escrow amount is not positive.', 'other'];
+        const warnings = ['Per-fill amount is not positive.', 'Amount for sale is not positive.', 'other'];
         const left = (actionString) => withOwnershipDescription({ summary: '', details: [], warnings }, actionString).warnings;
         const sale = 'DISPENSER|0|BTC|GOLD||1||BTC||5';
         expect(left(sale)).toEqual(['other']);

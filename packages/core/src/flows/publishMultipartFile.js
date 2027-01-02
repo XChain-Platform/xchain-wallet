@@ -29,6 +29,7 @@ import { planMultipartFile, quoteMultipartFile } from './multipartFilePlan.js';
 import { planMultipartStream, readPlannedParts } from './multipartStreamPlan.js';
 import { bytesPartSource } from './filePartSource.js';
 import { multipartQuoteLanes } from './multipartQuoteLanes.js';
+import { pairSizesForSource } from './uploadMethod.js';
 import { MULTIPART_WAVE_PIECES, multipartWaveCount } from './multipartWaves.js';
 import { confirmResumePick } from './multipartResumeMatch.js';
 import { advanceUploadStage, withFunding } from './multipartUploadRecord.js';
@@ -251,7 +252,7 @@ async function standardSignedPair(ctx, input) {
         encoding: 'P2SH',
         ...(input.rawData === undefined ? {} : { rawData: binaryStringOf(input.rawData) }),
         change: ctx.source.address,
-        feePerKb: ctx.rate * 1000,
+        feePerKb: Math.round(ctx.rate * 1000),
     });
     assertStandardRevealBuild(ctx, encoded.psbt, commit, revealBuilt.psbt);
     const reveal = await signPsbt({ ...ctx, psbt: revealBuilt.psbt, reveal: true });
@@ -385,10 +386,10 @@ async function feeRate(opts, sdk) {
     return Number(high);
 }
 
-function quoteFor(opts, plan, rate, lane) {
+function quoteFor(opts, plan, rate, lane, source) {
     const descriptor = opts.chainRegistry?.get?.(opts.chainId);
     const lanes = multipartQuoteLanes({ descriptor, outputFloor: opts.outputFloor });
-    return quoteMultipartFile(plan, rate, lanes[lane], opts.sizes || {});
+    return quoteMultipartFile(plan, rate, lanes[lane], pairSizesForSource(opts.sizes, source, descriptor));
 }
 
 async function waitForFunding(ctx, txid) {
@@ -746,7 +747,7 @@ async function prepareRun(opts, source, sdk) {
         streamed = true;
     }
     const rate = savedRecord?.approvedRate ?? await feeRate(opts, sdk);
-    const quote = quoteFor(opts, plan, rate, config.lane);
+    const quote = quoteFor(opts, plan, rate, config.lane, source);
     const originalSha256 = plan.originalSha256
         ?? bytesToHex(sha256(opts.bytes));
     const record = await recordForRun(

@@ -271,6 +271,24 @@ export function customFeeRateDecimalsError(rate) {
 }
 
 /**
+ * What is wrong with a picked custom rate, or null when it can be used. The
+ * closed Fees section shows it, so a rate saved in Settings that the chain
+ * does not take is named before the section is opened.
+ *
+ * @param {{
+ *   feePick: { mode?: string, customRate?: number | string } | null | undefined,
+ *   tiers: { unit?: string, minimumRate?: number, maximumRate?: number } | null | undefined,
+ * }} opts
+ * @returns {string | null}
+ */
+export function customFeeRefusal({ feePick, tiers } = {}) {
+    if (feePick?.mode !== 'custom') return null;
+    const rate = Number(feePick.customRate);
+    if (!Number.isFinite(rate) || rate <= 0) return t('settings.fees.rateGreaterThanZero');
+    return customFeeRateBoundsError({ rate, tiers }) || customFeeRateDecimalsError(feePick.customRate);
+}
+
+/**
  * The Review-time stop for a compose form's custom network fee. Every form
  * with the fee control calls this before it composes: the forms are
  * noValidate, so the field's own validity never stops a submit, and without
@@ -290,12 +308,9 @@ export function customFeeRateDecimalsError(rate) {
  */
 export function customFeeReviewStop({ feePick, tiers, estimate } = {}) {
     if (feePick?.mode !== 'custom') return null;
-    const rate = Number(feePick.customRate);
     // The fee field is on screen only when the form has tiers to draw it with.
     const fieldShows = Boolean(tiers);
-    const fieldError = !Number.isFinite(rate) || rate <= 0
-        ? t('settings.fees.rateGreaterThanZero')
-        : customFeeRateBoundsError({ rate, tiers }) || customFeeRateDecimalsError(feePick.customRate);
+    const fieldError = customFeeRefusal({ feePick, tiers });
     if (fieldError) return { formError: fieldShows ? null : fieldError };
     if (!estimate || !(Number(estimate.rateValue) > 0)) {
         return { formError: t('settings.fees.rateUnpriced') };
@@ -383,6 +398,19 @@ export function displayRateToSettingsCustom(unit, displayRate) {
         return Math.round(displayRate * 1e8);
     }
     return Math.round(displayRate * 1000);
+}
+
+/**
+ * A rate as the encoder takes it, in the displayed unit: whole base units per
+ * kB. The fee field hands this on, so the cost and the signed rate are its
+ * number. A rate that would round to nothing stays, for the field to refuse.
+ *
+ * @param {string} unit
+ * @param {number} displayRate
+ * @returns {number}
+ */
+export function encoderDisplayRate(unit, displayRate) {
+    return settingsCustomToDisplayRate(unit, displayRateToSettingsCustom(unit, displayRate)) || displayRate;
 }
 
 /**
@@ -490,9 +518,8 @@ export async function fetchNativeSendFeeTiers({
                 if (sdk.unit !== undefined && sdk.unit !== unit) {
                     return estimateNativeSendFeeTiers({ chainId, chainRegistry });
                 }
-                const minimumRate = usableRate(table, sdk.minimumRate)
-                    ? sdk.minimumRate
-                    : table.minimumRate;
+                const nodeMinimum = withinMaximum(table, sdk.minimumRate);
+                const minimumRate = usableRate(table, nodeMinimum) ? nodeMinimum : table.minimumRate;
                 return {
                     low: shapeSdkTier({ table, sdk: sdk.low, unit, fallback: table.tiers.low, speed: 'low', minimumRate }),
                     normal: shapeSdkTier({ table, sdk: sdk.normal, unit, fallback: table.tiers.normal, speed: 'normal', minimumRate }),
@@ -513,10 +540,9 @@ export async function fetchNativeSendFeeTiers({
 }
 
 function shapeSdkTier({ table, sdk, unit, fallback, speed, minimumRate }) {
-    const live = sdk && typeof sdk === 'object'
-        && usableRate(table, sdk.rate)
-        && sdk.rate >= minimumRate;
-    const ratePerByte = live ? sdk.rate : Math.max(fallback.rate, minimumRate);
+    const quoted = sdk && typeof sdk === 'object' ? withinMaximum(table, sdk.rate) : null;
+    const live = usableRate(table, quoted) && quoted >= minimumRate;
+    const ratePerByte = live ? quoted : Math.max(fallback.rate, minimumRate);
     const sats = computeSats(table, ratePerByte);
     return {
         sats,
@@ -532,11 +558,20 @@ function shapeSdkTier({ table, sdk, unit, fallback, speed, minimumRate }) {
     };
 }
 
+// A quote above the chain's highest rate is a busy network, so it becomes that
+// highest rate and never the small built-in one.
+function withinMaximum(table, rate) {
+    return isExactAtSize(table, rate) ? Math.min(rate, table.maximumRate) : rate;
+}
+
+function isExactAtSize(table, rate) {
+    return Number.isFinite(rate) && Number.isSafeInteger(Math.ceil(rate * table.txSize));
+}
+
 function usableRate(table, rate) {
-    return Number.isFinite(rate)
+    return isExactAtSize(table, rate)
         && rate >= table.minimumRate
-        && rate <= table.maximumRate
-        && Number.isSafeInteger(Math.ceil(rate * table.txSize));
+        && rate <= table.maximumRate;
 }
 
 function getDescriptor(chainRegistry, chainId) {

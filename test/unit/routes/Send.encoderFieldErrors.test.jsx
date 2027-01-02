@@ -10,7 +10,7 @@ import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/re
 import React from 'react';
 import { MessagingProvider } from '../../../packages/core/src/shared/MessagingProvider.jsx';
 import { Send } from '../../../packages/core/src/shared/routes/Send.jsx';
-import { feeForRate, networkFeeEditor, openNetworkFeeEditor } from '../../helpers/customNetworkFee.js';
+import { networkFeeEditor, openNetworkFeeEditor } from '../../helpers/customNetworkFee.js';
 
 const LTC = 'litecoin-mainnet';
 const LTC_FROM = 'ltc1qyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zuxktx9';
@@ -80,8 +80,8 @@ describe('Send maps encoder refusals onto the field that fixes them', () => {
         ));
         await approveSend(messaging);
         fireEvent.change(await screen.findByLabelText('Network fee'), { target: { value: '3' } });
-        // Custom opens the Network fee line's one editor (G113).
-        fireEvent.change(networkFeeEditor(), { target: { value: feeForRate(1, LTC) } });
+        // Custom opens the one custom fee editor, the fee rate line (G113).
+        fireEvent.change(networkFeeEditor(), { target: { value: '1' } });
         await submit(messaging);
 
         const alert = await screen.findByText(/below the network minimum of 1 sat\/vB/);
@@ -94,7 +94,7 @@ describe('Send maps encoder refusals onto the field that fixes them', () => {
         const messaging = mount(rpcError('unused'));
         await approveSend(messaging);
         fireEvent.change(await screen.findByLabelText('Network fee'), { target: { value: '3' } });
-        fireEvent.change(networkFeeEditor(), { target: { value: feeForRate(99999999, LTC) } });
+        fireEvent.change(networkFeeEditor(), { target: { value: '99999999' } });
         fireEvent.click(screen.getByRole('button', { name: /^Send$/ }));
 
         expect((await screen.findAllByText('Enter a rate no higher than 1,000 sat/vB.')).length).toBeGreaterThan(0);

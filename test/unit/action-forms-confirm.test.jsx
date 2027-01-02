@@ -1105,7 +1105,7 @@ describe('Action forms confirm via the single-encode pipeline', () => {
             actionLabel: 'Create Dispenser',
             fill: (utils) => {
                 setValue(utils, /^Give amount/, '10');
-                setValue(utils, /^Escrow amount/, '100');
+                setValue(utils, /^Amount for sale/, '100');
                 setValue(utils, /^Trigger price/, '0.001');
             },
         });
@@ -1428,7 +1428,7 @@ describe('Hardware signers confirm on the single-encode surface', () => {
             actionLabel: 'Create Dispenser',
             fill: (utils) => {
                 setValue(utils, /^Give amount/, '10');
-                setValue(utils, /^Escrow amount/, '100');
+                setValue(utils, /^Amount for sale/, '100');
                 setValue(utils, /^Trigger price/, '0.001');
             },
             software: 'dispenserAction',
@@ -1644,12 +1644,12 @@ const PROTOCOL_FAILURE_FORMS = [
         submitMethod: 'dispenserAction',
         fill: (u) => {
             setValue(u, /^Give amount/, '10');
-            setValue(u, /^Escrow amount/, '100');
+            setValue(u, /^Amount for sale/, '100');
             setValue(u, /^Trigger price/, '0.001');
         },
         expectValues: (u) => {
             expect(u.getByLabelText(/^Give amount/).value).toBe('10');
-            expect(u.getByLabelText(/^Escrow amount/).value).toBe('100');
+            expect(u.getByLabelText(/^Amount for sale/).value).toBe('100');
             expect(u.getByLabelText(/^Trigger price/).value).toBe('0.001');
         },
     },

@@ -219,8 +219,8 @@ describe('DispenserDetail on an open dispenser is unchanged', () => {
         expect([close, refill, expiration, lists].map((row) => row.getAttribute('aria-disabled')))
             .toEqual(NO_OWNER_ROWS);
         // Each row says what it does, or a setting row its current value, on its own line (G101, G104).
-        expect(close.textContent).toContain('Stop sales and return the escrow');
-        expect(refill.textContent).toMatch(/Add (more )?tokens to the escrow/);
+        expect(close.textContent).toContain('Stop sales and return the tokens');
+        expect(refill.textContent).toMatch(/Add (more )?tokens for sale/);
         expect(expiration.textContent).toContain('No expiration set');
         expect(lists.textContent).toContain('Allow: None set. Block: None set.');
         expect(close.getAttribute('data-tone')).toBe('danger');
