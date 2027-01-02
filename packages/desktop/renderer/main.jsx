@@ -21,6 +21,7 @@ import { logConsole } from '@xchain-wallet/core/shared/utils/logConsole.js';
 import { installDesktopFiatRateSource } from './fiatRateSource.js';
 import { installDesktopReleaseFeedSource } from './releaseFeedSource.js';
 import { setShellCapabilities } from '@xchain-wallet/core/shared/shellCapabilities.js';
+import { startTokenIcons } from '@xchain-wallet/core/shared/tokenIcons.js';
 import '@xchain-wallet/core/ui/tokens.css';
 import { App } from './App.jsx';
 import { DesktopUpdateBanner } from './DesktopUpdateBanner.jsx';
@@ -54,6 +55,7 @@ try {
 
 installDesktopFiatRateSource();
 installDesktopReleaseFeedSource();
+startTokenIcons(sendMessage);
 
 // Screens that show key material turn this window's capture protection on.
 installDesktopScreenGuard();

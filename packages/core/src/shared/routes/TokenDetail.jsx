@@ -42,6 +42,7 @@ import { balanceSeries, balanceWindowStart } from '../utils/assetBalanceSeries.j
 import { TokenMarketRows } from '../components/TokenMarketTab.jsx';
 import listRowStyles from '../../ui/ListRow.module.css';
 import { useTokenInfo } from '../hooks/useTokenInfo.js';
+import { isInlineImage, useTokenIcon } from '../tokenIcons.js';
 import { useNativePrice } from '../hooks/useNativePrice.js';
 import { useWalletHistory } from '../hooks/useWalletHistory.js';
 import { useTickFiatRate } from '../hooks/useFiatRate.js';
@@ -631,13 +632,17 @@ function TokenDetailContent({
         return fiatValue(quantity, resolvedDivisibility, holdingFiatRate);
     }, [quantity, resolvedDivisibility, holdingFiatRate]);
 
-    // Header icon picks the smallest representation available: a TIS
+    // The token's own icon from the explorer comes first. Without it the
+    // token's picture is the smallest representation available: a TIS
     // `icon`-typed image first, then any other TIS image, then the
     // regex-extracted hero, then the balance-row image (demo SVG or
     // pre-known URL). For native coins the TIS lookup is skipped, so
     // we fall back to the branded chain logo so BTC/LTC/DOGE always
     // show the right glyph in the header + balance hero.
-    const headerIconUrl = useMemo(() => {
+    const ownIconUrl = useTokenIcon(chainId, tick, {
+        skip: isNative || isInlineImage(rowImageUrl) || Boolean(branding.platformTokenIconUrl(tick)),
+    });
+    const publishedIconUrl = useMemo(() => {
         const tisImages = Array.isArray(assetInfo?.images) ? assetInfo.images : [];
         const webImages = tisImages.filter((i) => !i?.locked && safeImageSrc(i?.url));
         const iconHit = webImages.find((i) => String(i?.type || '').toLowerCase() === 'icon');
@@ -656,6 +661,7 @@ function TokenDetailContent({
         }
         return null;
     }, [assetInfo, rowImageUrl, isNative, chainId, tick]);
+    const headerIconUrl = ownIconUrl || publishedIconUrl;
 
     // An outlined open-in-new button on the title line opens this coin
     // or token on the XChain explorer, for everything this page does not show.
@@ -701,7 +707,8 @@ function TokenDetailContent({
             // page never hides which asset this really is.
             title={(
                 <span className={styles.headerTitleWithIcon}>
-                    {headerIconUrl ? (
+                    {/* The own icon replaces a picture here and never adds one, so the title stays in place. */}
+                    {publishedIconUrl ? (
                         <span className={styles.cardCaptionIconWrap}>
                             <AssetArtwork
                                 src={headerIconUrl}
@@ -1385,6 +1392,7 @@ function TokenDetailContent({
                                     assetInfo={assetInfo}
                                     tick={tick}
                                     chainId={chainId}
+                                    ownIconUrl={ownIconUrl}
                                     loading={metadataLoading}
                                     loadFailed={loadFailed}
                                     explorerUrl={explorerUrl}
@@ -2264,7 +2272,7 @@ function tokenNameFromRow(row) {
     return row?.tick || row?.info?.tick || row?.name || row?.ticker || null;
 }
 
-function TokenProfile({ assetInfo, tick, chainId, loading, loadFailed, explorerUrl, settings, children, query, onOpenExternal }) {
+function TokenProfile({ assetInfo, tick, chainId, ownIconUrl, loading, loadFailed, explorerUrl, settings, children, query, onOpenExternal }) {
     if (loading) {
         return <div className={styles.profileCard} role="status" aria-label={t("screen.TokenDetail.loadingTokenProfile", {}, "Loading token profile")}><Skeleton height={180} /></div>;
     }
@@ -2314,7 +2322,7 @@ function TokenProfile({ assetInfo, tick, chainId, loading, loadFailed, explorerU
                     </div>
                 ) : null}
                 <div className={styles.profileIdentity}>
-                    {logo ? <AssetArtwork src={logo.url} className={styles.profileLogo} fallbackClassName={styles.profileLogoFallback} fallbackText={tick} /> : null}
+                    {logo ? <AssetArtwork src={ownIconUrl || logo.url} className={styles.profileLogo} fallbackClassName={styles.profileLogoFallback} fallbackText={tick} /> : null}
                     <span><strong>{assetInfo?.name || tick}</strong><small>{tick}</small></span>
                 </div>
                 {projects.map((project) => {

@@ -17,6 +17,8 @@ import { ListFilterMenu } from '../components/ListFilterMenu.jsx';
 import { LIST_DETAIL_MIN_WIDTH, ListDetailSplit, listDetailStyles, useWideContent } from '../components/PanelSplit.jsx';
 import { registry as registryLib } from '@xchain-wallet/core';
 import * as branding from '../../branding/branding.js';
+import { isNativeTick } from '../../registry/coinTicker.js';
+import { useTokenIcon } from '../tokenIcons.js';
 import { useMessaging, screenVariantFor } from '../useMessaging.js';
 import { useWalletSource } from '../hooks/useDemoGuard.jsx';
 import { useSupportedChains } from '../hooks/useSupportedChains.js';
@@ -857,6 +859,9 @@ export function stakePreload({ ref, chainState, height }) {
 
 function StakeRow({ row, period, hideSecondLine = false, selected = false, split = false, onSelect }) {
     const chainIconUrl = branding.chainIconSmallUrl(row.chainId);
+    const ownIconUrl = useTokenIcon(row.chainId, row.asset, {
+        skip: isNativeTick(row.asset, chainRegistry.get(row.chainId)) || Boolean(branding.platformTokenIconUrl(row.asset)),
+    });
     return (
         /* The list item holds one native button, which is the complete clickable row.
            Two panels: the row whose stake the right panel shows reads as the
@@ -876,13 +881,13 @@ function StakeRow({ row, period, hideSecondLine = false, selected = false, split
                 data-xc-split-row={split ? '' : undefined}
             >
                 <div className={local.iconWrap}>
-                    <span
+                    {ownIconUrl ? <img src={ownIconUrl} alt="" aria-hidden="true" className={local.iconImg} /> : <span
                         className={local.iconLetter}
                         style={{ background: tickerColor(row.asset || '?') }}
                         aria-hidden="true"
                     >
                         {(row.asset || '?').slice(0, 1)}
-                    </span>
+                    </span>}
                     {chainIconUrl ? (
                         <img
                             src={chainIconUrl}

@@ -13,6 +13,7 @@ import * as branding from '@xchain-wallet/core/branding/branding.js';
 import { Button, EmptyState, Icon } from '@xchain-wallet/core/ui';
 import { isAssetImageSourceAllowed, tickerColor } from './BalanceList.jsx';
 import { useTokenInfo } from '../hooks/useTokenInfo.js';
+import { isInlineImage, useTokenIcon } from '../tokenIcons.js';
 import buttonStyles from '../../ui/Button.module.css';
 import styles from './CollectiblesView.module.css';
 import { t } from '../../i18n/index.js';
@@ -181,9 +182,14 @@ function CollectibleCard({ row, demo, large = false, pinned, hidden, onSelect, o
     const candidateImageUrl = (typeof row.imageUrl === 'string' && row.imageUrl.length > 0)
         ? row.imageUrl
         : fallbackImageUrl;
-    const effectiveImageUrl = isAssetImageSourceAllowed(candidateImageUrl, allowRemoteImages)
+    const allowedImageUrl = isAssetImageSourceAllowed(candidateImageUrl, allowRemoteImages)
         ? candidateImageUrl
         : null;
+    const ownIconUrl = useTokenIcon(row.chainId, row.tick, {
+        large: true,
+        skip: row.kind === 'native' || hidden || isInlineImage(allowedImageUrl),
+    });
+    const effectiveImageUrl = ownIconUrl || allowedImageUrl;
     const showImage = typeof effectiveImageUrl === 'string'
         && effectiveImageUrl.length > 0
         && failedImageUrl !== effectiveImageUrl;
@@ -198,7 +204,7 @@ function CollectibleCard({ row, demo, large = false, pinned, hidden, onSelect, o
             fiatRate: row.fiatRate,
             fiatRateSource: row.fiatRateSource,
             quantity: row.quantity,
-            imageUrl: effectiveImageUrl,
+            imageUrl: allowedImageUrl,
         })
         : undefined;
     const key = `${row.chainId}:${row.tick}`;
@@ -230,7 +236,7 @@ function CollectibleCard({ row, demo, large = false, pinned, hidden, onSelect, o
                         style={{ background: tickerColor(row.tick) }}
                         aria-hidden="true"
                     >
-                        {row.tick.slice(0, 2)}
+                        {showImage && ownIconUrl ? null : row.tick.slice(0, 2)}
                     </span>
                     {showImage ? (
                         <img

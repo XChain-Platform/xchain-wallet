@@ -5,6 +5,7 @@
 
 import { useCallback, useState } from 'react';
 import * as branding from '@xchain-wallet/core/branding/branding.js';
+import { isInlineImage, useTokenIcon } from '../shared/tokenIcons.js';
 import styles from './AssetMark.module.css';
 
 const PALETTE = [
@@ -31,9 +32,11 @@ export function tickerColor(tick) {
  * monogram renders only when no artwork is showing, so transparent artwork
  * never reveals a letter behind it; a failed image falls back to the monogram.
  */
-export function AssetMark({ chainId, tick, imageUrl = null, isNative = false, className = '' }) {
+export function AssetMark({ chainId, tick, imageUrl: givenImageUrl = null, isNative = false, className = '' }) {
     const chainIconUrl = branding.chainIconSmallUrl(chainId);
-    const platformIconUrl = !isNative && !imageUrl ? branding.platformTokenIconUrl(tick) : null;
+    const platformIconUrl = !isNative && !givenImageUrl ? branding.platformTokenIconUrl(tick) : null;
+    const ownIconUrl = useTokenIcon(chainId, tick, { skip: isNative || Boolean(platformIconUrl) || isInlineImage(givenImageUrl) });
+    const imageUrl = ownIconUrl || givenImageUrl;
     const artworkUrl = isNative ? chainIconUrl : (imageUrl || platformIconUrl);
     const [failedArtworkUrl, setFailedArtworkUrl] = useState(null);
     const showArtwork = Boolean(artworkUrl) && failedArtworkUrl !== artworkUrl;

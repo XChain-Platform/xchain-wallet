@@ -208,6 +208,7 @@ import {
 } from './labelSyncRestoreTasks.js';
 import { createAddressDiscoveryTask } from './addressDiscoveryTask.js';
 import { createReleaseFeedHandler } from './releaseFeedFetch.js';
+import { createTokenIconHandlers } from './tokenIconFetch.js';
 import { memoizeRetryablePromise } from '@xchain-wallet/core/shared/utils/memoizeRetryablePromise.js';
 import { InvalidPasswordError } from './walletUnlock.js';
 import { BETTING_SPENDING_ACTION_NAMES, registerBettingHostRoutes } from './bettingHostRoutes.js';
@@ -9204,6 +9205,11 @@ export function createBackgroundHost(deps) {
     // The About panel's release feed for a page that may not fetch it. No
     // request field is read; the handler fetches its one fixed address.
     host.register('updates.releaseFeed', createReleaseFeedHandler());
+
+    // Each token's own icon, from the explorer in force for its chain.
+    const tokenIcons = createTokenIconHandlers();
+    host.register('tokenIcons.index', tokenIcons.index);
+    host.register('tokenIcons.picture', tokenIcons.picture);
 
     host.register('prices.native', async (req, { vault }) => {
         try {
