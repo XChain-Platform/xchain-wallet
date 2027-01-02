@@ -46,19 +46,24 @@ export function decodeBuild(decomposePsbt, psbtHex, label) {
 }
 
 /**
- * Refuse a build that spends anything but the one outpoint the job funded for it.
+ * Refuse a build that spends anything but the one outpoint the job funded for it,
+ * beside the coins the job added to it.
  *
  * @param {{ inputs: object[] }} decoded
  * @param {{ txid: string, vout: number }} outpoint
  * @param {string} label
+ * @param {Array<{ txid: string, vout: number }>} [added]
  */
-export function assertSpendsOnlyOutpoint(decoded, outpoint, label) {
-    const txid = String(outpoint?.txid ?? '').toLowerCase();
-    const vout = Number(outpoint?.vout);
+export function assertSpendsOnlyOutpoint(decoded, outpoint, label, added = []) {
     const inputs = decoded.inputs;
-    const input = inputs[0] || {};
-    if (inputs.length !== 1 || !txid || !Number.isInteger(vout)
-        || String(input.prevTxHash ?? '').toLowerCase() !== txid || input.prevTxIndex !== vout) {
+    const planned = [outpoint, ...added].every((coin, index) => {
+        const txid = String(coin?.txid ?? '').toLowerCase();
+        const vout = Number(coin?.vout);
+        const input = inputs[index] || {};
+        return txid && Number.isInteger(vout)
+            && String(input.prevTxHash ?? '').toLowerCase() === txid && input.prevTxIndex === vout;
+    });
+    if (!planned || inputs.length !== 1 + added.length) {
         throw refuse('spends-unplanned-input', label, { inputCount: inputs.length });
     }
 }

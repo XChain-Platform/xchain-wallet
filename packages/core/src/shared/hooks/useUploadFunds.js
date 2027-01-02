@@ -116,7 +116,7 @@ function needOf({ upload, perByte, picked, stored, gated, extraVbytes, metadata,
  * @param {boolean} [args.gated]
  * @param {boolean} [args.paused]   an upload is running and spending this balance
  * @param {unknown} [args.stopped]  the error a multi-part upload stopped with
- * @returns {{ ticker: string, need: number | null, least: number | null, balance: number | null, short: boolean, covers: number | null,
+ * @returns {{ ticker: string, need: number | null, least: number | null, balance: number | null, short: boolean, coinsInUpload: boolean, covers: number | null,
  *   known: boolean, subject: object, refused: boolean, refusals: number,
  *   refuse: (err: unknown) => boolean, takeFocus: () => boolean }}
  *   base units, and `covers` in bytes. `least` stands beside a `need` the address never holds at once. `refuse` takes a failed Publish: true when
@@ -139,11 +139,13 @@ export function useUploadFunds({
     const live = Boolean(fileKey && chainId && address && !hidden && !paused);
     const addressKey = `${chainId}|${address}`;
     const readKey = useMemo(() => (live ? { addressKey } : null), [live, addressKey, fileKey]);
-    const [balance, refresh] = useKeyedRead(readKey, async () => (
-        typeof messaging?.getAddressBalances === 'function'
-            ? spendableCoins(await messaging.getAddressBalances(chainId, address), ticker)
-            : null
-    ));
+    const [funds, refresh] = useKeyedRead(readKey, async () => {
+        if (typeof messaging?.getAddressBalances !== 'function') return null;
+        const balances = await messaging.getAddressBalances(chainId, address);
+        const free = spendableCoins(balances, ticker);
+        return free === null ? null : { free, inUpload: Number(balances.native.heldForUpload ?? 0) };
+    });
+    const balance = funds?.free ?? null;
     // The form's own quote has read a file held by reference already.
     const quoted = upload.multipart?.stored;
     const read = useStoredFileSize(live && quoted === undefined ? file : null, fileKey);
@@ -172,6 +174,8 @@ export function useUploadFunds({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [ready, perByte, file, stored?.bytes, metadataKey, contextKey, upload.method, inMultipart, gated, extraVbytes, descriptor, address]);
     const short = Boolean(sums) && balance < sums.minimum;
+    // The coins an unfinished upload set aside would cover it.
+    const coinsInUpload = short && funds.inUpload > 0 && balance + funds.inUpload >= sums.minimum;
 
     // A refusal belongs to the upload it was given for and to the balance it was read with.
     const subject = useMemo(() => ({}), [fileKey, addressKey]);
@@ -243,6 +247,7 @@ export function useUploadFunds({
         least: refused ? refusal.least ?? null : leastWorthNaming({ need: sums?.need, least: sums?.minimum }),
         balance: refused ? refusal.balance : balance,
         short: short || refused,
+        coinsInUpload: coinsInUpload && !refused,
         covers,
         known: refused || sums !== null,
         subject,

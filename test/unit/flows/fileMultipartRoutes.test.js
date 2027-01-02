@@ -96,6 +96,19 @@ describe('handleFileMultipart while the balance service is catching up', () => {
     });
 });
 
+describe('handleFileMultipart with an upload that needs more coins', () => {
+    it('hands the held coins to the publish and the cost back to the page', async () => {
+        const topUp = { ticker: 'BTC', more: '202', setAside: '900', back: '300' };
+        const deps = routeDeps({ heldCoins: async () => [], publishMultipartFile: vi.fn(async () => ({ topUp })) });
+        const req = {
+            walletId: 'wallet-1', chainId: 'btc:regtest', sourceAddress: 'bcrt1source',
+            bytes: new Uint8Array([1]), resumeId: 'upload-1', approvedTopUp: '100', heldCoins: 'untrusted',
+        };
+        await expect(handleFileMultipart(req, deps)).resolves.toEqual({ topUp });
+        expect(deps.publishMultipartFile.mock.calls[0][0]).toMatchObject({ approvedTopUp: '100', heldCoins: deps.heldCoins });
+    });
+});
+
 describe('handleFileMultipart validation', () => {
     it.each([
         ['walletId', { chainId: 'c', sourceAddress: 'a', bytes: new Uint8Array([1]) }],

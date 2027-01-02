@@ -436,6 +436,8 @@ const messages = {
     'components.multipartUploadPanel.partsAndTransactions': '{parts} 個のパート、{transactions} 件のトランザクション',
     'components.multipartUploadPanel.partsUploaded': '{total} 個のパート中 {done} 個をアップロード済み',
     'components.multipartUploadPanel.chooseSameFile': 'このアップロードを続けるには同じファイルを選んでください。',
+    'components.multipartUploadPanel.continueCost': '続行するには、確保済みの{setAside} {ticker}に加えて、このアドレスからさらに{more} {ticker}が必要です。アップロードが完了すると、合計のうち約{back} {ticker}が戻ります。',
+    'components.multipartUploadPanel.continueShort': 'このアップロードを完了するには{ticker}が足りません。このアドレスに{missing} {ticker}を追加してから、もう一度「続行」を選択してください。',
     'components.multipartUploadPanel.resumeFileLabel': '再開するファイルを選択',
     'components.multipartUploadPanel.discard': '破棄（{paid}）',
     'components.multipartUploadPanel.unfinishedUploads': '未完了のアップロード',

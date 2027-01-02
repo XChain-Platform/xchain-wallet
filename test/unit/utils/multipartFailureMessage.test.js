@@ -18,6 +18,7 @@ const CASES = [
     ['FILE_MULTIPART_PENDING_TIMEOUT', true],
     ['FILE_MULTIPART_MISMATCH', false],
     ['FUNDING_OUTPUT_SPENT', false],
+    ['FILE_FEE_TOO_LOW', false],
     ['RESUME_ORIGINAL_MISMATCH', false],
     ['RESUME_PLAN_MISMATCH', false],
     ['RESUME_SOURCE_MISMATCH', false],
@@ -45,6 +46,15 @@ describe('multipartFailureMessage mappings', () => {
             'FILE_PIECE_NOT_INDEXED',
             'FILE_MULTIPART_PENDING_TIMEOUT',
         ]);
+    });
+});
+
+describe('what a saved upload is told', () => {
+    it('never promises that Continue costs nothing, and names a fee that is too low', () => {
+        expect(multipartFailureMessage({ code: 'FILE_PIECE_NOT_INDEXED' }).message)
+            .toBe('Your upload is saved under Unfinished uploads. Choose Continue to finish it.');
+        expect(multipartFailureMessage({ code: 'FILE_FEE_TOO_LOW' }).message)
+            .toBe('The network rejected this transaction because its fee is too low. Choose Continue under Unfinished uploads to finish your saved upload.');
     });
 });
 

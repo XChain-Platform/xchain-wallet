@@ -37,7 +37,7 @@ function messagingWith(uploads = [route()]) {
 }
 
 function mount(messaging, buildResumeRequest = vi.fn(), pollMs = 60000) {
-    return renderHook(() => useMultipartUploadPanel({
+    return renderHook((props) => useMultipartUploadPanel({
         messaging,
         walletId: 'wallet-1',
         chainId: MATCH.chainId,
@@ -45,6 +45,7 @@ function mount(messaging, buildResumeRequest = vi.fn(), pollMs = 60000) {
         gated: false,
         buildResumeRequest,
         pollMs,
+        ...props,
     }));
 }
 
@@ -245,6 +246,70 @@ describe('matching resume pick', () => {
         expect(messaging.fileMultipart).toHaveBeenCalledWith(built.request);
         await act(async () => { upload.resolve({ txid: 'done' }); });
         await waitFor(() => expect(result.current.running).toBe(false));
+    });
+});
+
+describe('an upload that needs more coins', () => {
+    async function asked(topUp) {
+        const request = { walletId: 'wallet-1', resumeId: 'upload-1' };
+        const { messaging } = messagingWith([route(), route({ id: 'upload-2' })]);
+        messaging.fileMultipart = vi.fn().mockResolvedValueOnce({ topUp }).mockResolvedValue({ txid: 'done' });
+        const { result, rerender } = mount(messaging, vi.fn(() => ({ request, match: MATCH })));
+        await loaded(result, messaging.listPendingFileUploads, 2);
+        const click = attachInput(result);
+        act(() => result.current.panelProps.onContinue('upload-1'));
+        choose(result);
+        await waitFor(() => expect(result.current.panelProps.topUp).toMatchObject(topUp));
+        expect(result.current.result).toBeNull();
+        expect(click).toHaveBeenCalledTimes(1);
+        return { click, messaging, request, rerender, result };
+    }
+
+    it('shows the cost, and Continue then approves it without another file pick', async () => {
+        const { click, messaging, request, result } = await asked({
+            ticker: 'BTC', more: '202', setAside: '900', back: '300', cost: '802', plan: 'ab12',
+        });
+        act(() => result.current.panelProps.onContinue('upload-1'));
+        await waitFor(() => expect(result.current.result).toEqual({ txid: 'done' }));
+        expect(messaging.fileMultipart).toHaveBeenLastCalledWith({
+            ...request, approvedTopUp: '202', approvedCost: '802', approvedPlan: 'ab12',
+        });
+        expect(click).toHaveBeenCalledTimes(1);
+        expect(result.current.panelProps.topUp).toBeNull();
+    });
+
+    it.each([
+        ['address', { sourceAddress: 'bc1qother' }],
+        ['chain', { chainId: 'litecoin-mainnet' }],
+        ['wallet', { walletId: 'wallet-2' }],
+    ])('approves nothing once another %s is chosen', async (_name, props) => {
+        const { messaging, rerender, result } = await asked({ ticker: 'BTC', more: '202', setAside: '900', back: '300' });
+        rerender(props);
+        expect(result.current.panelProps.topUp).toBeNull();
+        act(() => result.current.panelProps.onContinue('upload-1'));
+        expect(messaging.fileMultipart).toHaveBeenCalledTimes(1);
+    });
+
+    it('approves nothing while coins are missing', async () => {
+        const { messaging, result } = await asked({ ticker: 'BTC', missing: '668' });
+        act(() => result.current.panelProps.onContinue('upload-1'));
+        await waitFor(() => expect(messaging.fileMultipart).toHaveBeenCalledTimes(2));
+        expect(messaging.fileMultipart.mock.calls[1][0].approvedTopUp).toBeUndefined();
+        await waitFor(() => expect(result.current.running).toBe(false));
+    });
+
+    it('leaves with the upload when it is discarded', async () => {
+        const { messaging, result } = await asked({ ticker: 'BTC', missing: '668' });
+        messaging.listPendingFileUploads.mockResolvedValue({ uploads: [route({ id: 'upload-2' })] });
+        act(() => result.current.panelProps.onDiscard('upload-1'));
+        await waitFor(() => expect(result.current.panelProps.topUp).toBeNull());
+    });
+
+    it('asks for the file when another upload is continued', async () => {
+        const { click, messaging, result } = await asked({ ticker: 'BTC', more: '202', setAside: '900', back: '300' });
+        act(() => result.current.panelProps.onContinue('upload-2'));
+        expect(click).toHaveBeenCalledTimes(2);
+        expect(messaging.fileMultipart).toHaveBeenCalledTimes(1);
     });
 });
 

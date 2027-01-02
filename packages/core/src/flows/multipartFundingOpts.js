@@ -18,10 +18,11 @@ function invalid(field) {
  * @param {{address: string, publicKey: string}} opts.source
  * @param {number[]} opts.pieceValues
  * @param {number} opts.rate
+ * @param {object[]} [opts.coins]   the coins it spends, all of them
  * @returns {{pubkey: string, sourceAddress: string, change: string,
  *   customOutputs: Array<{address: string, value: number}>, feePerKb: number}}
  */
-export function multipartFundingEncoderOpts({ source, pieceValues, rate } = {}) {
+export function multipartFundingEncoderOpts({ source, pieceValues, rate, coins } = {}) {
     if (typeof source?.publicKey !== 'string' || !/^(?:02|03)[0-9a-f]{64}$/i.test(source.publicKey)) {
         throw invalid('source.publicKey');
     }
@@ -47,5 +48,6 @@ export function multipartFundingEncoderOpts({ source, pieceValues, rate } = {}) 
         change: source.address,
         customOutputs: pieceValues.map((value) => ({ address: source.address, value })),
         feePerKb: Math.round(rate * 1000),
+        ...(coins ? { utxos: coins, options: { exactInputs: true } } : {}),
     };
 }

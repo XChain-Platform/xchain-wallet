@@ -221,6 +221,7 @@ export async function handleFileMultipart(req, deps) {
             adsVault: vault,
             chainRegistry,
             sdkRegistry,
+            heldCoins: deps.heldCoins,
             onBroadcastFailure,
             waitForTxid: (txid, options) => sdk.waitForAction(txid, options),
             onProgress: (phase) => { if (phase === 'funding-broadcast') paid = true; },

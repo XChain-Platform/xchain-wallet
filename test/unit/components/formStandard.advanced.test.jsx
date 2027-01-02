@@ -242,6 +242,16 @@ describe('Advanced coin input loading', () => {
 });
 
 describe('Advanced choices reach compose', () => {
+    it('names the unfinished upload a coin is set aside for', async () => {
+        const messaging = mount();
+        messaging.getAddressUtxos.mockResolvedValue({ utxos: [{ ...UTXOS[0], setAside: true, forUpload: true }, UTXOS[1]] });
+        fireEvent.click(advancedHeader());
+        await waitFor(() => expect(screen.getByRole('switch', { name: 'Coin control enabled' })).not.toBeDisabled());
+        fireEvent.click(screen.getByRole('switch', { name: 'Coin control enabled' }));
+        expect(screen.getByRole('checkbox', { name: /0\.001 BTC.*Set Aside/ })).toBeDisabled();
+        expect(screen.getByText('Set Aside')).toHaveAttribute('title', 'Set aside for an unfinished upload');
+    });
+
     it('shows a coin set aside for a large send, and never lets it be chosen', async () => {
         const messaging = mount();
         messaging.getAddressUtxos.mockResolvedValue({ utxos: [{ ...UTXOS[0], setAside: true }, UTXOS[1]] });

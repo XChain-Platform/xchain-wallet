@@ -13,7 +13,7 @@ import { checkActivityFirst } from '../alertCopy.js';
 // license (without AGPL source-disclosure terms) is available -
 // contact legal@dankest.llc.
 
-const RESUMABLE_MESSAGE = t('screen.multipartFailureMessage.resumable', {}, 'Your upload is saved under Unfinished uploads. Choose Continue to finish it without paying again.');
+const RESUMABLE_MESSAGE = t('screen.multipartFailureMessage.resumable', {}, 'Your upload is saved under Unfinished uploads. Choose Continue to finish it.');
 
 const FAILURE_MESSAGES = Object.freeze({
     MULTIPART_NOT_ACTIVE: [t('screen.pinned23.multipartUnavailable', undefined, "Multi-part file publishing isn't available on this network yet. Nothing was sent."), false],
@@ -23,6 +23,7 @@ const FAILURE_MESSAGES = Object.freeze({
     FILE_MULTIPART_PENDING_TIMEOUT: [RESUMABLE_MESSAGE, true],
     FILE_MULTIPART_MISMATCH: [t("screen.multipartFailureMessage.FILEMULTIPARTMISMATCH0", {}, "The uploaded parts don't match the file manifest. This upload can't finish, so publish the file again as a new upload."), false],
     FUNDING_OUTPUT_SPENT: [t("screen.multipartFailureMessage.FUNDINGOUTPUTSPENT0", {}, "A funding coin for a missing part has already been spent. Discard this upload."), false],
+    FILE_FEE_TOO_LOW: [`${t('screen.submitFailureMessage.networkFeeTooLow', {}, 'The network rejected this transaction because its fee is too low.')} ${t('screen.multipartFailureMessage.continueSaved', {}, 'Choose Continue under Unfinished uploads to finish your saved upload.')}`, false],
     RESUME_ORIGINAL_MISMATCH: [t("screen.multipartFailureMessage.RESUMEORIGINALMISMATCH0", {}, "Choose the same file you started this upload with."), false],
     RESUME_PLAN_MISMATCH: [t("screen.multipartFailureMessage.RESUMEORIGINALMISMATCH0", {}, "Choose the same file you started this upload with."), false],
     RESUME_SOURCE_MISMATCH: [t("screen.multipartFailureMessage.RESUMESOURCEMISMATCH0", {}, "Continue this upload from the address that started it."), false],

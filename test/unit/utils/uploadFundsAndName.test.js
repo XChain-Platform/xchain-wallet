@@ -12,7 +12,7 @@ import { COMPRESSION_MAX_RATIO } from '../../../packages/core/src/flows/payloadC
 import { spendableCoinCount, spendableCoins } from '../../../packages/core/src/shared/hooks/useUploadFunds.js';
 import { fileNameEnding, fileNameShown, onChainNameError } from '../../../packages/core/src/shared/utils/onChainFileName.js';
 import { storedFileSize } from '../../../packages/core/src/shared/utils/storedFileSize.js';
-import { uploadShortageHelp, uploadShortageMessage } from '../../../packages/core/src/shared/utils/uploadShortage.js';
+import { uploadShortageHelp, uploadShortageMessage, uploadShortageText } from '../../../packages/core/src/shared/utils/uploadShortage.js';
 
 describe('onChainNameError', () => {
     it('takes what the chain takes', () => {
@@ -158,6 +158,13 @@ describe('uploadShortageMessage', () => {
         expect(uploadShortageMessage(new Error(`${refusal.message}; 2 candidate input(s) are reserved by a transaction`), { ticker: 'BTC' })).toBeNull();
         expect(uploadShortageMessage(new Error('Encoder offline'), { ticker: 'BTC', need: 9000, balance: 1 })).toBeNull();
         expect(uploadShortageMessage(null, { ticker: 'BTC' })).toBeNull();
+    });
+
+    it('names the unfinished upload that holds the coins instead of asking for more', () => {
+        const funds = { ticker: 'BTC', need: 9000, balance: 1000, coinsInUpload: true };
+        expect(uploadShortageText(funds)).toBe('This is more than the free coins at this address. The other coins are set aside for an unfinished upload. Open Publish File and choose Continue or Discard, then try again.');
+        expect(uploadShortageText({ ...funds, balance: 0 })).toBe('Every coin at this address is set aside for an unfinished upload. Open Publish File and choose Continue or Discard, then try again.');
+        expect(uploadShortageHelp({ ...funds, covers: 20_480 })).toBe('');
     });
 
     it('names a size only when one is known', () => {

@@ -33,7 +33,7 @@ export function findResumableUpload(records, { walletId, chainId, originalSha256
     return newest;
 }
 
-export function confirmResumePick(record, { fileHash, totalParts, partCapacity, sourceAddress }) {
+export function confirmResumePick(record, { fileHash, totalParts, partCapacity, sourceAddress, chainId }) {
     const sameHash = typeof fileHash === 'string'
         && typeof record.fileHash === 'string'
         && fileHash.toLowerCase() === record.fileHash.toLowerCase();
@@ -46,7 +46,7 @@ export function confirmResumePick(record, { fileHash, totalParts, partCapacity, 
             `Resume plan mismatch: record hash ${record.fileHash}; picked hash ${fileHash}`,
         );
     }
-    if (sourceAddress !== record.sourceAddress) {
+    if (sourceAddress !== record.sourceAddress || (chainId && chainId !== record.chainId)) {
         throw resumeError('RESUME_SOURCE_MISMATCH', 'Resume source address differs');
     }
     return true;

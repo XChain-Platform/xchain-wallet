@@ -33,6 +33,41 @@ function mountWith(native, methods = {}) {
     });
 }
 
+describe('Send while a saved upload sets coins aside', () => {
+    const EVERY = 'Every coin at this address is set aside for an unfinished upload. Open Publish File and choose Continue or Discard, then try again.';
+    const MAX = 'The coins for this payment are set aside for an unfinished upload, so Max has no coins to use. Open Publish File and choose Continue or Discard.';
+
+    it('refuses an address without a free coin with one message', async () => {
+        const messaging = mountWith({ quantity: '0', heldForUpload: '900' }, {
+            quoteMaxSendable: vi.fn().mockResolvedValue({ maxSats: '0', coinsHeld: true, heldForUpload: true }),
+        });
+        await fillNativeSend('0.1');
+        await screen.findByText(EVERY);
+        for (const name of ['Use max available amount', 'Send']) {
+            fireEvent.click(screen.getByRole('button', { name }));
+            await waitFor(() => expect(screen.getByRole('button', { name: 'Use max available amount' })).toBeEnabled());
+            expect(screen.getAllByText(/set aside/)).toHaveLength(1);
+            expect(screen.queryByText(/Amount exceeds|This address holds no BTC|Max has no coins/)).toBeNull();
+        }
+        expect(messaging.composeForConfirm).not.toHaveBeenCalled();
+    });
+
+    it('says why the free coins do not cover an amount', async () => {
+        mountWith({ quantity: '1000000', heldForUpload: '900' });
+        await fillNativeSend('0.1');
+        expect((await screen.findAllByText(/This is more than the free coins at this address\. The other coins are set aside for an unfinished upload\./)).length).toBeGreaterThan(0);
+    });
+
+    it('says why Max has no coins', async () => {
+        mountWith({ quantity: '1000000' }, {
+            quoteMaxSendable: vi.fn().mockResolvedValue({ maxSats: '0', coinsHeld: true, heldForUpload: true }),
+        });
+        await fillNativeSend('0.001');
+        fireEvent.click(screen.getByRole('button', { name: 'Use max available amount' }));
+        expect((await screen.findAllByText(MAX)).length).toBeGreaterThan(0);
+    });
+});
+
 describe('Send while a large send sets coins aside', () => {
     it('says why an address without a free coin cannot pay', async () => {
         mountWith({ quantity: '0', heldForLargeSend: true });

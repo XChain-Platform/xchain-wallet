@@ -147,6 +147,7 @@ import { capRbfToDescriptor } from '@xchain-wallet/core/flows/rbfCap.js';
 import { dataOutputsNeeded, isBareOneOfThreeMultisigOutput } from '@xchain-wallet/core/flows/psbtCarrierOutput.js';
 import { assertWalletUnlockedForReveal } from '@xchain-wallet/core/flows/revealAccess.js';
 import { multipartPairSizes } from '@xchain-wallet/core/flows/uploadMethod.js';
+import { savedPairCoins } from '@xchain-wallet/core/flows/uploadTopUp.js';
 import { createFileRefResolver } from '@xchain-wallet/core/flows/fileRefSource.js';
 import {
     createErrorRingBuffer,
@@ -2029,7 +2030,7 @@ export function createBackgroundHost(deps) {
     async function withSpendClaim(req, deps, run) {
         const chainId = req?.chainId;
         // A bundle sent again names its own first step, whose coins it may use.
-        const route = createRouteClaims(ownSpends, (id) => queuedOutpoints(id, req?.resendsTxid));
+        const route = createRouteClaims(ownSpends, (id) => queuedOutpoints(id, req?.resendsTxid, req?.resumeId));
         let sdk = null;
         try { sdk = deps?.sdkRegistry?.get?.(chainId) ?? null; } catch { sdk = null; }
         const names = soldNames(req?.params);
@@ -2049,9 +2050,14 @@ export function createBackgroundHost(deps) {
             ),
             ...(deps?.sdkRegistry ? {
                 sdkRegistry: claimingSdkRegistry(deps.sdkRegistry, {
-                    onBuilt: (builtChain, builtSdk, psbtHex) => route.claim(builtChain, psbtOutpoints(builtSdk, psbtHex)),
+                    onBuilt: (builtChain, builtSdk, psbtHex, reservation) => (
+                        route.claim(builtChain, psbtOutpoints(builtSdk, psbtHex), reservation)
+                    ),
+                    onHandedBack: (reservation) => route.handedBack(reservation),
                     onSent: (sentChain, txHex) => route.sent(sentChain, rawTxOutpoints(txHex), txidOfRaw(txHex)),
-                    withFreeCoins: withoutLargeSendCoins,
+                    withFreeCoins: (builtChain, builtSdk, params) => (
+                        withoutSetAsideCoins(builtChain, builtSdk, params, req?.resumeId)
+                    ),
                 }),
             } : {}),
         };
@@ -2176,13 +2182,42 @@ export function createBackgroundHost(deps) {
             .map((coin) => ({ ...coin, largeSend: true }));
     }
 
-    async function queuedOutpoints(chainId, exceptTxid = '') {
+    // The coins the signed pairs of saved uploads spend, until those parts are numbered.
+    // An upload whose wallet was removed can never go on, so it holds nothing.
+    async function savedUploadOutpoints(chainId, exceptUpload = '') {
+        const uploads = hostDeps.vault?.pendingFileUploads;
+        if (typeof uploads?.findBy !== 'function') return [];
+        let records;
+        try { records = await uploads.findBy('chainId', chainId); } catch (cause) {
+            throw Object.assign(new Error('Queued transactions could not be checked. Try again.'), {
+                name: 'QueuedSendCheckFailedError',
+                cause,
+            });
+        }
+        const waiting = (Array.isArray(records) ? records : [])
+            .filter((record) => record.id !== exceptUpload && savedPairCoins(record).length > 0);
+        if (waiting.length === 0) return [];
+        const wallets = await knownWalletIds();
+        return waiting.filter((record) => !wallets || wallets.has(record.walletId))
+            .flatMap((record) => savedPairCoins(record).map(({ txid, vout }) => (
+                { txid, vout, address: record.sourceAddress, upload: true }
+            )));
+    }
+
+    // The coins unfinished work of this wallet set aside: free again once it is
+    // finished or given up.
+    async function setAsideOutpoints(chainId, exceptUpload = '') {
+        return [...await largeSendOutpoints(chainId), ...await savedUploadOutpoints(chainId, exceptUpload)];
+    }
+
+    async function queuedOutpoints(chainId, exceptTxid = '', exceptUpload = '') {
         await loadedQueueInventory();
         const live = liveQueuedOutpoints(chainId, exceptTxid);
         const durable = await durableQueuedOutpoints(chainId, exceptTxid);
         return [
             ...live, ...durable,
             ...await largeSendOutpoints(chainId, exceptTxid), ...await sentOutpoints(chainId, exceptTxid),
+            ...await savedUploadOutpoints(chainId, exceptUpload),
         ];
     }
 
@@ -2194,6 +2229,7 @@ export function createBackgroundHost(deps) {
             ...await durableQueuedOutpoints(chainId, exceptTxid),
             ...await largeSendOutpoints(chainId, exceptTxid),
             ...await sentOutpoints(chainId, exceptTxid),
+            ...await savedUploadOutpoints(chainId),
         ];
     }
 
@@ -4331,6 +4367,7 @@ export function createBackgroundHost(deps) {
             return {
                 maxSats: '0', feeSats: '0', inputSats: '0', otherOutputSats: '0', source: 'encoder-quote', coinsHeld: true,
                 ...(err.largeSend ? { heldForLargeSend: true } : {}),
+                ...(err.upload ? { heldForUpload: true } : {}),
                 ...(err.code === CHANGE_NOT_READY_CODE ? { changePending: true } : {}),
             };
         }
@@ -4363,67 +4400,79 @@ export function createBackgroundHost(deps) {
         const free = rows.filter((row) => !taken.has(coinKey(row)));
         if (free.length === rows.length) return null;
         const largeSend = new Set(held.filter((coin) => coin.largeSend).map(coinKey));
+        // An upload's coin that just went out is spent, not set aside.
+        const sent = new Set(held.filter((coin) => coin.sent).map(coinKey));
+        const upload = new Set(held.filter((coin) => coin.upload).map(coinKey).filter((key) => !sent.has(key)));
         // Every coin went out with a send of this wallet, so only its change is missing.
-        const waiting = new Set(held.filter((coin) => !coin.sent).map(coinKey));
+        const waiting = new Set(held.filter((coin) => !coin.sent && !coin.upload).map(coinKey).concat(...upload));
         return {
             free,
             setAside: rows.filter((row) => largeSend.has(coinKey(row))),
+            inUpload: rows.filter((row) => upload.has(coinKey(row))),
             changePending: free.length === 0 && !rows.some((row) => waiting.has(coinKey(row))),
         };
     }
 
-    // The address's spendable outputs split by whether a claim, a queued send or an
-    // unfinished large send holds them, or null when nothing is held there (the
+    // The address's spendable outputs split by whether a claim, a queued send, an
+    // unfinished large send or a saved upload holds them, or null when nothing is held there (the
     // encoder then selects as usual).
     async function heldCoinsAt(chainId, address, sdkRegistry) {
         const held = [...await ownSpends.heldOutpoints(chainId), ...await queuedOutpoints(chainId)];
         return held.length === 0 ? null : splitCoins(held, address, sdkOf(sdkRegistry, chainId));
     }
 
-    function coinsSetAsideError(which) {
-        return Object.assign(new Error(coinsSetAsideMessage(which)), { name: COINS_HELD_NAME, largeSend: true });
+    // `holder` is what set the coins aside: 'largeSend' or 'upload'.
+    function coinsSetAsideError(which, holder) {
+        return Object.assign(new Error(coinsSetAsideMessage(which, holder)), { name: COINS_HELD_NAME, [holder]: true });
     }
 
-    // Leave the coins an unfinished large send set aside out of a build that lets
-    // the encoder choose its coins. A build that names its coins stays as it is.
-    async function withoutLargeSendCoins(chainId, sdk, params) {
+    // Refuse coins that are named when one of them is set aside.
+    async function assertNoneSetAside(chainId, named) {
+        const keys = new Set(named.map(coinKey));
+        const taken = (await setAsideOutpoints(chainId)).find((coin) => keys.has(coinKey(coin)));
+        if (taken) throw coinsSetAsideError('chosen', taken.upload ? 'upload' : 'largeSend');
+    }
+
+    // Leave the coins that are set aside out of a build that lets the encoder choose
+    // its coins. A build that names its coins stays as it is.
+    async function withoutSetAsideCoins(chainId, sdk, params, exceptUpload) {
         const address = params?.sourceAddress ?? params?.pubkey;
         if (!address || Array.isArray(params.utxos) || params.options?.envelopeCommitHex) return params;
-        const held = (await largeSendOutpoints(chainId)).filter((coin) => coin.address === address);
+        const held = (await setAsideOutpoints(chainId, exceptUpload)).filter((coin) => coin.address === address);
         const coins = await splitCoins(held, address, sdk);
         if (!coins) return params;
-        if (coins.free.length === 0) throw coinsSetAsideError('all');
+        if (coins.free.length === 0) throw heldCoinsError(coins);
         return { ...params, utxos: coins.free };
     }
 
     // An unsigned transaction made here is signed elsewhere, so nothing claims its
-    // coins later. Keep the ones an unfinished large send set aside out of it.
+    // coins later. Keep the ones that are set aside out of it.
     function exportSdkRegistry(sdkRegistry) {
         return claimingSdkRegistry(sdkRegistry, {
             onBuilt: async () => {},
             onSent: async () => {},
             withFreeCoins: async (chainId, sdk, params) => {
-                if (Array.isArray(params?.utxos)) {
-                    const setAside = new Set((await largeSendOutpoints(chainId)).map(coinKey));
-                    if (params.utxos.some((coin) => setAside.has(coinKey(coin)))) throw coinsSetAsideError('chosen');
-                }
-                return withoutLargeSendCoins(chainId, sdk, params);
+                if (Array.isArray(params?.utxos)) await assertNoneSetAside(chainId, params.utxos);
+                return withoutSetAsideCoins(chainId, sdk, params);
             },
         });
     }
 
-    // Name the unfinished large send when the coins it set aside are what an
-    // action is short of. Every other refusal keeps its own words, and so does one
+    // Name the unfinished large send or upload when the coins it set aside are what
+    // an action is short of. Every other refusal keeps its own words, and so does one
     // for coins the person chose: the free ones were not all counted.
-    async function namingSetAsideCoins(err, chainId, { from, utxos }, sdkRegistry) {
-        const address = typeof from === 'string' ? from : from?.address;
-        const quote = insufficientFundsQuote(err);
+    async function namingSetAsideCoins(err, chainId, { from, sourceAddress, utxos, resumeId }, sdkRegistry) {
+        const address = typeof from === 'string' ? from : from?.address ?? sourceAddress;
+        const quote = insufficientFundsQuote(err, { feeOnly: true });
         if (!quote || !address || utxos?.length > 0) return err;
         try {
-            const held = (await largeSendOutpoints(chainId)).filter((coin) => coin.address === address);
-            const setAside = (await splitCoins(held, address, sdkOf(sdkRegistry, chainId)))?.setAside ?? [];
-            const sats = setAside.reduce((sum, row) => sum + BigInt(row.value), 0n);
-            return sats > 0n && quote.available + sats >= quote.outputs + quote.fee ? coinsSetAsideError('rest') : err;
+            const held = (await setAsideOutpoints(chainId, resumeId)).filter((coin) => coin.address === address);
+            const coins = await splitCoins(held, address, sdkOf(sdkRegistry, chainId));
+            const [largeSend, upload] = [coins?.setAside, coins?.inUpload]
+                .map((rows) => (rows ?? []).reduce((sum, row) => sum + BigInt(row.value), 0n));
+            const lack = quote.outputs + quote.fee - quote.available;
+            if (largeSend > 0n && largeSend >= lack) return coinsSetAsideError('rest', 'largeSend');
+            return upload > 0n && largeSend + upload >= lack ? coinsSetAsideError('rest', 'upload') : err;
         } catch {
             return err;
         }
@@ -4464,8 +4513,9 @@ export function createBackgroundHost(deps) {
         return next;
     }
 
-    function heldCoinsError({ setAside, changePending }) {
-        if (setAside.length > 0) return coinsSetAsideError('all');
+    function heldCoinsError({ setAside, inUpload, changePending }) {
+        if (setAside.length > 0) return coinsSetAsideError('all', 'largeSend');
+        if (inUpload.length > 0) return coinsSetAsideError('all', 'upload');
         if (changePending) {
             return Object.assign(new Error(changeNotReadyMessage()), { name: COINS_HELD_NAME, code: CHANGE_NOT_READY_CODE });
         }
@@ -4477,8 +4527,7 @@ export function createBackgroundHost(deps) {
 
     async function withoutHeldCoins(chainId, address, encoderOpts, sdkRegistry) {
         if (Array.isArray(encoderOpts.utxos)) {
-            const setAside = new Set((await largeSendOutpoints(chainId)).map(coinKey));
-            if (encoderOpts.utxos.some((coin) => setAside.has(coinKey(coin)))) throw coinsSetAsideError('chosen');
+            await assertNoneSetAside(chainId, encoderOpts.utxos);
             return encoderOpts;
         }
         const coins = await heldCoinsAt(chainId, address, sdkRegistry);
@@ -7875,6 +7924,10 @@ export function createBackgroundHost(deps) {
         return handleFileMultipart(req, {
             publishMultipartFile,
             multipartSizesFor: multipartPairSizes,
+            heldCoins: async () => [
+                ...await ownSpends.heldOutpoints(req?.chainId),
+                ...await queuedOutpoints(req?.chainId, '', req?.resumeId),
+            ],
             signer: await sessionSigner(req, vault, signerPool),
             vault,
             chainRegistry,
@@ -9007,7 +9060,7 @@ export function createBackgroundHost(deps) {
         const coins = await heldCoinsAt(chainId, address, sdkRegistry);
         // The netted balance already took off what the sends that went out spent.
         if (!coins || coins.changePending) return shape;
-        const { free, setAside } = coins;
+        const { free, setAside, inUpload } = coins;
         let freeSats = 0n;
         let offered;
         try {
@@ -9034,6 +9087,10 @@ export function createBackgroundHost(deps) {
                 ...native,
                 quantity: freeSats.toString(),
                 ...(setAside.length > 0 ? { heldForLargeSend: true } : {}),
+                // How much an unfinished upload holds, so a form can say what would be free.
+                ...(inUpload.length > 0 ? {
+                    heldForUpload: String(inUpload.reduce((sum, row) => sum + BigInt(row.value), 0n)),
+                } : {}),
             },
         };
     }
@@ -9054,16 +9111,19 @@ export function createBackgroundHost(deps) {
         return markingSetAsideCoins(await sdk.getUTXOs(address), chainId);
     });
 
-    // Name the coins an unfinished large send set aside, so coin control does not
+    // Name the coins that are set aside, so coin control does not
     // offer them. Without that record the list stays as it is: the build still
     // refuses such a coin.
     async function markingSetAsideCoins(answer, chainId) {
         const rows = Array.isArray(answer) ? answer : answer?.utxos;
         if (!Array.isArray(rows)) return answer;
         let setAside;
-        try { setAside = new Set((await largeSendOutpoints(chainId)).map(coinKey)); } catch { return answer; }
+        try { setAside = new Map((await setAsideOutpoints(chainId)).map((coin) => [coinKey(coin), coin])); } catch { return answer; }
         if (setAside.size === 0) return answer;
-        const marked = rows.map((row) => (setAside.has(coinKey(row)) ? { ...row, setAside: true } : row));
+        const marked = rows.map((row) => {
+            const coin = setAside.get(coinKey(row));
+            return coin ? { ...row, setAside: true, ...(coin.upload ? { forUpload: true } : {}) } : row;
+        });
         return Array.isArray(answer) ? marked : { ...answer, utxos: marked };
     }
 

@@ -438,6 +438,8 @@ const messages = {
     "components.multipartUploadPanel.partsAndTransactions": "Частей: {parts}, транзакций: {transactions}",
     "components.multipartUploadPanel.partsUploaded": "Загружено частей: {done} из {total}",
     "components.multipartUploadPanel.chooseSameFile": "Выберите тот же файл, чтобы продолжить эту загрузку.",
+    "components.multipartUploadPanel.continueCost": "Чтобы продолжить, с этого адреса нужно ещё {more} {ticker} сверх уже зарезервированных {setAside} {ticker}. Из этой суммы около {back} {ticker} вернётся, когда загрузка завершится.",
+    "components.multipartUploadPanel.continueShort": "Недостаточно {ticker}, чтобы завершить эту загрузку. Пополните этот адрес на {missing} {ticker} и снова нажмите «Продолжить».",
     "components.multipartUploadPanel.resumeFileLabel": "Выберите файл для продолжения",
     "components.multipartUploadPanel.discard": "Отбросить ({paid})",
     "components.multipartUploadPanel.unfinishedUploads": "Незавершённые загрузки",

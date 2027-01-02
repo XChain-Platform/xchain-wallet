@@ -12,6 +12,7 @@
 // for it, before Publish (the form's own sums) and after (the encoder's refusal).
 
 import { satsToCoinDecimal } from '../../flows/feeEstimate.js';
+import { coinsSetAsideMessage } from '../../flows/inputLiveness.js';
 import { encoderErrorCode } from '../../sdk/encoderErrorCode.js';
 import { INSUFFICIENT_RE } from '../../sdk/encoderFieldMatch.js';
 import { t } from '../../i18n/index.js';
@@ -27,8 +28,9 @@ export function leastWorthNaming({ need, least }) {
     return least > 0 && least < need * 0.95 ? least : null;
 }
 
-/** What the address must hold for the upload and what it holds. */
-export function uploadShortageText({ need, least = null, balance, ticker }) {
+/** What the address must hold for the upload and what it holds, or what holds the rest of its coins. */
+export function uploadShortageText({ need, least = null, balance, ticker, coinsInUpload = false }) {
+    if (coinsInUpload) return coinsSetAsideMessage(balance > 0 ? 'rest' : 'all', 'upload');
     const [needed, have] = [need, balance].map(satsToCoinDecimal);
     return least === null
         ? t('uploadFunds.short', { need: needed, have, ticker })
@@ -36,7 +38,8 @@ export function uploadShortageText({ need, least = null, balance, ticker }) {
 }
 
 /** What helps, with the size that fits when it is known. */
-export function uploadShortageHelp({ covers = null, ticker }) {
+export function uploadShortageHelp({ covers = null, ticker, coinsInUpload = false }) {
+    if (coinsInUpload) return '';
     return covers
         ? t('uploadFunds.helpSize', { size: formatBytes(covers, { limit: true }), ticker })
         : t('uploadFunds.help', { ticker });

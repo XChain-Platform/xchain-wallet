@@ -8,6 +8,7 @@ import {
     assertOutputsAccounted,
     assertSelfFundingBuild,
     assertSpendBound,
+    assertSpendsOnlyOutpoint,
 } from '../../../../packages/core/src/flows/buildGuards/ownSpend.js';
 
 const OWN = 'bcrt1qown';
@@ -124,6 +125,26 @@ describe('assertSpendBound', () => {
                 decomposePsbt, psbtHex: 'p', outpoint: FUNDING, ownAddresses: [OWN], label: 'batch',
             }))).toBe('pays-unrequested-output');
         }
+    });
+});
+
+describe('assertSpendsOnlyOutpoint with added coins', () => {
+    const coin = (n) => ({ txid: String(n).repeat(64), vout: n });
+    const input = ({ txid, vout }) => ({ prevTxHash: txid, prevTxIndex: vout });
+    const check = (inputs, added) => reasonOf(() => assertSpendsOnlyOutpoint({ inputs: inputs.map(input) }, coin(1), 'commit', added));
+
+    it('passes the funding coin followed by exactly the coins added to it', () => {
+        expect(check([coin(1), coin(2), coin(3)], [coin(2), coin(3)])).toBeNull();
+    });
+
+    it.each([
+        ['a coin nobody added', [coin(1), coin(2), coin(4)], [coin(2)]],
+        ['another coin in its place', [coin(1), coin(4)], [coin(2)]],
+        ['no funding coin', [coin(2)], [coin(2)]],
+        ['an added coin left out', [coin(1)], [coin(2)]],
+        ['an added coin nobody asked for', [coin(1), coin(2)], []],
+    ])('refuses %s', (_name, inputs, added) => {
+        expect(check(inputs, added)).toBe('spends-unplanned-input');
     });
 });
 

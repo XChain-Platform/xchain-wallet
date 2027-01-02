@@ -109,14 +109,41 @@ function renderedSats(value) {
     return value <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(value) : value.toString();
 }
 
+function unsignedTxAt(cursor) {
+    if (bytesToHex(cursor.take(5)) !== '70736274ff') throw new Error('PSBT magic is invalid');
+    const unsignedBytes = mapValue(cursor.map(), 0x00);
+    if (!unsignedBytes) throw new Error('PSBT has no unsigned transaction');
+    return unsignedBytes;
+}
+
+// The size of a P2PKH unlocking script: a signature push and a compressed key push.
+const SIGNATURE_FILLER = `48${'00'.repeat(72)}21${'00'.repeat(33)}`;
+
+/**
+ * The transaction a PSBT holds, before anything is signed. `filled` puts bytes of a
+ * signature's size into every input, for a reader that only prices signed bytes.
+ */
+export function unsignedTxHex(psbtHex, { filled = false } = {}) {
+    const bytes = unsignedTxAt(new Cursor(hexToBytes(psbtHex)));
+    if (!filled) return bytesToHex(bytes);
+    const cursor = new Cursor(bytes);
+    let out = bytesToHex(cursor.take(4));
+    const from = cursor.offset;
+    const inputs = cursor.compactSize();
+    out += bytesToHex(bytes.subarray(from, cursor.offset));
+    for (let index = 0; index < inputs; index += 1) {
+        out += bytesToHex(cursor.take(36));
+        cursor.take(cursor.compactSize());
+        out += (SIGNATURE_FILLER.length / 2).toString(16) + SIGNATURE_FILLER + bytesToHex(cursor.take(4));
+    }
+    return out + bytesToHex(cursor.take(bytes.length - cursor.offset));
+}
+
 function psbtFeeParts(value) {
     const bytes = psbtBytes(value);
     if (!bytes) return null;
     const cursor = new Cursor(bytes);
-    if (bytesToHex(cursor.take(5)) !== '70736274ff') throw new Error('PSBT magic is invalid');
-    const globalMap = cursor.map();
-    const unsignedBytes = mapValue(globalMap, 0x00);
-    if (!unsignedBytes) throw new Error('PSBT has no unsigned transaction');
+    const unsignedBytes = unsignedTxAt(cursor);
     const unsignedHex = bytesToHex(unsignedBytes);
     const parsed = readSignedRawTx(unsignedHex);
     const inputMaps = parsed.tx.inputs.map(() => cursor.map());

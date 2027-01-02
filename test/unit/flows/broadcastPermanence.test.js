@@ -7,6 +7,7 @@ import { describe, it, expect } from 'vitest';
 import {
     classifyBroadcastFailure,
     isAlreadyOnNetworkRejection,
+    isFeeTooLowRejection,
     isSpendConflictRejection,
     broadcastFailureKindFromError,
     BROADCAST_FAILED_PERMANENT_NAME,
@@ -97,6 +98,18 @@ describe('classifyBroadcastFailure', () => {
     it('defaults ambiguous failures to TRANSIENT (keep the signed tx recoverable)', () => {
         expect(classifyBroadcastFailure(new Error('something weird happened'))).toBe('transient');
         expect(classifyBroadcastFailure(null)).toBe('transient');
+    });
+});
+
+describe('isFeeTooLowRejection', () => {
+    it.each([
+        ['min relay fee not met, 100 < 200', true],
+        ['mempool min fee not met', true],
+        ['feePerKb 1000 base units/kB produces fee 400, below the node relay minimum 800 base units for a ~400-byte transaction', true],
+        ['bad-txns-inputs-missingorspent', false],
+        ['socket hang up', false],
+    ])('%s: %s', (message, expected) => {
+        expect(isFeeTooLowRejection(new Error(message))).toBe(expected);
     });
 });
 

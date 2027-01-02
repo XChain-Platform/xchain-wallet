@@ -65,18 +65,18 @@ function assertCarrierLegsBound(ctx, decoded, carrierScripts, label) {
 }
 
 /**
- * Refuse a piece commit unless it spends only the piece's funding output and
- * pays only wallet change plus this lane's carrier.
+ * Refuse a piece commit unless it spends only the piece's funding output, beside
+ * the coins added to it, and pays only wallet change plus this lane's carrier.
  *
  * @param {{ sdk: any, lane: 'envelope'|'standard', source: { address: string },
- *   fundingOutput: { txid: string, vout: number } }} ctx
+ *   fundingOutput: { txid: string, vout: number }, addedCoins?: Array<{ txid: string, vout: number }> }} ctx
  * @param {{ kind: string }} input
  * @param {{ psbt: string, carrierScripts?: string[] }} encoded
  */
 export function assertPieceCommitBuild(ctx, input, encoded) {
     const label = labelOf(input);
     const decoded = decodeBuild(decomposerOf(ctx), encoded?.psbt, label);
-    assertSpendsOnlyOutpoint(decoded, ctx.fundingOutput, label);
+    assertSpendsOnlyOutpoint(decoded, ctx.fundingOutput, label, ctx.addedCoins);
     if (ctx.lane === 'envelope') {
         assertOutputsAccounted(decoded, {
             ownAddresses: [ctx.source.address],

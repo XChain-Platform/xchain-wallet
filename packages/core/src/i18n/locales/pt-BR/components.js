@@ -420,6 +420,8 @@ const messages = {
     'components.multipartUploadPanel.partsAndTransactions': '{parts} partes, {transactions} transações',
     'components.multipartUploadPanel.partsUploaded': '{done} de {total} partes enviadas',
     'components.multipartUploadPanel.chooseSameFile': 'Escolha o mesmo arquivo para continuar este envio.',
+    'components.multipartUploadPanel.continueCost': 'Continuar precisa de mais {more} {ticker} deste endereço, além dos {setAside} {ticker} já reservados. Cerca de {back} {ticker} do total voltam quando o envio terminar.',
+    'components.multipartUploadPanel.continueShort': 'Não há {ticker} suficiente para terminar este envio. Adicione {missing} {ticker} a este endereço e escolha Continuar de novo.',
     'components.multipartUploadPanel.resumeFileLabel': 'Escolha o arquivo para retomar',
     'components.multipartUploadPanel.discard': 'Descartar ({paid})',
     'components.multipartUploadPanel.unfinishedUploads': 'Envios inacabados',
