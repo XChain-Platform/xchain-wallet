@@ -37,7 +37,7 @@ export function queuedSpendOf(coin) {
     return tx.toHex();
 }
 
-export function chainedSends(coin) {
+export function chainedSends(coin, { uploads = [] } = {}) {
     const chainId = `${coin}-regtest`;
     const nativeTicker = { bitcoin: 'BTC', litecoin: 'LTC', dogecoin: 'DOGE' }[coin];
     const descriptor = {
@@ -84,6 +84,7 @@ export function chainedSends(coin) {
             }]),
             signers: collection(),
             pendingTxs: collection(),
+            pendingFileUploads: collection(uploads),
             settings: { get: async () => settings, put: async () => {} },
         },
         chainRegistry: {

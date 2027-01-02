@@ -516,6 +516,8 @@ const messages = {
     'components.multipartUploadPanel.partsAndTransactions': '{parts} parts, {transactions} transactions',
     'components.multipartUploadPanel.partsUploaded': '{done} of {total} parts uploaded',
     'components.multipartUploadPanel.chooseSameFile': 'Choose the same file to continue this upload.',
+    'components.multipartUploadPanel.continueCost': 'Continue needs {more} {ticker} more from this address, on top of the {setAside} {ticker} already set aside. About {back} {ticker} of it comes back when the upload is done.',
+    'components.multipartUploadPanel.continueShort': 'Not enough {ticker} to finish this upload. Add {missing} {ticker} to this address, then choose Continue again.',
     'components.multipartUploadPanel.resumeFileLabel': 'Choose the file to resume',
     'components.multipartUploadPanel.discard': 'Discard ({paid})',
     'components.multipartUploadPanel.unfinishedUploads': 'Unfinished uploads',

@@ -81,7 +81,8 @@ export function useRunningFileUpload({ messaging, walletId, pollMs = 2000 }) {
         schedulePoll(session, sessionRef, mountedRef, setPanel);
         try {
             const reply = await messaging.fileMultipart(request);
-            if (activeSession(session, sessionRef, mountedRef)) setResult(reply);
+            // An answer that only asks for more coins is not a finished upload.
+            if (!reply?.topUp && activeSession(session, sessionRef, mountedRef)) setResult(reply);
             return reply;
         } catch (cause) {
             console.error('Multipart file upload failed:', cause); // eslint-disable-line no-console

@@ -123,9 +123,9 @@ export function createOwnSpendLedger({ store, now = () => Date.now(), holdMs = O
          *
          * @param {string} chainId
          * @param {Array<{ txid: string, vout: number }>} outpoints
-         * @param {{ queued?: Array<{ txid: string, vout: number, largeSend?: boolean }>, queuedNames?: string[], txid?: string, names?: string[] }} [opts]
+         * @param {{ queued?: Array<{ txid: string, vout: number, largeSend?: boolean, upload?: boolean }>, queuedNames?: string[], txid?: string, names?: string[] }} [opts]
          *   `queued`: outpoints of signed transactions waiting in the broadcast
-         *   queue, and the coins an unfinished large send set aside, marked `largeSend`; `txid`: the transaction being sent, whose own earlier claims pass
+         *   queue, and the coins an unfinished large send or upload set aside, marked `largeSend` or `upload`; `txid`: the transaction being sent, whose own earlier claims pass
          * @returns {Promise<string>} the claim id, '' when there was nothing to claim
          */
         async claim(chainId, outpoints, {
@@ -150,13 +150,16 @@ export function createOwnSpendLedger({ store, now = () => Date.now(), holdMs = O
                 err.name = flows.NAME_SALE_IN_FLIGHT_NAME;
                 throw err;
             }
-            const setAside = new Set();
+            const setAside = new Map();
             for (const o of Array.isArray(queued) ? queued : []) {
-                (o.largeSend ? setAside : keys).add(keyOf(chainId, o.txid, o.vout));
+                const key = keyOf(chainId, o.txid, o.vout);
+                if (o.largeSend || o.upload) setAside.set(key, o.upload ? 'upload' : 'largeSend');
+                else keys.add(key);
             }
             const spent = coins.filter((o) => keys.has(keyOf(chainId, o.txid, o.vout)));
-            if (spent.length === 0 && coins.some((o) => setAside.has(keyOf(chainId, o.txid, o.vout)))) {
-                const err = new Error(flows.coinsSetAsideMessage('chosen'));
+            const holder = coins.map((o) => setAside.get(keyOf(chainId, o.txid, o.vout))).find(Boolean);
+            if (spent.length === 0 && holder) {
+                const err = new Error(flows.coinsSetAsideMessage('chosen', holder));
                 err.name = flows.COINS_HELD_NAME;
                 throw err;
             }
@@ -209,7 +212,7 @@ export function createOwnSpendLedger({ store, now = () => Date.now(), holdMs = O
             }
             await persist();
         },
-        /** The coins that live claims on this chain hold; `sent` when that send went out. */
+        /** The coins that live claims on this chain hold; `sent` when that send went out, `sentBy` names it. */
         async heldOutpoints(chainId) {
             await hydrated;
             const at = now();
@@ -218,7 +221,7 @@ export function createOwnSpendLedger({ store, now = () => Date.now(), holdMs = O
                 .filter((e) => e.until > at && e.key.startsWith(prefix))
                 .map((e) => {
                     const [txid, vout] = e.key.slice(prefix.length).split(':');
-                    return { txid, vout: Number(vout), ...(e.sent ? { sent: true } : {}) };
+                    return { txid, vout: Number(vout), ...(e.sent ? { sent: true } : {}), ...(e.sent && e.txid ? { sentBy: e.txid } : {}) };
                 });
         },
         /** The send ended without a broadcast: free its inputs. */
@@ -242,15 +245,16 @@ export function createOwnSpendLedger({ store, now = () => Date.now(), holdMs = O
  * @param {(chainId: string) => Promise<Array<{ txid: string, vout: number }>>} queuedOutpoints
  */
 export function createRouteClaims(ledger, queuedOutpoints) {
-    /** @type {Array<{ id: string, keys: Set<string>, sent: boolean }>} */
+    /** @type {Array<{ id: string, keys: Set<string>, sent: boolean, reservation?: string }>} */
     const claims = [];
     const routeKeys = new Set();
     return {
         /**
          * @param {string} chainId
          * @param {Array<{ txid: string, vout: number }>} outpoints
+         * @param {string} [reservation]  the encoder's name for the build, when it can be handed back
          */
-        async claim(chainId, outpoints) {
+        async claim(chainId, outpoints, reservation) {
             const fresh = (Array.isArray(outpoints) ? outpoints : [])
                 .filter((o) => !routeKeys.has(keyOf(chainId, o.txid, o.vout)));
             if (fresh.length === 0) return;
@@ -258,7 +262,7 @@ export function createRouteClaims(ledger, queuedOutpoints) {
             if (!id) return;
             const keys = new Set(fresh.map((o) => keyOf(chainId, o.txid, o.vout)));
             for (const key of keys) routeKeys.add(key);
-            claims.push({ id, keys, sent: false });
+            claims.push({ id, keys, sent: false, reservation });
         },
         /**
          * A transaction of the route went out: its claims hold from here.
@@ -274,6 +278,14 @@ export function createRouteClaims(ledger, queuedOutpoints) {
                 entry.sent = true;
                 await ledger.keep(entry.id, txid);
             }
+        },
+        /** A build was handed back to the encoder unsigned: free the coins it claimed. */
+        async handedBack(reservation) {
+            const at = claims.findIndex((entry) => reservation && entry.reservation === reservation && !entry.sent);
+            if (at < 0) return;
+            const [entry] = claims.splice(at, 1);
+            entry.keys.forEach((key) => routeKeys.delete(key));
+            await ledger.release(entry.id);
         },
         /** The route ended: keep every claim if it went out, else free the ones nothing sent. */
         async settle(wentOut) {
@@ -294,12 +306,15 @@ export function createRouteClaims(ledger, queuedOutpoints) {
  *
  * @param {any} registry
  * @param {{
- *   onBuilt: (chainId: string, sdk: any, psbtHex: unknown) => Promise<void>,
+ *   onBuilt: (chainId: string, sdk: any, psbtHex: unknown, reservation?: string) => Promise<void>,
+ *   onHandedBack?: (reservation: string) => Promise<void>,
  *   onSent: (chainId: string, txHex: string) => Promise<void>,
  *   withFreeCoins?: (chainId: string, sdk: any, params: any) => Promise<any>,
  * }} hooks  `withFreeCoins` returns the build request without the coins that are set aside
  */
-export function claimingSdkRegistry(registry, { onBuilt, onSent, withFreeCoins = async (_chainId, _sdk, params) => params }) {
+export function claimingSdkRegistry(registry, {
+    onBuilt, onSent, onHandedBack, withFreeCoins = async (_chainId, _sdk, params) => params,
+}) {
     if (!registry || typeof registry.get !== 'function') return registry;
     /** @type {Map<string, { sdk: any, view: any }>} */
     const views = new Map();
@@ -313,9 +328,14 @@ export function claimingSdkRegistry(registry, { onBuilt, onSent, withFreeCoins =
         const watched = Object.create(encoder);
         watched.createTx = async (params) => {
             const built = await encoder.createTx(await withFreeCoins(chainId, sdk, params));
-            await onBuilt(chainId, sdk, built?.psbt);
+            await onBuilt(chainId, sdk, built?.psbt, built?.reservation?.id);
             return built;
         };
+        if (onHandedBack && typeof encoder.releaseInputs === 'function') {
+            watched.releaseInputs = async (reservation) => {
+                try { return await encoder.releaseInputs(reservation); } finally { await onHandedBack(reservation); }
+            };
+        }
         if (typeof encoder.broadcastTx === 'function') {
             watched.broadcastTx = async (txHex) => {
                 let sent;

@@ -29,7 +29,8 @@ function validateWait({ txid, timeoutMs, pollMs, sleep, now, dropGraceMs }) {
     if (!Number.isFinite(dropGraceMs) || dropGraceMs < 0) throw invalidWaitError('dropGraceMs');
 }
 
-function notConfirmedError({ chainState, txid }) {
+/** The error that keeps an upload whose funding is not confirmed. */
+export function notConfirmedError({ chainState, txid }) {
     const message = `The upload is saved, but funding transaction ${txid} is not confirmed. Do not pay again.`;
     const err = new Error(message);
     err.name = 'FileFundingNotConfirmedError';

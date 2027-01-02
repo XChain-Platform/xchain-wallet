@@ -137,6 +137,9 @@ const POLICY_REFUSAL_PATTERNS = [
     /min relay fee/i, /insufficient priority/i, /rate.?limit/i, /maxfeerate/i, /warming up/i,
 ];
 
+// A rate under the node's minimum, in the node's words and in the encoder's.
+const FEE_TOO_LOW_PATTERNS = [/mempool min fee/i, /min relay fee/i, /below the node relay minimum/i];
+
 // The encoder's message when it recognised no reject text, and the text each
 // structured `node_reason` stands for, so both spellings reach the same patterns.
 const GENERIC_BROADCAST_MESSAGE = /transaction broadcast failed/i;
@@ -233,6 +236,17 @@ export function classifyBroadcastFailure(err, { spendsOwnCommit = false } = {}) 
 export function isSpendConflictRejection(err) {
     const reason = extractReason(err);
     return SPEND_CONFLICT_PATTERNS.some((re) => re.test(reason));
+}
+
+/**
+ * Report whether the encoder or the node turned a transaction away because its rate
+ * is under what the network takes right now.
+ *
+ * @param {unknown} err
+ * @returns {boolean}
+ */
+export function isFeeTooLowRejection(err) {
+    return FEE_TOO_LOW_PATTERNS.some((re) => re.test(extractReason(err)));
 }
 
 /** The reason a replacement keeps once its original confirmed: it was broadcast, and lost. */

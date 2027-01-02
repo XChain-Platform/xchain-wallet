@@ -509,6 +509,8 @@ const messages = {
     'components.multipartUploadPanel.partsAndTransactions': "파일 조각 {parts}개, 거래 {transactions}개",
     'components.multipartUploadPanel.partsUploaded': "{total}개 조각 중 {done}개 업로드됨",
     'components.multipartUploadPanel.chooseSameFile': "이 업로드를 계속하려면 동일한 파일을 선택하세요.",
+    'components.multipartUploadPanel.continueCost': "계속하려면 이미 떼어 둔 {setAside} {ticker} 외에 이 주소에서 {more} {ticker}이(가) 더 필요합니다. 업로드가 끝나면 그중 약 {back} {ticker}이(가) 돌아옵니다.",
+    'components.multipartUploadPanel.continueShort': "이 업로드를 마치기에 {ticker}이(가) 부족합니다. 이 주소에 {missing} {ticker}을(를) 추가한 다음 계속을 다시 선택하세요.",
     'components.multipartUploadPanel.resumeFileLabel': "재개할 파일을 선택하세요",
     'components.multipartUploadPanel.discard': "폐기({paid})",
     'components.multipartUploadPanel.unfinishedUploads': "완료되지 않은 업로드",

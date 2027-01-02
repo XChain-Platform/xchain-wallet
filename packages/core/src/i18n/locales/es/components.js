@@ -435,6 +435,8 @@ const messages = {
     'components.multipartUploadPanel.partsAndTransactions': '{parts} partes, {transactions} transacciones',
     'components.multipartUploadPanel.partsUploaded': '{done} de {total} partes subidas',
     'components.multipartUploadPanel.chooseSameFile': 'Elige el mismo archivo para continuar esta subida.',
+    'components.multipartUploadPanel.continueCost': 'Continuar necesita {more} {ticker} más de esta dirección, además de los {setAside} {ticker} ya reservados. De todo ello vuelven unos {back} {ticker} cuando termine la subida.',
+    'components.multipartUploadPanel.continueShort': 'No hay suficiente {ticker} para terminar esta subida. Añade {missing} {ticker} a esta dirección y vuelve a elegir Continuar.',
     'components.multipartUploadPanel.resumeFileLabel': 'Elige el archivo para reanudar',
     'components.multipartUploadPanel.discard': 'Descartar ({paid})',
     'components.multipartUploadPanel.unfinishedUploads': 'Subidas sin terminar',

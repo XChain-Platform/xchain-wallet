@@ -143,13 +143,13 @@ describe('the mark of a send that went out', () => {
         expect(await createOwnSpendLedger({ store }).heldOutpoints('bitcoin-mainnet')).toEqual(coins);
 
         await ledger.keep(claim);
-        expect(await ledger.heldOutpoints('bitcoin-mainnet')).toEqual([{ ...coins[0], sent: true }]);
-        expect(await createOwnSpendLedger({ store }).heldOutpoints('bitcoin-mainnet')).toEqual([{ ...coins[0], sent: true }]);
+        expect(await ledger.heldOutpoints('bitcoin-mainnet')).toEqual([{ ...coins[0], sent: true, sentBy: 'signed-not-sent' }]);
+        expect(await createOwnSpendLedger({ store }).heldOutpoints('bitcoin-mainnet')).toEqual([{ ...coins[0], sent: true, sentBy: 'signed-not-sent' }]);
     });
 
     it('is set when a queued send goes out later', async () => {
         const ledger = createOwnSpendLedger();
         await ledger.hold('bitcoin-mainnet', coins, 'tx-q');
-        expect(await ledger.heldOutpoints('bitcoin-mainnet')).toEqual([{ ...coins[0], sent: true }]);
+        expect(await ledger.heldOutpoints('bitcoin-mainnet')).toEqual([{ ...coins[0], sent: true, sentBy: 'tx-q' }]);
     });
 });

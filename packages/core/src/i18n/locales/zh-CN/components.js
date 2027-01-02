@@ -435,6 +435,8 @@ const messages = {
     'components.multipartUploadPanel.partsAndTransactions': '{parts} 个分段，{transactions} 笔交易',
     'components.multipartUploadPanel.partsUploaded': '已上传 {done}/{total} 个分段',
     'components.multipartUploadPanel.chooseSameFile': '选择同一文件以继续上传。',
+    'components.multipartUploadPanel.continueCost': '继续上传需要从此地址再取 {more} {ticker}，此外已预留 {setAside} {ticker}。上传完成后，其中约 {back} {ticker} 会退回。',
+    'components.multipartUploadPanel.continueShort': '{ticker} 不足，无法完成此上传。请向此地址充入 {missing} {ticker}，然后再次选择“继续”。',
     'components.multipartUploadPanel.resumeFileLabel': '选择要继续上传的文件',
     'components.multipartUploadPanel.discard': '丢弃（已支付 {paid}）',
     'components.multipartUploadPanel.unfinishedUploads': '未完成的上传',

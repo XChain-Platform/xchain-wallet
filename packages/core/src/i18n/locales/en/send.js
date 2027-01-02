@@ -20,6 +20,7 @@ const messages = {
     'send.max.coinsHeld':
         "Every coin at this address is held by another send from this wallet that hasn't gone out yet, so Max can't create a payment.",
     'send.max.coinsSetAside': 'The coins for this payment are set aside for an unfinished large send, so Max has no coins to use. Open Large Send to finish or end it.',
+    'send.max.coinsInUpload': 'The coins for this payment are set aside for an unfinished upload, so Max has no coins to use. Open Publish File and choose Continue or Discard.',
     'send.max.estimate': 'This amount is an estimate of what you can send after the network fee.',
     'send.max.uneconomicalInputs':
         'Max leaves {amount} {ticker} at this address because those coins cost at least as much in network fees as they would add to the payment.',
@@ -84,6 +85,7 @@ const messages = {
     'send.advanced.dustTitle': 'Below the {sats} sat dust threshold',
     'send.advanced.setAside': 'Set Aside',
     'send.advanced.setAsideTitle': 'Set aside for an unfinished large send',
+    'send.advanced.inUploadTitle': 'Set aside for an unfinished upload',
     'send.advanced.summaryLabel': 'Coin control summary',
     'send.advanced.selectedTotal': 'Selected total',
     'send.advanced.valueUnknown': 'Value unknown',

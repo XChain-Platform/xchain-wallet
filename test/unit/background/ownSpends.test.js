@@ -55,7 +55,7 @@ vi.mock('@xchain-wallet/core', async (importOriginal) => {
 });
 
 import { createBackgroundHost } from '../../../packages/extension/src/background/createBackgroundHost.js';
-import { OWN_SPEND_HOLD_MS, createOwnSpendLedger } from '../../../packages/extension/src/background/ownSpends.js';
+import { OWN_SPEND_HOLD_MS, claimingSdkRegistry, createOwnSpendLedger, createRouteClaims } from '../../../packages/extension/src/background/ownSpends.js';
 import { isAlreadyOnNetworkRejection } from '../../../packages/core/src/flows/broadcastPermanence.js';
 import { submitFailureMessage } from '../../../packages/core/src/shared/utils/submitFailureMessage.js';
 import { QUIT_DEFERRING_MESSAGE_TYPES } from '../../../packages/desktop/main/quitGuard.js';
@@ -712,6 +712,34 @@ describe('the refusal on the Send screen', () => {
         expect(submitFailureMessage(SPENT.error, { verb: 'send' })).toBe(
             'One of the coins this transaction spends has already been used. Start over to build a new one. Nothing was signed.',
         );
+    });
+});
+
+describe('a build a route hands back unsigned', () => {
+    const at = (name) => ({ txid: name.repeat(64), vout: 0 });
+
+    it('frees its coins at once, for the route and for every other send', async () => {
+        const ledger = createOwnSpendLedger();
+        const route = createRouteClaims(ledger, async () => []);
+        const encoder = {
+            createTx: async ({ utxos }) => ({ psbt: utxos, reservation: { id: utxos[0].txid } }),
+            releaseInputs: vi.fn(async () => { throw new Error('encoder away'); }),
+        };
+        const view = claimingSdkRegistry({ get: () => ({ encoder }) }, {
+            onBuilt: (chainId, _sdk, coins, reservation) => route.claim(chainId, coins, reservation),
+            onHandedBack: (reservation) => route.handedBack(reservation),
+            onSent: (chainId, coins) => route.sent(chainId, coins, 'ee'.repeat(32)),
+        }).get('bitcoin-mainnet');
+
+        await view.encoder.createTx({ utxos: [at('a')] });
+        await view.encoder.createTx({ utxos: [at('b')] });
+        await expect(view.encoder.releaseInputs(at('a').txid)).rejects.toThrow('encoder away');
+        expect(await ledger.heldOutpoints('bitcoin-mainnet')).toEqual([at('b')]);
+
+        await route.sent('bitcoin-mainnet', [at('b')], 'ee'.repeat(32));
+        await route.handedBack(at('b').txid);
+        await route.settle(true);
+        expect(await ledger.heldOutpoints('bitcoin-mainnet')).toEqual([{ ...at('b'), sent: true, sentBy: 'ee'.repeat(32) }]);
     });
 });
 

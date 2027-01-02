@@ -127,13 +127,18 @@ export function changeNotReadyMessage() {
 }
 
 /**
- * The sentence for an action that needs coins an unfinished large send set aside.
+ * The sentence for an action that needs coins an unfinished large send or upload set aside.
  *
  * @param {'all'|'chosen'|'rest'} which  every coin at the address, a coin the action
  *   spends, or enough of them that the other coins do not cover the action
+ * @param {'largeSend'|'upload'} [holder]
  * @returns {string}
  */
-export function coinsSetAsideMessage(which) {
+export function coinsSetAsideMessage(which, holder = 'largeSend') {
+    if (holder === 'upload') {
+        if (which === 'all') return t('flows.coinsInUpload.all');
+        return which === 'rest' ? t('flows.coinsInUpload.rest') : t('flows.coinsInUpload.chosen');
+    }
     if (which === 'all') return t('flows.coinsSetAside.all');
     return which === 'rest' ? t('flows.coinsSetAside.rest') : t('flows.coinsSetAside.chosen');
 }

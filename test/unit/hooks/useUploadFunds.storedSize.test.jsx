@@ -22,7 +22,7 @@ const text = (length) => {
     });
 };
 
-function fundsFor({ bytes, balance, gated = false }) {
+function fundsFor({ bytes, balance, heldForUpload, gated = false }) {
     const upload = {
         method: 'standard',
         multipart: { options: { standard: { multipart: true, pending: false } } },
@@ -37,7 +37,7 @@ function fundsFor({ bytes, balance, gated = false }) {
         },
     };
     const messaging = {
-        getAddressBalances: async () => ({ native: { tick: 'BTC', quantity: String(balance) } }),
+        getAddressBalances: async () => ({ native: { tick: 'BTC', quantity: String(balance), heldForUpload } }),
         getAddressUtxos: async () => [],
     };
     return renderHook(() => useUploadFunds({ messaging, chainId: 'bitcoin-mainnet', upload, fee, gated }));
@@ -57,6 +57,15 @@ describe('the cost an upload in parts is held against', () => {
         const hook = fundsFor({ bytes, balance: 1000 });
         await waitFor(() => expect(hook.result.current.short).toBe(true));
         expect(hook.result.current.need).toBe((await plannedNeed(bytes)).need);
+    });
+
+    it('names the coins of an unfinished upload only when they would cover it', async () => {
+        const bytes = new Uint8Array(30_000);
+        for (const [heldForUpload, named] of [['100000000', true], ['1000', false], [undefined, false]]) {
+            const hook = fundsFor({ bytes, balance: 1000, heldForUpload });
+            await waitFor(() => expect(hook.result.current.short).toBe(true));
+            expect(hook.result.current.coinsInUpload).toBe(named);
+        }
     });
 
     it('counts all an encrypted file carries beside its content', async () => {

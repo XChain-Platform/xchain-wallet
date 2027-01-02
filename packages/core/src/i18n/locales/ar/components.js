@@ -441,6 +441,8 @@ const messages = {
     'components.multipartUploadPanel.partsAndTransactions': '{parts} أجزاء، {transactions} معاملات',
     'components.multipartUploadPanel.partsUploaded': 'تم تحميل {done} من {total} الأجزاء',
     'components.multipartUploadPanel.chooseSameFile': 'اختر نفس الملف لمواصلة هذا التحميل.',
+    'components.multipartUploadPanel.continueCost': 'تحتاج المتابعة إلى {more} {ticker} إضافية من هذا العنوان، فوق {setAside} {ticker} المخصصة من قبل. يعود من المجموع نحو {back} {ticker} عند اكتمال التحميل.',
+    'components.multipartUploadPanel.continueShort': 'لا يوجد ما يكفي من {ticker} لإكمال هذا التحميل. أضف {missing} {ticker} إلى هذا العنوان، ثم اختر متابعة مرة أخرى.',
     'components.multipartUploadPanel.resumeFileLabel': 'اختر الملف لاستئنافه',
     'components.multipartUploadPanel.discard': 'تجاهل ({paid})',
     'components.multipartUploadPanel.unfinishedUploads': 'التحميلات غير المكتملة',

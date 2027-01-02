@@ -12,6 +12,7 @@ import { t } from '../../i18n/index.js';
 import '../../i18n/locales/en/components.js';
 import '../../i18n/locales/en/screens/g01b.js';
 import { Button } from '../../ui/Button.jsx';
+import { satsToCoinDecimal } from '../../flows/feeEstimate.js';
 import { fileNameShown } from '../utils/onChainFileName.js';
 import cardStyles from '../../ui/Card.module.css';
 
@@ -90,13 +91,19 @@ function paidTransactionText(count) {
     );
 }
 
-function UnfinishedUpload({ upload, onContinue, onDiscard }) {
+function continueText(topUp) {
+    if (!topUp?.more) return t('components.multipartUploadPanel.chooseSameFile');
+    const [more, setAside, back] = [topUp.more, topUp.setAside, topUp.back].map((sats) => satsToCoinDecimal(Number(sats)));
+    return t('components.multipartUploadPanel.continueCost', { more, setAside, back, ticker: topUp.ticker });
+}
+
+function UnfinishedUpload({ upload, topUp, onContinue, onDiscard }) {
     return (
         <article className={cardStyles.card} style={cardLayout} aria-label={fileNameShown(upload.name)}>
             <div style={body}>
                 <h3 style={heading}>{fileNameShown(upload.name)}</h3>
                 <p style={copy}>{t('components.multipartUploadPanel.partsUploaded', { done: upload.partsSent, total: upload.totalParts })}</p>
-                <p style={copy}>{t('components.multipartUploadPanel.chooseSameFile')}</p>
+                {topUp?.missing ? null : <p style={copy}>{continueText(topUp)}</p>}
             </div>
             <div style={actions}>
                 <Button size="sm" variant="primary" onClick={() => onContinue?.(upload.id)}>
@@ -110,7 +117,7 @@ function UnfinishedUpload({ upload, onContinue, onDiscard }) {
     );
 }
 
-function UnfinishedUploads({ unfinished, onContinue, onDiscard }) {
+function UnfinishedUploads({ unfinished, topUp, onContinue, onDiscard }) {
     if (!unfinished?.length) return null;
     return (
         <section style={layout} aria-label={t('components.multipartUploadPanel.unfinishedUploads')}>
@@ -119,6 +126,7 @@ function UnfinishedUploads({ unfinished, onContinue, onDiscard }) {
                 <UnfinishedUpload
                     key={upload.id}
                     upload={upload}
+                    topUp={topUp?.request.resumeId === upload.id ? topUp : null}
                     onContinue={onContinue}
                     onDiscard={onDiscard}
                 />
@@ -133,6 +141,7 @@ export function MultipartUploadPanel({
     currentPart,
     stage,
     unfinished = [],
+    topUp = null,
     onContinue,
     onDiscard,
 }) {
@@ -148,6 +157,7 @@ export function MultipartUploadPanel({
             />
             <UnfinishedUploads
                 unfinished={unfinished}
+                topUp={topUp}
                 onContinue={onContinue}
                 onDiscard={onDiscard}
             />

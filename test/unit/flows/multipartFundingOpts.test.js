@@ -44,6 +44,13 @@ describe('multipart funding encoder request', () => {
         expect(Object.values(result)).not.toContain(undefined);
     });
 
+    it('spends exactly the coins it is given', () => {
+        const coins = [{ txid: 'aa'.repeat(32), vout: 1, value: 90_000 }];
+        expect(multipartFundingEncoderOpts(opts({ coins }))).toMatchObject({
+            utxos: coins, options: { exactInputs: true },
+        });
+    });
+
     it('converts integer and fractional satoshi-per-vbyte rates to feePerKb', () => {
         expect(multipartFundingEncoderOpts(opts({ rate: 1 })).feePerKb).toBe(1000);
         expect(multipartFundingEncoderOpts(opts({ rate: 12.5 })).feePerKb).toBe(12_500);

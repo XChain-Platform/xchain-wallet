@@ -342,7 +342,7 @@ function AdvancedSectionBody({
 
 function CoinControl({ entry, entryKey, descriptor, ticker, disabled, coinsNote }) {
     const { available, loadState, coinControl, selectedKeys } = entry;
-    // A coin set aside for an unfinished large send is shown but can't be chosen.
+    // A coin set aside for an unfinished large send or upload is shown but can't be chosen.
     const free = available.filter((utxo) => utxo?.setAside !== true);
     const selected = selectedUtxosOf(entry);
     const selectedSet = new Set(selectedKeys);
@@ -436,7 +436,7 @@ function CoinControl({ entry, entryKey, descriptor, ticker, disabled, coinsNote 
                                                     {utxo?.setAside === true ? (
                                                         <span
                                                             className={styles.coinControlDust}
-                                                            title={t('send.advanced.setAsideTitle')}
+                                                            title={utxo.forUpload ? t('send.advanced.inUploadTitle') : t('send.advanced.setAsideTitle')}
                                                         >
                                                             {t('send.advanced.setAside')}
                                                         </span>

@@ -27,16 +27,20 @@ function visibleUploads(unfinished, uploadById, running, match) {
 function usePanelStart(uploadStart, refresh) {
     const [error, setError] = useState(null);
     const [runningMatch, setRunningMatch] = useState(null);
+    const [topUp, setTopUp] = useState(null);
     const callsRef = useRef([]);
     const latestRef = useRef(null);
     const start = useCallback(async (request, match) => {
         setError(null);
+        setTopUp(null);
         const token = { match };
         latestRef.current = token;
         callsRef.current.push(token);
         if (callsRef.current.length === 1) setRunningMatch(match);
         try {
-            return await uploadStart(request, match);
+            const reply = await uploadStart(request, match);
+            if (reply?.topUp && latestRef.current === token) setTopUp({ ...reply.topUp, request, match });
+            return reply;
         } catch (cause) {
             if (latestRef.current === token) setError(cause);
             throw cause;
@@ -46,7 +50,7 @@ function usePanelStart(uploadStart, refresh) {
             await refresh();
         }
     }, [refresh, uploadStart]);
-    return { error, setError, runningMatch, start };
+    return { error, setError, runningMatch, topUp, start };
 }
 
 function usePanelPicker({
@@ -87,9 +91,25 @@ export function useMultipartUploadPanel({
         uploadById: list.uploadById, chainId, sourceAddress, gated,
         buildResumeRequest, start: control.start, setError: control.setError,
     });
+    // A cost counts only for the wallet, chain and address it was worked out for.
+    const shown = control.topUp;
+    const topUp = shown && shown.request.walletId === walletId
+        && matchesLowerCase(shown.match?.chainId, chainId)
+        && matchesLowerCase(shown.match?.sourceAddress, sourceAddress) ? shown : null;
     const onContinue = useCallback((id) => {
-        if (!upload.running) picker.requestPick(id);
-    }, [picker.requestPick, upload.running]);
+        if (upload.running) return;
+        if (topUp?.request.resumeId !== id) {
+            picker.requestPick(id);
+            return;
+        }
+        // The file is picked already: approve the shown cost, or ask for it again.
+        control.start({
+            ...topUp.request,
+            approvedTopUp: topUp.more,
+            approvedCost: topUp.cost,
+            approvedPlan: topUp.plan,
+        }, topUp.match).catch(() => {});
+    }, [control.start, picker.requestPick, topUp, upload.running]);
     const onDiscard = useCallback((id) => {
         list.discard(id).catch(() => {});
     }, [list.discard]);
@@ -103,6 +123,8 @@ export function useMultipartUploadPanel({
         currentPart: upload.panel?.currentPart ?? null,
         stage: upload.panel?.stage ?? null,
         unfinished,
+        // Shown only beside the upload it is for, so it leaves with a discarded one.
+        topUp: unfinished.some(({ id }) => id === topUp?.request.resumeId) ? topUp : null,
         onContinue,
         onDiscard,
     };

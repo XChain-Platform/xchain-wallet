@@ -75,7 +75,6 @@ import '../../i18n/locales/en/demo.js';
 import '../../i18n/locales/en/components.js';
 import '../../i18n/locales/en/home.js';
 import '../../i18n/locales/en/firstPaint.js';
-import '../../i18n/locales/en/flows.js';
 import '../../i18n/locales/en/transactionStatus.js';
 import '../../i18n/locales/en/ui.js';
 import '../../i18n/locales/en/undoSend.js';
@@ -111,7 +110,7 @@ import { createUndoHoldId, createUndoSendRequest, isUndoSendCancellation } from 
 import {
     CHANGE_READY_TIMEOUT_MS, isChangeNotReadyError, waitForTrackerReady,
 } from '../../flows/waitForTrackerReady.js';
-import { CHANGE_NOT_READY_CODE, changeNotReadyMessage } from '../../flows/inputLiveness.js';
+import { CHANGE_NOT_READY_CODE, changeNotReadyMessage, coinsSetAsideMessage } from '../../flows/inputLiveness.js';
 import { openChangeWait } from '../components/ChangeWaitDialog.jsx';
 import { isTrackerCatchingUp } from '../../sdk/encoderErrorCode.js';
 import { checkRecipientNovelty } from '../../flows/recipientNovelty.js';
@@ -387,6 +386,18 @@ function nativeTickerFor(descriptor) {
 
 function nativeTickKeyFor(descriptor) {
     return nativeTickKey(descriptor);
+}
+
+// What set aside the coins a balance or a Max quote leaves out, or null.
+function coinHolder(held) {
+    if (held?.heldForLargeSend) return 'largeSend';
+    return held?.heldForUpload ? 'upload' : null;
+}
+
+function maxHeldMessage(quote) {
+    const holder = coinHolder(quote);
+    if (holder === 'upload') return t('send.max.coinsInUpload');
+    return holder ? t('send.max.coinsSetAside') : t('send.max.coinsHeld');
 }
 
 function hasMeaningfulSendDraft(values) {
@@ -2465,10 +2476,11 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
         if (amountUnits === null || balanceUnits === null || amountUnits <= balanceUnits) {
             return null;
         }
-        if (isNativeSend && previewBalances.sdkShape?.native?.heldForLargeSend) {
+        const holder = isNativeSend ? coinHolder(previewBalances.sdkShape?.native) : null;
+        if (holder) {
             // With no free coin the page notice says why. Coins the person chose
             // are judged one by one when the payment is built.
-            return balanceUnits > 0 && !coinsChosen ? t('flows.coinsSetAside.rest') : null;
+            return balanceUnits > 0 && !coinsChosen ? coinsSetAsideMessage('rest', holder) : null;
         }
         return t('screen.send.amountExceedsBalance', undefined, 'Amount exceeds the available balance.');
     }, [amount, balancesHidden, balancesUnchecked, coinsChosen, descriptor, isNativeSend, previewBalances.sdkShape, sourceBalance]);
@@ -2885,14 +2897,16 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
             const held = compareDecimalStrings(String(sourceBalance.amount || '0'), '0');
             if (held === null || held > 0) return null;
         }
-        if (isNativeSend && previewBalances.sdkShape.native?.heldForLargeSend) return t('flows.coinsSetAside.all');
+        const holder = isNativeSend ? coinHolder(previewBalances.sdkShape.native) : null;
+        if (holder) return coinsSetAsideMessage('all', holder);
         if (otherAddressHasTick === false) {
             return t('screen.send.noFunds', undefined, 'This wallet has no funds to send yet. Open Receive to add funds first.');
         }
         return t('screen.send.sourceHasNoAsset', { tick: tickUpper }, 'This address holds no {tick}. A send spends from one address, not from the whole wallet, so pick the address that holds it in the From field above.');
     }, [previewBalances, sourceBalance, tick, isNativeSend, otherAddressHasTick, sourceHalfUnavailable]);
 
-    const allCoinsSetAside = sourceLacksTick === t('flows.coinsSetAside.all');
+    const allCoinsSetAside = ['largeSend', 'upload']
+        .some((holder) => sourceLacksTick === coinsSetAsideMessage('all', holder));
 
     /**
      * The amount to fill in for "send everything", priced by the encoder that
@@ -2997,9 +3011,9 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 setFiatAmount('');
                 maxUtxosRef.current = null;
                 setMaxUnavailable(true);
-                // The page notice already names the large send that holds every coin.
+                // The page notice already names what holds every coin.
                 setMaxNote(allCoinsSetAside ? '' : heldQuote?.changePending ? changeNotReadyMessage() : heldQuote?.coinsHeld
-                    ? t(heldQuote.heldForLargeSend ? 'send.max.coinsSetAside' : 'send.max.coinsHeld')
+                    ? maxHeldMessage(heldQuote)
                     : t('screen.send.noSpendableBalance', undefined, "There is no spendable balance, so Max can't create a payment."));
                 setMaxBusy(false);
                 return;
@@ -3023,7 +3037,7 @@ export function Send({ walletId, accountId, onBack, prefill = null, onDone, onCh
                 setMaxUnavailable(true);
                 setMaxNote(quoted.changePending
                     ? changeNotReadyMessage()
-                    : t(quoted.heldForLargeSend ? 'send.max.coinsSetAside' : 'send.max.coinsHeld'));
+                    : maxHeldMessage(quoted));
                 setMaxBusy(false);
                 return;
             }

@@ -157,9 +157,10 @@ function inputSpendCost(sdk, descriptor, source, feePerKb) {
  * a missed payload here silently degrades Max back to the defect.
  *
  * @param {unknown} err
+ * @param {{ feeOnly?: boolean }} [opts]  `feeOnly`: read a transaction that pays nothing but its fee as well
  * @returns {{ available: bigint, outputs: bigint, fee: bigint } | null}
  */
-export function insufficientFundsQuote(err) {
+export function insufficientFundsQuote(err, { feeOnly = false } = {}) {
     if (!err || typeof err !== 'object') return null;
     const details = /** @type {any} */ (err).details;
     const candidates = [details?.context, details?.rpcError?.data, /** @type {any} */ (err).data];
@@ -170,7 +171,7 @@ export function insufficientFundsQuote(err) {
         const outputs = exactSats(data.outputs);
         const fee = exactSats(data.fee);
         if (available == null || outputs == null || fee == null) continue;
-        if (available <= 0n || fee <= 0n || outputs <= 0n) continue;
+        if (available <= 0n || fee <= 0n || outputs < 0n || (outputs === 0n && !feeOnly)) continue;
         return { available, outputs, fee };
     }
     return null;
@@ -188,6 +189,7 @@ export function insufficientFundsQuote(err) {
  * @property {boolean} [coinsHeld]  every coin at the address is held by another send from this wallet
  * @property {boolean} [changePending]  with `coinsHeld`: those sends went out and only their change is missing
  * @property {boolean} [heldForLargeSend]  with `coinsHeld`: an unfinished large send set them aside
+ * @property {boolean} [heldForUpload]  with `coinsHeld`: an unfinished upload set them aside
  */
 
 /**

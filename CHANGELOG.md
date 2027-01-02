@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Continue finishes an upload that stopped because too few coins were set aside, and shows first what that costs.
+- Continue says so when the network asks for a higher fee than the one an upload was started with.
+- Payments, token sends and new uploads leave the coins of an unfinished upload alone, and say so when only those are left.
+
 ## [1.0.4] - 2027-01-02
 
 ### Added

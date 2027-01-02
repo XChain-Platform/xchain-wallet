@@ -51,6 +51,42 @@ describe('MultipartUploadSection file input', () => {
     });
 });
 
+describe('MultipartUploadSection with an upload that needs more coins', () => {
+    const request = { resumeId: 'saved' };
+    const two = [...unfinished, { ...unfinished[0], id: 'other', name: 'other.png' }];
+
+    it('says on that upload what Continue takes and what comes back', () => {
+        const topUp = { request, ticker: 'LTC', more: '25600', setAside: '1092000', back: '1060100' };
+        renderSection({ panelProps: { ...progress, unfinished: two, topUp } });
+
+        expect(screen.getByRole('article', { name: 'saved.png' })).toHaveTextContent(
+            'Continue needs 0.000256 LTC more from this address, on top of the 0.01092 LTC already set aside. About 0.010601 LTC of it comes back when the upload is done.',
+        );
+        expect(screen.getByRole('article', { name: 'other.png' })).toHaveTextContent('Choose the same file to continue this upload.');
+        expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('names the missing coins in the red box', () => {
+        const topUp = { request, ticker: 'LTC', missing: '5460' };
+        renderSection({ panelProps: { ...progress, unfinished, topUp } });
+
+        expect(screen.getByRole('alert')).toHaveTextContent(
+            'Not enough LTC to finish this upload. Add 0.0000546 LTC to this address, then choose Continue again.',
+        );
+        expect(screen.getByRole('article', { name: 'saved.png' })).not.toHaveTextContent('Choose the same file');
+    });
+});
+
+describe('MultipartUploadSection when another upload holds the coins', () => {
+    it('says so instead of a general failure', () => {
+        const sentence = 'Every coin at this address is set aside for an unfinished upload. Open Publish File and choose Continue or Discard, then try again.';
+        const error = Object.assign(new Error(sentence), { name: 'CoinsHeldError' });
+        renderSection({ panelProps: { ...progress, unfinished }, error, fallbackMessage: "Couldn't publish." });
+        expect(screen.getByRole('alert')).toHaveTextContent(sentence);
+        expect(screen.queryByText("Couldn't publish.")).toBeNull();
+    });
+});
+
 describe('MultipartUploadSection sending panel', () => {
     it('shows the panel progress text', () => {
         renderSection({ panelProps: { ...progress, stage: 'sending' } });

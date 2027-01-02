@@ -38,7 +38,7 @@ function useSaidOnce({ short, known, subject }, text) {
  */
 export function UploadFundsNote({ funds }) {
     const box = useRef(/** @type {HTMLDivElement | null} */ (null));
-    const text = funds.short ? `${uploadShortageText(funds)} ${uploadShortageHelp(funds)}` : '';
+    const text = funds.short ? `${uploadShortageText(funds)} ${uploadShortageHelp(funds)}`.trim() : '';
     const announce = useSaidOnce(funds, text);
     useEffect(() => {
         if (!text || !funds.takeFocus()) return undefined;

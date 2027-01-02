@@ -53,9 +53,11 @@ function txid(number) {
 }
 
 function createEncoder(outputs, broadcasts, onBroadcast) {
+    let funded = [];
     return {
         createTx: vi.fn(async (opts) => {
             if (opts.customOutputs) {
+                funded = opts.customOutputs.map(({ value }, vout) => ({ txid: txid(1), vout, value }));
                 return {
                     psbt: 'funding-psbt',
                     outputs: opts.customOutputs.map((output, vout) => ({
@@ -72,7 +74,7 @@ function createEncoder(outputs, broadcasts, onBroadcast) {
             onBroadcast?.(hex);
         }),
         getTxBlock: vi.fn(async () => ({ block_height: 12 })),
-        getUTXOs: vi.fn(async () => ({ utxos: [] })),
+        getUTXOs: vi.fn(async () => ({ utxos: funded })),
     };
 }
 

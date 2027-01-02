@@ -89,9 +89,11 @@ export function filePieceEncoderOpts(args) {
         compressedPubKey: source.publicKey,
         sourceAddress: source.address,
         change: source.address,
-        utxos: [fundingOutput],
+        // Coins added to a part funded too low follow its own, which stays the first input.
+        utxos: [fundingOutput, ...(args.addedCoins ?? [])],
         compress: false,
         feePerKb: Math.round(rate * 1000),
+        ...(args.dust ? { dust: args.dust } : {}),
         data,
         ...(pieceKind === 'part' ? { rawData: binaryStringOf(args.rawData) } : {}),
         encoding: lane === 'envelope' ? 'TAPROOT' : 'P2SH',

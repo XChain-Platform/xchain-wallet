@@ -36,7 +36,7 @@ const vault = {
     wallets: { list: async () => [] },
 };
 
-function makeHost() {
+function makeHost(overrides = {}) {
     return createBackgroundHost({
         approvals: { request: async () => ({ approved: true }) },
         bridgeEvents: { emit() {} },
@@ -48,6 +48,7 @@ function makeHost() {
         signerPool: { get: () => signer },
         signThrottleStorage: null,
         vault,
+        ...overrides,
     });
 }
 
@@ -76,6 +77,33 @@ describe('the multi-part file action host route', () => {
         const sizes = deps.multipartSizesFor({ id: 'bitcoin-regtest', coin: 'bitcoin' });
         expect(typeof sizes.envelopePairVbytes).toBe('function');
         expect(typeof sizes.standardPairBytes).toBe('function');
+    });
+});
+
+describe('the coins a multi-part upload must leave alone', () => {
+    const heldCoinsOf = async (pendingTxs) => {
+        routeStubs.file.mockResolvedValue({ fileId: 42 });
+        await makeHost({
+            chainRegistry: { ...chainRegistry, chainIdFor: () => 'bitcoin-regtest' },
+            vault: { ...vault, pendingTxs },
+        }).handle({
+            type: 'action.fileMultipart', request: { walletId: 'w1', chainId: 'bitcoin-regtest' },
+        });
+        return routeStubs.file.mock.calls[0][1].heldCoins;
+    };
+
+    it('names the coins of a payment still waiting to go out', async () => {
+        const txid = 'ab'.repeat(32);
+        // One input spending output 3 of that transaction, one empty output.
+        const txHex = `0200000001${txid}0300000000ffffffff0100000000000000000000000000`;
+        const record = { id: 'p1', walletId: 'w1', status: 'queued', txHex };
+        const heldCoins = await heldCoinsOf({ findBy: async (_field, value) => (value === 'queued' ? [record] : []) });
+        await expect(heldCoins()).resolves.toContainEqual(expect.objectContaining({ txid, vout: 3 }));
+    });
+
+    it('answers nothing when the waiting payments cannot be read', async () => {
+        const heldCoins = await heldCoinsOf({ findBy: async () => { throw new Error('unreadable'); } });
+        await expect(heldCoins()).rejects.toThrow();
     });
 });
 
