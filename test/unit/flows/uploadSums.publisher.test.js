@@ -12,10 +12,12 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { defaultRegistry } from '../../../packages/core/src/registry/index.js';
 import { displayRateToSettingsCustom } from '../../../packages/core/src/flows/feeEstimate.js';
+import { bytesPartSource } from '../../../packages/core/src/flows/filePartSource.js';
 import { piecePayloadBytes, planMultipartFile } from '../../../packages/core/src/flows/multipartFilePlan.js';
 import { multipartMethodSummaries } from '../../../packages/core/src/flows/multipartMethodOptions.js';
 import { previewMultipartQuotes } from '../../../packages/core/src/flows/multipartQuotePreview.js';
 import { multipartQuoteLanes } from '../../../packages/core/src/flows/multipartQuoteLanes.js';
+import { planMultipartStream } from '../../../packages/core/src/flows/multipartStreamPlan.js';
 import { publishMultipartFile } from '../../../packages/core/src/flows/publishMultipartFile.js';
 import { multipartUploadNeed, singleUploadNeed } from '../../../packages/core/src/flows/uploadFunds.js';
 import {
@@ -33,6 +35,7 @@ const ADDRESSES = {
 const META = { name: 'a.bin', type: 'application/octet-stream', title: '', memo: '' };
 const SIZES = [200, 30_000, 390_000, 900_000, 5_000_000];
 const files = new Map();
+const gateOf = (gated) => (gated ? { ticker: 'PASS', minAmount: '', key: new Uint8Array(32).fill(7), iv: new Uint8Array(12) } : null);
 
 beforeAll(() => {
     let x = 123456789;
@@ -42,6 +45,27 @@ beforeAll(() => {
     });
     for (const size of SIZES) files.set(size, all.subarray(0, size));
 });
+
+// Compressing, encrypting and hashing a file takes no chain, address or rate, so
+// the real planners run once per distinct input. The key is every argument the
+// caller passed: a caller that asks for something else gets a plan of its own.
+const plans = new WeakMap();
+function planOnce(bytes, args, plan) {
+    if (!plans.has(bytes)) plans.set(bytes, new Map());
+    const known = plans.get(bytes);
+    const key = JSON.stringify(args);
+    if (!known.has(key)) {
+        known.set(key, plan().then((made) => {
+            for (const shared of [made.parts, made.manifestParams, made]) Object.freeze(shared);
+            return made;
+        }));
+    }
+    return known.get(key);
+}
+const planFile = (bytes, meta, options) => planOnce(bytes, ['file', meta, options], () => planMultipartFile(bytes, meta, options));
+const planStreamOf = (bytes) => (source, meta, options) => planOnce(
+    bytes, ['stream', source.size, source.name, source.type, meta, options], () => planMultipartStream(source, meta, options),
+);
 
 const stop = new Error('captured before any signing');
 
@@ -55,6 +79,8 @@ async function publisherAsks({ chainId, address, bytes, gate, rate, descriptor, 
         walletId: 'w', chainId, chainRegistry: registry,
         from: { address, publicKey: KEY, source: 'hd', derivationPath: "m/44'/0'/0'/0/0" },
         bytes, meta: META, gate,
+        // Only an encrypted file is planned from its bytes; naming that planner for a plain one would change its path.
+        ...(gate ? { planMultipartFile: planFile } : { planMultipartStream: planStreamOf(bytes) }),
         signer: { kind: 'software', signPsbt: async () => { throw new Error('unexpected signing'); } },
         sdkRegistry: { get: () => ({
             encoder: { createTx: async (opts) => { asked = opts; throw stop; } },
@@ -72,6 +98,23 @@ for (const [chain, kinds] of Object.entries(ADDRESSES)) {
     for (const kind of Object.keys(kinds)) for (const rate of [1, 2.5, 6]) rows.push([chain, kind, rate]);
 }
 
+// Each plan of the largest file is a test of its own, so no sum below waits for more than one.
+describe.each(['standard', 'envelope'])('the largest file planned, lane %s', (carrier) => {
+    const size = SIZES.at(-1);
+    it.each([['plain', false], ['encrypted', true]])('%s, from its bytes', async (_content, gated) => {
+        const plan = await planFile(files.get(size), META, { carrier, gate: gateOf(gated) });
+        expect(plan.parts.reduce((sum, { bytes }) => sum + bytes.length, 0)).toBe(plan.totalBytes);
+        expect(plan.totalBytes).toBeGreaterThanOrEqual(size);
+    });
+
+    it('plain, as a stream', async () => {
+        const bytes = files.get(size);
+        const plan = await planStreamOf(bytes)(bytesPartSource(bytes), META, { carrier });
+        expect(plan.parts.reduce((sum, { byteLength }) => sum + byteLength, 0)).toBe(plan.totalBytes);
+        expect(plan.totalBytes).toBe(size);
+    });
+});
+
 describe.each(['standard', 'taproot'])('one sum, method %s', (method) => {
     it.each(rows.filter(([chain]) => method === 'standard' || chain !== 'dogecoin'))('%s, %s address, rate %d', async (chain, kind, typed) => {
         const chainId = `${chain}-mainnet`;
@@ -87,7 +130,7 @@ describe.each(['standard', 'taproot'])('one sum, method %s', (method) => {
         for (const size of SIZES) {
             for (const gated of [false, true]) {
                 const bytes = files.get(size);
-                const gate = gated ? { ticker: 'PASS', minAmount: '', key: new Uint8Array(32).fill(7), iv: new Uint8Array(12) } : null;
+                const gate = gateOf(gated);
                 const compiledBytes = gated
                     ? gatedFileCompiledBytes({ ...META, gateTicker: 'PASS', coin: 'BTC', address, gateMinAmount: null }, size)
                     : publicFileCompiledBytes(META, size);
@@ -101,13 +144,14 @@ describe.each(['standard', 'taproot'])('one sum, method %s', (method) => {
                     checked += 1;
                     continue;
                 }
-                const plan = await planMultipartFile(bytes, META, { carrier: lane, gate });
+                const plan = await planFile(bytes, META, { carrier: lane, gate });
                 if (plan.totalParts < 2) continue;
                 // A public file over one transaction is held by reference and priced from its sizes.
                 const held = gated ? { bytes } : { bytes: null, size, stored: plan.totalBytes };
                 const { quotes } = await previewMultipartQuotes({
                     ...held, meta: META, gate, rate: perByte, methods: [method],
                     lanes: multipartQuoteLanes({ descriptor }), sizes: multipartPairSizes(descriptor), descriptor, source,
+                    planner: planFile,
                 });
                 const review = multipartMethodSummaries({ taproot: null, standard: null, ...quotes })[method].fee;
                 const line = estimateForSize(feeEstimate, unit, review / perByte, { perByte, fee: review, extraVbytes: 0 }).sats;
